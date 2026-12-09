@@ -25,6 +25,7 @@ require (
 	github.com/caredai/gstor/libs/token v0.0.0
 	github.com/caredai/gstor/libs/transform v0.0.0
 	github.com/caredai/gstor/libs/tusproto v0.0.0
+	github.com/caredai/gstor/libs/vector v0.0.0
 	github.com/caredai/gstor/libs/webhooks v0.0.0
 	github.com/exaring/otelpgx v0.14.0
 	github.com/go-viper/mapstructure/v2 v2.5.0
@@ -64,7 +65,6 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/caredai/gstor/libs/dockertest v0.0.0 // indirect
 	github.com/caredai/gstor/libs/naming v0.0.0 // indirect
-	github.com/caredai/gstor/libs/vector v0.0.0 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
