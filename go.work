@@ -19,5 +19,6 @@ use (
 	./libs/token
 	./libs/transform
 	./libs/tusproto
+	./libs/vector
 	./libs/webhooks
 )

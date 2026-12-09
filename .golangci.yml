@@ -52,6 +52,7 @@ linters:
             - "**/libs/tusproto/**"
             - "**/libs/s3xml/**"
             - "**/libs/token/**"
+            - "**/libs/vector/**"
           deny:
             - pkg: github.com/caredai/gstor
               desc: "pure libraries depend only on each other"
