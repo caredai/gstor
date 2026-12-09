@@ -159,6 +159,11 @@ type Config struct {
 	LifecycleRunInterval  time.Duration `koanf:"lifecycle_run_interval"`
 	LifecycleScanInterval time.Duration `koanf:"lifecycle_scan_interval"`
 
+	// Telemetry. Metrics are served on the admin port; traces go to
+	// TelemetryOTLPEndpoint, an OTLP/HTTP traces URL, when it is set.
+	TelemetryOTLPEndpoint     string  `koanf:"telemetry_otlp_endpoint"`
+	TelemetryTraceSampleRatio float64 `koanf:"telemetry_trace_sample_ratio"`
+
 	// Jobs.
 	JobsEnabled      bool          `koanf:"jobs_enabled"`
 	JobsWorkers      int           `koanf:"jobs_workers"`
@@ -223,6 +228,7 @@ func Defaults() Config {
 		LifecycleEnabled:              true,
 		LifecycleRunInterval:          24 * time.Hour,
 		LifecycleScanInterval:         time.Hour,
+		TelemetryTraceSampleRatio:     1,
 		JobsEnabled:                   true,
 		JobsWorkers:                   10,
 		JobsPollInterval:              time.Second,
@@ -354,6 +360,8 @@ func (c *Config) Validate() error {
 		"tus_path %q must start and not end with /", c.TUSPath)
 	check(c.TransformRequestTimeout > 0, "transform_request_timeout must be positive")
 	check(c.LifecycleRunInterval >= time.Hour, "lifecycle_run_interval must be at least an hour")
+	check(c.TelemetryTraceSampleRatio >= 0 && c.TelemetryTraceSampleRatio <= 1,
+		"telemetry_trace_sample_ratio must be between 0 and 1")
 	check(c.LifecycleScanInterval >= time.Minute, "lifecycle_scan_interval must be at least a minute")
 	check(c.TransformLimitMinSize >= 1 && c.TransformLimitMaxSize >= c.TransformLimitMinSize,
 		"transform_limit_min_size must be at least 1 and at most transform_limit_max_size")

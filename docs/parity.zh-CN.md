@@ -229,7 +229,7 @@
 | 图片变换 | `IMAGE_TRANSFORMATION_ENABLED`、`IMGPROXY_URL`、`IMAGE_TRANSFORMATION_LIMIT_*` | `GSTOR_TRANSFORM_*` |
 | 限流 | `RATE_LIMITER_*` | `GSTOR_RATELIMIT_*` |
 | CDN | `CDN_PURGE_ENDPOINT_URL`、`CDN_PURGE_ENDPOINT_KEY` | `GSTOR_CDN_*` |
-| 遥测 | `LOG_LEVEL`、`OTEL_*`、`PROMETHEUS_METRICS_ENABLED` | `GSTOR_LOG_*`、标准 `OTEL_*` |
+| 遥测 | `LOG_LEVEL`、`OTEL_*`、`PROMETHEUS_METRICS_ENABLED` | `GSTOR_LOG_*`、`GSTOR_TELEMETRY_*` |
 | Iceberg、向量 | `ICEBERG_*`、`VECTOR_*` | `GSTOR_ICEBERG_*`、`GSTOR_VECTOR_*`（第 5 阶段） |
 
 ### 1.15 事件、任务与 Webhook
@@ -283,8 +283,8 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| HTTP、数据库、缓存、上传、队列和生命周期指标 | `src/internal/monitoring/` | apps/server 及各自所属的库 | planned | 使用 OpenTelemetry 指标名 |
-| 追踪 | 同上 | apps/server | planned | |
+| HTTP、数据库、缓存、上传、队列和生命周期指标 | `src/internal/monitoring/` | apps/server | done | 来自 otelhttp、otelpgx 与 otelriver 的 OpenTelemetry 语义约定指标名，外加 `gstor.lifecycle.*`；上传按 HTTP 请求计量，租户缓存不计量 |
+| 追踪 | 同上 | apps/server | done | OTLP/HTTP、W3C 追踪上下文；span 带有请求 ID 与租户 ID |
 | 健康检查 | `src/http/routes/health/` | apps/server | done | |
 
 ## 2. 舍弃的遗留行为

@@ -280,6 +280,27 @@ func TestSingleTenant(t *testing.T) {
 		t.Errorf("put lifecycle without a filter = %d, want 400", code)
 	}
 
+	// The admin port exports the metrics of the requests and pools above.
+	ah, err := a.AdminHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := httptest.NewServer(ah)
+	defer as.Close()
+	metrics := &client{t: t, base: as.URL}
+	resp, body = metrics.do("GET", "/metrics", nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("metrics = %d", resp.StatusCode)
+	}
+	for _, want := range []string{"http_server_request_duration_seconds_count", `gstor_pool="tenant"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics lack %q", want)
+		}
+	}
+	if strings.Contains(body, `"/healthz"`) {
+		t.Error("health checks are measured")
+	}
+
 	// The background loops start and stop cleanly.
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)

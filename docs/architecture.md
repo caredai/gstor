@@ -301,5 +301,6 @@ type Backend interface {
 ## 12. Security and Observability
 - The secrets stored in the control database are encrypted with AES-GCM under the configured key: tenant JWT secrets, service keys, database URLs, S3 secret keys and JWKs.
 - Every request gets a request ID that is propagated into logs, traces and webhook payloads.
-- Metrics cover HTTP, database pools, caches, uploads, queue jobs and lifecycle outcomes. Tenant IDs are never metric attributes.
+- Metrics cover HTTP requests, database queries and pools, queue jobs and lifecycle outcomes. They are served for Prometheus at `/metrics` on the admin port, without the admin API key. Tenant IDs are never metric attributes.
+- Traces are exported over OTLP/HTTP when `telemetry_otlp_endpoint` is set, sampled by `telemetry_trace_sample_ratio` and following W3C trace context. Request spans carry the request ID and the tenant ID.
 - `net/http/pprof` is served on the admin port.

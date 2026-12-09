@@ -229,7 +229,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Image transformation | `IMAGE_TRANSFORMATION_ENABLED`, `IMGPROXY_URL`, `IMAGE_TRANSFORMATION_LIMIT_*` | `GSTOR_TRANSFORM_*` |
 | Rate limiting | `RATE_LIMITER_*` | `GSTOR_RATELIMIT_*` |
 | CDN | `CDN_PURGE_ENDPOINT_URL`, `CDN_PURGE_ENDPOINT_KEY` | `GSTOR_CDN_*` |
-| Telemetry | `LOG_LEVEL`, `OTEL_*`, `PROMETHEUS_METRICS_ENABLED` | `GSTOR_LOG_*`, standard `OTEL_*` |
+| Telemetry | `LOG_LEVEL`, `OTEL_*`, `PROMETHEUS_METRICS_ENABLED` | `GSTOR_LOG_*`, `GSTOR_TELEMETRY_*` |
 | Iceberg, vector | `ICEBERG_*`, `VECTOR_*` | `GSTOR_ICEBERG_*`, `GSTOR_VECTOR_*` (phase 5) |
 
 ### 1.15 Events, Jobs and Webhooks
@@ -283,8 +283,8 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| HTTP, database, cache, upload, queue and lifecycle metrics | `src/internal/monitoring/` | apps/server and the owning libs | planned | OpenTelemetry metric names |
-| Tracing | same | apps/server | planned | |
+| HTTP, database, cache, upload, queue and lifecycle metrics | `src/internal/monitoring/` | apps/server | done | OpenTelemetry semantic-convention names from otelhttp, otelpgx and otelriver, plus `gstor.lifecycle.*`; uploads are measured as HTTP requests, the tenant cache is not measured |
+| Tracing | same | apps/server | done | OTLP/HTTP, W3C trace context; spans carry the request and tenant IDs |
 | Health check | `src/http/routes/health/` | apps/server | done | |
 
 ## 2. Dropped Legacy Behavior

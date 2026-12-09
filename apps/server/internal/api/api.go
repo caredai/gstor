@@ -12,6 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/caredai/gstor/apps/server/internal/tenancy"
 	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/storage"
@@ -75,7 +78,12 @@ func (e *Env) Middleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Request-Id", id)
 		req := &Request{env: e, ID: id, http: r}
 		ctx := context.WithValue(r.Context(), requestKey{}, req)
+		span := trace.SpanFromContext(ctx)
+		span.SetAttributes(attribute.String("gstor.request_id", id))
 		tenantID, err := e.Tenants.TenantID(r)
+		if err == nil {
+			span.SetAttributes(attribute.String("gstor.tenant", tenantID))
+		}
 		if err == nil {
 			req.Tenant, err = e.Tenants.Tenant(ctx, tenantID)
 		}

@@ -74,4 +74,4 @@ Integration tests run against PostgreSQL and RustFS containers.
 | Render and rate limiting | done |
 | CDN purge routes | done |
 | Lifecycle scheduler and executor | done |
-| Telemetry: metrics and tracing | planned |
+| Telemetry: metrics and tracing | done |

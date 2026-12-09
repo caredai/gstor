@@ -301,5 +301,6 @@ type Backend interface {
 ## 12. 安全与可观测性
 - 存放在控制数据库中的密钥用配置的密钥以 AES-GCM 加密：租户 JWT 密钥、服务密钥、数据库 URL、S3 秘密密钥和 JWK。
 - 每个请求都有请求 ID，传播到日志、追踪和 Webhook 负载中。
-- 指标覆盖 HTTP、数据库连接池、缓存、上传、队列任务和生命周期结果。租户 ID 绝不作为指标属性。
+- 指标覆盖 HTTP 请求、数据库查询与连接池、队列任务和生命周期结果，以 Prometheus 格式在管理端口的 `/metrics` 提供，无需管理 API 密钥。租户 ID 绝不作为指标属性。
+- 设置 `telemetry_otlp_endpoint` 时，追踪通过 OTLP/HTTP 导出，按 `telemetry_trace_sample_ratio` 采样，并遵循 W3C 追踪上下文。请求 span 带有请求 ID 与租户 ID。
 - `net/http/pprof` 在管理端口上提供。

@@ -60,12 +60,12 @@ func (a *App) PublicHandler() (http.Handler, error) {
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", Healthz)
 	root.Handle("/", a.env.Middleware(mux))
-	return root, nil
+	return a.instrument(root, "public"), nil
 }
 
 // AdminHandler returns the handler of the admin port: the tenant service
 // of a multi-tenant server and the profiler, behind the admin API keys,
-// and the health check.
+// and the health check and the Prometheus metrics.
 func (a *App) AdminHandler() (http.Handler, error) {
 	mux := http.NewServeMux()
 	if a.registry != nil {
@@ -85,8 +85,9 @@ func (a *App) AdminHandler() (http.Handler, error) {
 	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", Healthz)
+	root.Handle("GET /metrics", a.tel.Metrics)
 	root.Handle("/", admin.Auth(a.cfg.AuthAdminAPIKeys, mux))
-	return root, nil
+	return a.instrument(root, "admin"), nil
 }
 
 // s3Config returns the S3 protocol settings.

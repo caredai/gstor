@@ -11,6 +11,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river/rivertype"
+	"github.com/riverqueue/rivercontrib/otelriver"
+
+	"github.com/caredai/gstor/apps/server/internal/telemetry"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/caredai/gstor/apps/server/internal/api"
@@ -54,6 +60,9 @@ type App struct {
 
 	workers bool
 
+	tel      *telemetry.Telemetry
+	pgTracer pgx.QueryTracer
+
 	closers []func()
 }
 
@@ -82,6 +91,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 			a.Close()
 		}
 	}()
+	if err := a.setupTelemetry(ctx); err != nil {
+		return nil, err
+	}
 	if a.backend, err = newBackend(cfg, now); err != nil {
 		return nil, err
 	}
@@ -126,14 +138,20 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		a.purger = p
 	}
 	if cfg.LifecycleEnabled {
-		deps.Lifecycle = &lifecycleRunner{
-			tenants: a.tenants, list: a.listTenants, backend: a.backend, storage: a.env.Storage, now: now,
-			cfg: storage.LifecycleConfig{Interval: cfg.LifecycleRunInterval},
+		runner, err := newLifecycleRunner(a.tel.Meter)
+		if err != nil {
+			return nil, err
 		}
+		runner.tenants, runner.list, runner.backend, runner.storage, runner.now = a.tenants, a.listTenants, a.backend, a.env.Storage, now
+		runner.cfg = storage.LifecycleConfig{Interval: cfg.LifecycleRunInterval}
+		deps.Lifecycle = runner
 	}
 	a.queue, err = jobs.New(a.queuePool, deps, jobs.Config{
 		Workers: cfg.JobsWorkers, PollInterval: cfg.JobsPollInterval, Insert: !opts.Workers, Logger: logger,
 		LifecycleScanInterval: cfg.LifecycleScanInterval,
+		Middleware: []rivertype.Middleware{otelriver.NewMiddleware(&otelriver.MiddlewareConfig{
+			MeterProvider: a.tel.Meter, TracerProvider: a.tel.Tracer, EnableSemanticMetrics: true,
+		})},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("app: %w", err)
@@ -168,13 +186,16 @@ func (a *App) storeConfig() store.Config {
 	return store.Config{StatementTimeout: a.cfg.DatabaseStatementTimeout, Logger: a.logger}
 }
 
-func openPool(ctx context.Context, url string, maxConns int) (*pgxpool.Pool, error) {
+func openPool(ctx context.Context, url string, maxConns int, tracer pgx.QueryTracer) (*pgxpool.Pool, error) {
 	pc, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("app: database URL: %w", err)
 	}
 	if maxConns > 0 {
 		pc.MaxConns = int32(min(maxConns, 1<<16)) //nolint:gosec // bounded above
+	}
+	if tracer != nil {
+		pc.ConnConfig.Tracer = tracer
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
@@ -185,7 +206,7 @@ func openPool(ctx context.Context, url string, maxConns int) (*pgxpool.Pool, err
 
 // migrateSingle migrates the single tenant's database over its direct URL.
 func migrateSingle(ctx context.Context, url string) error {
-	pool, err := openPool(ctx, url, 2)
+	pool, err := openPool(ctx, url, 2, nil)
 	if err != nil {
 		return err
 	}
@@ -201,18 +222,16 @@ func (a *App) wireSingle(ctx context.Context) error {
 	if err := migrateSingle(ctx, cfg.DatabaseURL); err != nil {
 		return err
 	}
-	pool, err := openPool(ctx, cmp.Or(cfg.DatabasePoolURL, cfg.DatabaseURL), cfg.DatabaseMaxConnections)
+	pool, err := a.openPool(ctx, "tenant", cmp.Or(cfg.DatabasePoolURL, cfg.DatabaseURL), cfg.DatabaseMaxConnections)
 	if err != nil {
 		return err
 	}
-	a.closers = append(a.closers, pool.Close)
 	a.queuePool = pool
 	if cfg.DatabasePoolURL != "" {
 		// River needs session features a transaction pooler drops.
-		if a.queuePool, err = openPool(ctx, cfg.DatabaseURL, 5); err != nil {
+		if a.queuePool, err = a.openPool(ctx, "queue", cfg.DatabaseURL, 5); err != nil {
 			return err
 		}
-		a.closers = append(a.closers, a.queuePool.Close)
 	}
 	a.db = store.New(pool, cfg.TenancyTenantID, a.storeConfig())
 	auth := tenancy.Auth{
@@ -260,11 +279,10 @@ func (a *App) wireMulti(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("app: %w", err)
 	}
-	a.controlPool, err = openPool(ctx, cfg.ControlDatabaseURL, cfg.ControlDatabaseMaxConnections)
+	a.controlPool, err = a.openPool(ctx, "control", cfg.ControlDatabaseURL, cfg.ControlDatabaseMaxConnections)
 	if err != nil {
 		return err
 	}
-	a.closers = append(a.closers, a.controlPool.Close)
 	if err := control.Migrate(ctx, a.controlPool); err != nil {
 		return fmt.Errorf("app: migrate control database: %w", err)
 	}
@@ -273,6 +291,7 @@ func (a *App) wireMulti(ctx context.Context) error {
 	a.cache = control.NewCache(a.registry)
 	pc := control.PoolsConfig{
 		MaxConnections: cfg.DatabaseMaxConnections, IdleTimeout: cfg.TenancyPoolIdleTimeout, Logger: a.logger,
+		Tracer: a.pgTracer,
 	}
 	switch cfg.TenancyMigrations {
 	case config.MigrateProgressive:
@@ -328,49 +347,6 @@ func (a *App) listTenants(ctx context.Context) ([]string, error) {
 		}
 		after = page[len(page)-1].ID
 	}
-}
-
-// lifecycleRunner runs bucket lifecycles for the job workers.
-type lifecycleRunner struct {
-	tenants tenancy.Resolver
-	list    func(context.Context) ([]string, error)
-	backend core.Backend
-	storage storage.Config
-	cfg     storage.LifecycleConfig
-	now     func() time.Time
-}
-
-func (l *lifecycleRunner) service(ctx context.Context, tenantID string) (*storage.Service, error) {
-	t, err := l.tenants.Tenant(ctx, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	return storage.New(t.Service(), l.backend, t.Tenant, l.storage, storage.WithClock(l.now)), nil
-}
-
-func (l *lifecycleRunner) Tenants(ctx context.Context) ([]string, error) { return l.list(ctx) }
-
-func (l *lifecycleRunner) DueBuckets(ctx context.Context, tenantID string, limit int) ([]string, time.Time, error) {
-	svc, err := l.service(ctx, tenantID)
-	if core.CodeOf(err) == core.CodeTenantNotFound {
-		return nil, time.Time{}, nil
-	}
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	return svc.DueLifecycleBuckets(ctx, limit)
-}
-
-func (l *lifecycleRunner) RunBucket(ctx context.Context, tenantID, bucketID string) (bool, time.Time, error) {
-	svc, err := l.service(ctx, tenantID)
-	if core.CodeOf(err) == core.CodeTenantNotFound {
-		return false, time.Time{}, nil
-	}
-	if err != nil {
-		return false, time.Time{}, err
-	}
-	run, err := svc.RunLifecycle(ctx, bucketID, l.cfg)
-	return run.Again, run.NextRunAt, err
 }
 
 // Env returns the request environment of the HTTP surfaces.
