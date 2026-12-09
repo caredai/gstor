@@ -241,7 +241,7 @@
 | 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
 | 删除孤儿字节前先备份 | 同上 | libs/jobs | done | 上游只在孤儿扫描中使用备份事件；副本写入 `__internal` 租户 |
 | 死信处理与重放 | `src/internal/queue/` | libs/jobs | done | 死信即 River 的丢弃任务；重放会重置其尝试次数，并跳过其唯一任务已再次排队的死信 |
-| 队列禁用时的同步回退 | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
+| 队列禁用时的同步回退 | `src/internal/queue/middleware.ts` | libs/jobs | done | 重新设计（见 §3）：队列不能禁用，因此没有同步路径。`jobs_enabled = false` 只是让 API 服务器不处理任务 |
 
 ### 1.16 CDN 清除
 
@@ -316,6 +316,7 @@
 | 管理 API | Fastify JSON 路由；错误以 `400` 返回，真实状态放在响应体中 | Protobuf / Connect，经 Vanguard 提供 REST；使用真实的 HTTP 状态 |
 | 对象数据平面 | Fastify 路由中元数据与字节混在一起 | 字节用普通 `net/http` 处理函数；元数据操作放在管理 API |
 | 队列 | pg-boss 或 SQS | 只用 PostgreSQL 上的 River |
+| 任务投递 | 在变更之后产生；队列禁用时在进程内处理（`allowSync`） | 始终排队：在变更的事务中写入租户发件箱，再中继到 River，因此任务不会丢失，也不会为回滚的变更运行 |
 | 密钥加密 | `src/internal/auth/crypto.ts` 中的上游加密方式 | AES-256-GCM |
 | 连接池定量 | 按发现的集群规模（ECS/EKS）划分 | 显式的单实例上限 |
 | TUS 加锁 | PostgreSQL 锁或 S3 锁 | 只用 PostgreSQL 咨询锁 |

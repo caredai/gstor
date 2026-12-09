@@ -14,7 +14,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | 1. 纯库 | `sigv4`、`naming`、`media`、`delivery`、`listing`、`lifecycle`、`transform`、`tusproto`、`s3xml`、`token` | 已完成 |
 | 2. 领域核心 | `core` 的实体、错误与接口；基于替身的 `storage` 服务 | done |
 | 3. 基础设施 | `store`（模式、RLS 作用域、版本化写入、列举、租户注册表、迁移）、`backend`（S3、文件）、`jobs`、`webhooks`、`proto` | 已完成 |
-| 4. 服务器 | 管理 API、对象数据平面、渲染、S3、TUS、管理后台 API、多租户、生命周期调度器、遥测 | 进行中 |
+| 4. 服务器 | 管理 API、对象数据平面、渲染、S3、TUS、管理后台 API、多租户、生命周期调度器、遥测 | 已完成 |
 | 5. 分析与向量 | Iceberg REST 目录代理、分片、向量存储桶（S3 Vectors、pgvector） | 计划中 |
 | 6. 超越对齐 | 针对 AWS SDK 的一致性测试套件、性能优化、部署产物 | 计划中 |
 
@@ -69,6 +69,8 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | 管理 API（存储桶、对象、生命周期配置），经由 Connect 与 REST | 已完成 |
 | 对象数据平面：上传、下载、HEAD、公开与签名 URL、签名上传 | 已完成 |
 | 管理后台 API：租户、S3 凭证、签名密钥、迁移、pprof | 已完成 |
+| 管理维护：队列统计、死信重放、生命周期唤醒、批量迁移 | 已完成 |
+| 孤儿对象扫描、删除与备份 | 已完成 |
 | S3 协议，使用 AWS SDK for Go 测试 | 已完成 |
 | TUS，含签名上传 | 已完成 |
 | 渲染与限流 | 已完成 |

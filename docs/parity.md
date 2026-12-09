@@ -241,7 +241,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
 | Back up orphan bytes before deleting them | same | libs/jobs | done | Upstream uses the backup event only for the orphan scan; the copy goes to the `__internal` tenant |
 | Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | done | Dead letters are River's discarded jobs; a replay resets their attempts and skips those whose unique job is queued again |
-| Synchronous fallback when the queue is disabled | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
+| Synchronous fallback when the queue is disabled | `src/internal/queue/middleware.ts` | libs/jobs | done | Redesigned (§3): the queue cannot be disabled, so there is no synchronous path. `jobs_enabled = false` only keeps API servers from working jobs |
 
 ### 1.16 CDN Purge
 
@@ -316,6 +316,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Management API | Fastify JSON routes; errors as `400` with the real status in the body | Protobuf / Connect with REST through Vanguard; real HTTP statuses |
 | Object data plane | Fastify routes mixing metadata and bytes | Plain `net/http` handlers for bytes; metadata operations on the management API |
 | Queue | pg-boss or SQS | River on PostgreSQL only |
+| Job delivery | Produced after the change; with the queue disabled, handled in-process (`allowSync`) | Always queued: a tenant outbox row in the change's transaction, relayed to River, so no job is lost or run for a rolled-back change |
 | Secret encryption | Upstream cipher in `src/internal/auth/crypto.ts` | AES-256-GCM |
 | Connection pool sizing | Divided by discovered cluster size (ECS/EKS) | Explicit per-instance limits |
 | TUS locking | PostgreSQL or S3 locker | PostgreSQL advisory locks only |
