@@ -236,8 +236,8 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | planned | |
-| Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | planned | |
+| Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | logic done | `oldObject.metadata` 取被移动对象的元数据；不发送 `sbReqId` |
+| Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | logic done | |
 | 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | logic done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
 | 覆盖前备份对象 | 同上 | libs/jobs | planned | |
 | 死信处理与重放 | `src/internal/queue/` | libs/jobs | planned | River 的丢弃任务加上管理端重试 |

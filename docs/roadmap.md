@@ -55,5 +55,5 @@ Integration tests run against PostgreSQL and RustFS containers.
 | store: tenant registry, connection pools, control database | planned |
 | backend: S3, file | logic done |
 | jobs: River workers, outbox relay | logic done |
-| webhooks | planned |
+| webhooks | logic done |
 | proto | planned |

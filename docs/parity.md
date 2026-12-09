@@ -236,8 +236,8 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | planned | |
-| Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | planned | |
+| Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | logic done | `oldObject.metadata` is the moved object's metadata; `sbReqId` is not sent |
+| Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | logic done | |
 | Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | logic done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
 | Backup object before overwrite | same | libs/jobs | planned | |
 | Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | planned | River's discarded jobs plus an admin retry |

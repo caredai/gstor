@@ -55,5 +55,5 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | store：租户注册表、连接池、控制数据库 | 计划中 |
 | backend：S3、文件 | logic done |
 | jobs：River 工作者、发件箱中继 | logic done |
-| webhooks | 计划中 |
+| webhooks | logic done |
 | proto | 计划中 |

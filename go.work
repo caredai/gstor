@@ -17,4 +17,5 @@ use (
 	./libs/token
 	./libs/transform
 	./libs/tusproto
+	./libs/webhooks
 )
