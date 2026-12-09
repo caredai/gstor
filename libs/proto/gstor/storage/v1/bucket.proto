@@ -246,30 +246,35 @@ message EmptyBucketResponse {}
 
 // LifecycleRule expires noncurrent versions.
 message LifecycleRule {
-  // The rule ID, unique in the configuration.
-  string id = 1 [(buf.validate.field).string.max_len = 255];
+  // The rule ID, unique in the configuration; generated when empty.
+  string id = 1;
   // Whether the rule applies.
   bool enabled = 2;
+  // Selects the objects the rule applies to.
+  LifecycleFilter filter = 3;
+  // Expires noncurrent versions.
+  NoncurrentVersionExpiration noncurrent_version_expiration = 4;
+}
+
+// LifecycleFilter selects objects; only the empty prefix, every object,
+// is supported.
+message LifecycleFilter {
+  // The key prefix.
+  string prefix = 1;
+}
+
+// NoncurrentVersionExpiration deletes noncurrent versions.
+message NoncurrentVersionExpiration {
   // How many days a version stays after it became noncurrent.
-  int64 noncurrent_days = 3 [(buf.validate.field).int64 = {
-    gte: 1
-    lte: 2147483647
-  }];
-  // How many newer noncurrent versions are kept regardless of age; zero
-  // when unset.
-  int64 newer_noncurrent_versions = 4 [(buf.validate.field).int64 = {
-    gte: 0
-    lte: 100
-  }];
+  int64 noncurrent_days = 1;
+  // How many newer noncurrent versions are kept regardless of age.
+  int64 newer_noncurrent_versions = 2;
 }
 
 // Lifecycle is a bucket's lifecycle configuration.
 message Lifecycle {
   // The rules.
-  repeated LifecycleRule rules = 1 [(buf.validate.field).repeated = {
-    min_items: 1
-    max_items: 1000
-  }];
+  repeated LifecycleRule rules = 1 [(buf.validate.field).repeated.max_items = 1000];
 }
 
 // GetBucketLifecycleRequest is the request of GetBucketLifecycle.

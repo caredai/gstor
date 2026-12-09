@@ -290,3 +290,40 @@ func waitFor(t *testing.T, ch <-chan string, want string) {
 		}
 	}
 }
+
+func TestMigrateAll(t *testing.T) {
+	reg, _ := newRegistry(t)
+	ctx := t.Context()
+	good, bad := srv.Database(t).Config().ConnString(), "postgres://nobody@127.0.0.1:1/none?connect_timeout=1"
+	for id, url := range map[string]string{"a": good, "b": bad} {
+		if _, err := reg.PutTenant(ctx, tenant(id, url)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cache := control.NewCache(reg)
+	var outdated []string
+	pools := control.NewPools(cache, control.PoolsConfig{OnOutdated: func(id string) { outdated = append(outdated, id) }})
+	if _, err := pools.Pool(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pools.Open(); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("Open() = %v, want [a]", got)
+	}
+	if !slices.Equal(outdated, []string{"a"}) {
+		t.Errorf("OnOutdated calls = %v, want [a]", outdated)
+	}
+	failed, err := pools.MigrateAll(ctx, 2)
+	if err != nil || !slices.Equal(failed, []string{"b"}) {
+		t.Errorf("MigrateAll() = %v, %v; want [b]", failed, err)
+	}
+	for id, want := range map[string]string{"a": control.MigrationsCompleted, "b": control.MigrationsFailed} {
+		rec, err := reg.Tenant(ctx, id)
+		if err != nil || rec.MigrationsStatus != want {
+			t.Errorf("tenant %s status = %q, %v; want %q", id, rec.MigrationsStatus, err, want)
+		}
+	}
+	// A second pass skips the migrated tenant and retries the failed one.
+	if failed, _ := pools.MigrateAll(ctx, 1); !slices.Equal(failed, []string{"b"}) {
+		t.Errorf("second MigrateAll() failed = %v, want [b]", failed)
+	}
+}

@@ -47,6 +47,9 @@ func New(pool *pgxpool.Pool, tenantID string, cfg Config) *DB {
 	return &DB{pool: pool, tenant: tenantID, cfg: cfg}
 }
 
+// Pool returns the pool the store runs on.
+func (d *DB) Pool() *pgxpool.Pool { return d.pool }
+
 // Scoped returns the store bound to one request's scope.
 func (d *DB) Scoped(scope core.Scope) core.Store {
 	if scope.Principal.Role == "" {

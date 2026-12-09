@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,7 +26,11 @@ type PoolsConfig struct {
 	// Migrate migrates a tenant database when its pool opens, unless the
 	// registry records it at store.SchemaVersion: the on_request strategy.
 	Migrate bool
-	Logger  *slog.Logger
+	// OnOutdated, when Migrate is false, is told about an outdated tenant
+	// database as its pool opens; the pool opens anyway. The progressive
+	// strategy queues the tenant for a background migration.
+	OnOutdated func(tenantID string)
+	Logger     *slog.Logger
 }
 
 // Pools opens and caches the connection pools of tenant databases. A pool
@@ -140,9 +145,14 @@ func (p *Pools) open(ctx context.Context, tenantID string, e *poolEntry) {
 		e.err = err
 		return
 	}
-	if p.cfg.Migrate && (t.MigrationsVersion != store.SchemaVersion || t.MigrationsStatus != MigrationsCompleted) {
-		if e.err = p.migrate(ctx, t); e.err != nil {
-			return
+	if outdated(t) {
+		switch {
+		case p.cfg.Migrate:
+			if e.err = p.migrate(ctx, t); e.err != nil {
+				return
+			}
+		case p.cfg.OnOutdated != nil:
+			p.cfg.OnOutdated(tenantID)
 		}
 	}
 	e.conn = p.connIdentity(t)
@@ -181,6 +191,88 @@ func (p *Pools) migrate(ctx context.Context, t Tenant) error {
 		return errors.Join(merr, err)
 	}
 	return merr
+}
+
+// outdated reports whether a tenant database needs migrating.
+func outdated(t Tenant) bool {
+	return t.MigrationsVersion != store.SchemaVersion || t.MigrationsStatus != MigrationsCompleted
+}
+
+// Migrate migrates a tenant database to store.SchemaVersion, whatever its
+// recorded state, and returns the tenant with the outcome recorded.
+func (p *Pools) Migrate(ctx context.Context, tenantID string) (Tenant, error) {
+	t, err := p.cache.Registry().Tenant(ctx, tenantID)
+	if err != nil {
+		return Tenant{}, err
+	}
+	merr := p.migrate(ctx, t)
+	t, err = p.cache.Registry().Tenant(ctx, tenantID)
+	if err != nil {
+		return Tenant{}, errors.Join(merr, err)
+	}
+	return t, merr
+}
+
+// MigrateAll migrates every outdated tenant database, workers at a time,
+// and returns the IDs of the tenants whose migration failed.
+func (p *Pools) MigrateAll(ctx context.Context, workers int) ([]string, error) {
+	ids := make(chan string)
+	var (
+		mu     sync.Mutex
+		failed []string
+		wg     sync.WaitGroup
+	)
+	for range max(workers, 1) {
+		wg.Go(func() {
+			for id := range ids {
+				if _, err := p.Migrate(ctx, id); err != nil {
+					mu.Lock()
+					failed = append(failed, id)
+					mu.Unlock()
+				}
+			}
+		})
+	}
+	var lerr error
+	after := ""
+	for lerr == nil {
+		page, err := p.cache.Registry().ListTenants(ctx, after, 500)
+		if err != nil {
+			lerr = err
+			break
+		}
+		for _, t := range page {
+			if outdated(t) {
+				ids <- t.ID
+			}
+		}
+		if len(page) < 500 {
+			break
+		}
+		after = page[len(page)-1].ID
+	}
+	close(ids)
+	wg.Wait()
+	slices.Sort(failed)
+	return failed, lerr
+}
+
+// Open returns the IDs of the tenants whose pool is open, in order.
+func (p *Pools) Open() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var ids []string
+	for id, e := range p.pools {
+		select {
+		case <-e.ready:
+			if e.err == nil {
+				ids = append(ids, id)
+			}
+		default:
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // changed marks the pool of a changed tenant, or every pool for "", to be

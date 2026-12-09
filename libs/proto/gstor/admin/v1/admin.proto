@@ -119,8 +119,8 @@ message Features {
   bool iceberg_catalog = 8;
   // Enables vector buckets.
   bool vector_buckets = 9;
-  // Enables the lifecycle API.
-  bool lifecycle_api = 10;
+  reserved 10;
+  reserved lifecycle_api;
   // Webhook events not sent, such as Webhook:ObjectCreated:Put or
   // Webhook:ObjectRemoved:Delete:bucket/key.
   repeated string disabled_events = 11;

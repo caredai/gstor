@@ -1468,15 +1468,15 @@ func (b0 EmptyBucketResponse_builder) Build() *EmptyBucketResponse {
 
 // LifecycleRule expires noncurrent versions.
 type LifecycleRule struct {
-	state                              protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Id                      *string                `protobuf:"bytes,1,opt,name=id"`
-	xxx_hidden_Enabled                 bool                   `protobuf:"varint,2,opt,name=enabled"`
-	xxx_hidden_NoncurrentDays          int64                  `protobuf:"varint,3,opt,name=noncurrent_days,json=noncurrentDays"`
-	xxx_hidden_NewerNoncurrentVersions int64                  `protobuf:"varint,4,opt,name=newer_noncurrent_versions,json=newerNoncurrentVersions"`
-	XXX_raceDetectHookData             protoimpl.RaceDetectHookData
-	XXX_presence                       [1]uint32
-	unknownFields                      protoimpl.UnknownFields
-	sizeCache                          protoimpl.SizeCache
+	state                                  protoimpl.MessageState       `protogen:"opaque.v1"`
+	xxx_hidden_Id                          *string                      `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Enabled                     bool                         `protobuf:"varint,2,opt,name=enabled"`
+	xxx_hidden_Filter                      *LifecycleFilter             `protobuf:"bytes,3,opt,name=filter"`
+	xxx_hidden_NoncurrentVersionExpiration *NoncurrentVersionExpiration `protobuf:"bytes,4,opt,name=noncurrent_version_expiration,json=noncurrentVersionExpiration"`
+	XXX_raceDetectHookData                 protoimpl.RaceDetectHookData
+	XXX_presence                           [1]uint32
+	unknownFields                          protoimpl.UnknownFields
+	sizeCache                              protoimpl.SizeCache
 }
 
 func (x *LifecycleRule) Reset() {
@@ -1521,18 +1521,18 @@ func (x *LifecycleRule) GetEnabled() bool {
 	return false
 }
 
-func (x *LifecycleRule) GetNoncurrentDays() int64 {
+func (x *LifecycleRule) GetFilter() *LifecycleFilter {
 	if x != nil {
-		return x.xxx_hidden_NoncurrentDays
+		return x.xxx_hidden_Filter
 	}
-	return 0
+	return nil
 }
 
-func (x *LifecycleRule) GetNewerNoncurrentVersions() int64 {
+func (x *LifecycleRule) GetNoncurrentVersionExpiration() *NoncurrentVersionExpiration {
 	if x != nil {
-		return x.xxx_hidden_NewerNoncurrentVersions
+		return x.xxx_hidden_NoncurrentVersionExpiration
 	}
-	return 0
+	return nil
 }
 
 func (x *LifecycleRule) SetId(v string) {
@@ -1545,14 +1545,12 @@ func (x *LifecycleRule) SetEnabled(v bool) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
-func (x *LifecycleRule) SetNoncurrentDays(v int64) {
-	x.xxx_hidden_NoncurrentDays = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+func (x *LifecycleRule) SetFilter(v *LifecycleFilter) {
+	x.xxx_hidden_Filter = v
 }
 
-func (x *LifecycleRule) SetNewerNoncurrentVersions(v int64) {
-	x.xxx_hidden_NewerNoncurrentVersions = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+func (x *LifecycleRule) SetNoncurrentVersionExpiration(v *NoncurrentVersionExpiration) {
+	x.xxx_hidden_NoncurrentVersionExpiration = v
 }
 
 func (x *LifecycleRule) HasId() bool {
@@ -1569,18 +1567,18 @@ func (x *LifecycleRule) HasEnabled() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *LifecycleRule) HasNoncurrentDays() bool {
+func (x *LifecycleRule) HasFilter() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+	return x.xxx_hidden_Filter != nil
 }
 
-func (x *LifecycleRule) HasNewerNoncurrentVersions() bool {
+func (x *LifecycleRule) HasNoncurrentVersionExpiration() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+	return x.xxx_hidden_NoncurrentVersionExpiration != nil
 }
 
 func (x *LifecycleRule) ClearId() {
@@ -1593,28 +1591,25 @@ func (x *LifecycleRule) ClearEnabled() {
 	x.xxx_hidden_Enabled = false
 }
 
-func (x *LifecycleRule) ClearNoncurrentDays() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_NoncurrentDays = 0
+func (x *LifecycleRule) ClearFilter() {
+	x.xxx_hidden_Filter = nil
 }
 
-func (x *LifecycleRule) ClearNewerNoncurrentVersions() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
-	x.xxx_hidden_NewerNoncurrentVersions = 0
+func (x *LifecycleRule) ClearNoncurrentVersionExpiration() {
+	x.xxx_hidden_NoncurrentVersionExpiration = nil
 }
 
 type LifecycleRule_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The rule ID, unique in the configuration.
+	// The rule ID, unique in the configuration; generated when empty.
 	Id *string
 	// Whether the rule applies.
 	Enabled *bool
-	// How many days a version stays after it became noncurrent.
-	NoncurrentDays *int64
-	// How many newer noncurrent versions are kept regardless of age; zero
-	// when unset.
-	NewerNoncurrentVersions *int64
+	// Selects the objects the rule applies to.
+	Filter *LifecycleFilter
+	// Expires noncurrent versions.
+	NoncurrentVersionExpiration *NoncurrentVersionExpiration
 }
 
 func (b0 LifecycleRule_builder) Build() *LifecycleRule {
@@ -1629,12 +1624,195 @@ func (b0 LifecycleRule_builder) Build() *LifecycleRule {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_Enabled = *b.Enabled
 	}
+	x.xxx_hidden_Filter = b.Filter
+	x.xxx_hidden_NoncurrentVersionExpiration = b.NoncurrentVersionExpiration
+	return m0
+}
+
+// LifecycleFilter selects objects; only the empty prefix, every object,
+// is supported.
+type LifecycleFilter struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Prefix      *string                `protobuf:"bytes,1,opt,name=prefix"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *LifecycleFilter) Reset() {
+	*x = LifecycleFilter{}
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LifecycleFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LifecycleFilter) ProtoMessage() {}
+
+func (x *LifecycleFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *LifecycleFilter) GetPrefix() string {
+	if x != nil {
+		if x.xxx_hidden_Prefix != nil {
+			return *x.xxx_hidden_Prefix
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *LifecycleFilter) SetPrefix(v string) {
+	x.xxx_hidden_Prefix = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *LifecycleFilter) HasPrefix() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *LifecycleFilter) ClearPrefix() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Prefix = nil
+}
+
+type LifecycleFilter_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The key prefix.
+	Prefix *string
+}
+
+func (b0 LifecycleFilter_builder) Build() *LifecycleFilter {
+	m0 := &LifecycleFilter{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Prefix != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Prefix = b.Prefix
+	}
+	return m0
+}
+
+// NoncurrentVersionExpiration deletes noncurrent versions.
+type NoncurrentVersionExpiration struct {
+	state                              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_NoncurrentDays          int64                  `protobuf:"varint,1,opt,name=noncurrent_days,json=noncurrentDays"`
+	xxx_hidden_NewerNoncurrentVersions int64                  `protobuf:"varint,2,opt,name=newer_noncurrent_versions,json=newerNoncurrentVersions"`
+	XXX_raceDetectHookData             protoimpl.RaceDetectHookData
+	XXX_presence                       [1]uint32
+	unknownFields                      protoimpl.UnknownFields
+	sizeCache                          protoimpl.SizeCache
+}
+
+func (x *NoncurrentVersionExpiration) Reset() {
+	*x = NoncurrentVersionExpiration{}
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NoncurrentVersionExpiration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NoncurrentVersionExpiration) ProtoMessage() {}
+
+func (x *NoncurrentVersionExpiration) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *NoncurrentVersionExpiration) GetNoncurrentDays() int64 {
+	if x != nil {
+		return x.xxx_hidden_NoncurrentDays
+	}
+	return 0
+}
+
+func (x *NoncurrentVersionExpiration) GetNewerNoncurrentVersions() int64 {
+	if x != nil {
+		return x.xxx_hidden_NewerNoncurrentVersions
+	}
+	return 0
+}
+
+func (x *NoncurrentVersionExpiration) SetNoncurrentDays(v int64) {
+	x.xxx_hidden_NoncurrentDays = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *NoncurrentVersionExpiration) SetNewerNoncurrentVersions(v int64) {
+	x.xxx_hidden_NewerNoncurrentVersions = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *NoncurrentVersionExpiration) HasNoncurrentDays() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *NoncurrentVersionExpiration) HasNewerNoncurrentVersions() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *NoncurrentVersionExpiration) ClearNoncurrentDays() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_NoncurrentDays = 0
+}
+
+func (x *NoncurrentVersionExpiration) ClearNewerNoncurrentVersions() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NewerNoncurrentVersions = 0
+}
+
+type NoncurrentVersionExpiration_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// How many days a version stays after it became noncurrent.
+	NoncurrentDays *int64
+	// How many newer noncurrent versions are kept regardless of age.
+	NewerNoncurrentVersions *int64
+}
+
+func (b0 NoncurrentVersionExpiration_builder) Build() *NoncurrentVersionExpiration {
+	m0 := &NoncurrentVersionExpiration{}
+	b, x := &b0, m0
+	_, _ = b, x
 	if b.NoncurrentDays != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
 		x.xxx_hidden_NoncurrentDays = *b.NoncurrentDays
 	}
 	if b.NewerNoncurrentVersions != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
 		x.xxx_hidden_NewerNoncurrentVersions = *b.NewerNoncurrentVersions
 	}
 	return m0
@@ -1650,7 +1828,7 @@ type Lifecycle struct {
 
 func (x *Lifecycle) Reset() {
 	*x = Lifecycle{}
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[14]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1662,7 +1840,7 @@ func (x *Lifecycle) String() string {
 func (*Lifecycle) ProtoMessage() {}
 
 func (x *Lifecycle) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[14]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1713,7 +1891,7 @@ type GetBucketLifecycleRequest struct {
 
 func (x *GetBucketLifecycleRequest) Reset() {
 	*x = GetBucketLifecycleRequest{}
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[15]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1725,7 +1903,7 @@ func (x *GetBucketLifecycleRequest) String() string {
 func (*GetBucketLifecycleRequest) ProtoMessage() {}
 
 func (x *GetBucketLifecycleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[15]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1791,7 +1969,7 @@ type GetBucketLifecycleResponse struct {
 
 func (x *GetBucketLifecycleResponse) Reset() {
 	*x = GetBucketLifecycleResponse{}
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[16]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1803,7 +1981,7 @@ func (x *GetBucketLifecycleResponse) String() string {
 func (*GetBucketLifecycleResponse) ProtoMessage() {}
 
 func (x *GetBucketLifecycleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[16]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1864,7 +2042,7 @@ type PutBucketLifecycleRequest struct {
 
 func (x *PutBucketLifecycleRequest) Reset() {
 	*x = PutBucketLifecycleRequest{}
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[17]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1876,7 +2054,7 @@ func (x *PutBucketLifecycleRequest) String() string {
 func (*PutBucketLifecycleRequest) ProtoMessage() {}
 
 func (x *PutBucketLifecycleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[17]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1966,7 +2144,7 @@ type PutBucketLifecycleResponse struct {
 
 func (x *PutBucketLifecycleResponse) Reset() {
 	*x = PutBucketLifecycleResponse{}
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[18]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1978,7 +2156,7 @@ func (x *PutBucketLifecycleResponse) String() string {
 func (*PutBucketLifecycleResponse) ProtoMessage() {}
 
 func (x *PutBucketLifecycleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[18]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2013,7 +2191,7 @@ type DeleteBucketLifecycleRequest struct {
 
 func (x *DeleteBucketLifecycleRequest) Reset() {
 	*x = DeleteBucketLifecycleRequest{}
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[19]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2025,7 +2203,7 @@ func (x *DeleteBucketLifecycleRequest) String() string {
 func (*DeleteBucketLifecycleRequest) ProtoMessage() {}
 
 func (x *DeleteBucketLifecycleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[19]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2090,7 +2268,7 @@ type DeleteBucketLifecycleResponse struct {
 
 func (x *DeleteBucketLifecycleResponse) Reset() {
 	*x = DeleteBucketLifecycleResponse{}
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[20]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2102,7 +2280,7 @@ func (x *DeleteBucketLifecycleResponse) String() string {
 func (*DeleteBucketLifecycleResponse) ProtoMessage() {}
 
 func (x *DeleteBucketLifecycleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[20]
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2181,15 +2359,19 @@ const file_gstor_storage_v1_bucket_proto_rawDesc = "" +
 	"\x14DeleteBucketResponse\"A\n" +
 	"\x12EmptyBucketRequest\x12+\n" +
 	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\"\x15\n" +
-	"\x13EmptyBucketResponse\"\xc2\x01\n" +
-	"\rLifecycleRule\x12\x18\n" +
-	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xff\x01R\x02id\x12\x18\n" +
-	"\aenabled\x18\x02 \x01(\bR\aenabled\x126\n" +
-	"\x0fnoncurrent_days\x18\x03 \x01(\x03B\r\xbaH\n" +
-	"\"\b\x18\xff\xff\xff\xff\a(\x01R\x0enoncurrentDays\x12E\n" +
-	"\x19newer_noncurrent_versions\x18\x04 \x01(\x03B\t\xbaH\x06\"\x04\x18d(\x00R\x17newerNoncurrentVersions\"O\n" +
-	"\tLifecycle\x12B\n" +
-	"\x05rules\x18\x01 \x03(\v2\x1f.gstor.storage.v1.LifecycleRuleB\v\xbaH\b\x92\x01\x05\b\x01\x10\xe8\aR\x05rules\"H\n" +
+	"\x13EmptyBucketResponse\"\xe7\x01\n" +
+	"\rLifecycleRule\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\aenabled\x18\x02 \x01(\bR\aenabled\x129\n" +
+	"\x06filter\x18\x03 \x01(\v2!.gstor.storage.v1.LifecycleFilterR\x06filter\x12q\n" +
+	"\x1dnoncurrent_version_expiration\x18\x04 \x01(\v2-.gstor.storage.v1.NoncurrentVersionExpirationR\x1bnoncurrentVersionExpiration\")\n" +
+	"\x0fLifecycleFilter\x12\x16\n" +
+	"\x06prefix\x18\x01 \x01(\tR\x06prefix\"\x82\x01\n" +
+	"\x1bNoncurrentVersionExpiration\x12'\n" +
+	"\x0fnoncurrent_days\x18\x01 \x01(\x03R\x0enoncurrentDays\x12:\n" +
+	"\x19newer_noncurrent_versions\x18\x02 \x01(\x03R\x17newerNoncurrentVersions\"M\n" +
+	"\tLifecycle\x12@\n" +
+	"\x05rules\x18\x01 \x03(\v2\x1f.gstor.storage.v1.LifecycleRuleB\t\xbaH\x06\x92\x01\x03\x10\xe8\aR\x05rules\"H\n" +
 	"\x19GetBucketLifecycleRequest\x12+\n" +
 	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\"W\n" +
 	"\x1aGetBucketLifecycleResponse\x129\n" +
@@ -2228,7 +2410,7 @@ const file_gstor_storage_v1_bucket_proto_rawDesc = "" +
 	"\x14com.gstor.storage.v1B\vBucketProtoP\x01ZEgithub.com/caredai/gstor/libs/proto/gen/go/gstor/storage/v1;storagev1\xa2\x02\x03GSX\xaa\x02\x10Gstor.Storage.V1\xca\x02\x10Gstor\\Storage\\V1\xe2\x02\x1cGstor\\Storage\\V1\\GPBMetadata\xea\x02\x12Gstor::Storage::V1b\beditionsp\xe8\a"
 
 var file_gstor_storage_v1_bucket_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_gstor_storage_v1_bucket_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_gstor_storage_v1_bucket_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_gstor_storage_v1_bucket_proto_goTypes = []any{
 	(BucketType)(0),                       // 0: gstor.storage.v1.BucketType
 	(Versioning)(0),                       // 1: gstor.storage.v1.Versioning
@@ -2246,55 +2428,59 @@ var file_gstor_storage_v1_bucket_proto_goTypes = []any{
 	(*EmptyBucketRequest)(nil),            // 13: gstor.storage.v1.EmptyBucketRequest
 	(*EmptyBucketResponse)(nil),           // 14: gstor.storage.v1.EmptyBucketResponse
 	(*LifecycleRule)(nil),                 // 15: gstor.storage.v1.LifecycleRule
-	(*Lifecycle)(nil),                     // 16: gstor.storage.v1.Lifecycle
-	(*GetBucketLifecycleRequest)(nil),     // 17: gstor.storage.v1.GetBucketLifecycleRequest
-	(*GetBucketLifecycleResponse)(nil),    // 18: gstor.storage.v1.GetBucketLifecycleResponse
-	(*PutBucketLifecycleRequest)(nil),     // 19: gstor.storage.v1.PutBucketLifecycleRequest
-	(*PutBucketLifecycleResponse)(nil),    // 20: gstor.storage.v1.PutBucketLifecycleResponse
-	(*DeleteBucketLifecycleRequest)(nil),  // 21: gstor.storage.v1.DeleteBucketLifecycleRequest
-	(*DeleteBucketLifecycleResponse)(nil), // 22: gstor.storage.v1.DeleteBucketLifecycleResponse
-	(*timestamppb.Timestamp)(nil),         // 23: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),         // 24: google.protobuf.FieldMask
+	(*LifecycleFilter)(nil),               // 16: gstor.storage.v1.LifecycleFilter
+	(*NoncurrentVersionExpiration)(nil),   // 17: gstor.storage.v1.NoncurrentVersionExpiration
+	(*Lifecycle)(nil),                     // 18: gstor.storage.v1.Lifecycle
+	(*GetBucketLifecycleRequest)(nil),     // 19: gstor.storage.v1.GetBucketLifecycleRequest
+	(*GetBucketLifecycleResponse)(nil),    // 20: gstor.storage.v1.GetBucketLifecycleResponse
+	(*PutBucketLifecycleRequest)(nil),     // 21: gstor.storage.v1.PutBucketLifecycleRequest
+	(*PutBucketLifecycleResponse)(nil),    // 22: gstor.storage.v1.PutBucketLifecycleResponse
+	(*DeleteBucketLifecycleRequest)(nil),  // 23: gstor.storage.v1.DeleteBucketLifecycleRequest
+	(*DeleteBucketLifecycleResponse)(nil), // 24: gstor.storage.v1.DeleteBucketLifecycleResponse
+	(*timestamppb.Timestamp)(nil),         // 25: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),         // 26: google.protobuf.FieldMask
 }
 var file_gstor_storage_v1_bucket_proto_depIdxs = []int32{
 	0,  // 0: gstor.storage.v1.Bucket.type:type_name -> gstor.storage.v1.BucketType
 	1,  // 1: gstor.storage.v1.Bucket.versioning:type_name -> gstor.storage.v1.Versioning
-	23, // 2: gstor.storage.v1.Bucket.create_time:type_name -> google.protobuf.Timestamp
-	23, // 3: gstor.storage.v1.Bucket.update_time:type_name -> google.protobuf.Timestamp
+	25, // 2: gstor.storage.v1.Bucket.create_time:type_name -> google.protobuf.Timestamp
+	25, // 3: gstor.storage.v1.Bucket.update_time:type_name -> google.protobuf.Timestamp
 	2,  // 4: gstor.storage.v1.CreateBucketRequest.bucket:type_name -> gstor.storage.v1.Bucket
 	2,  // 5: gstor.storage.v1.CreateBucketResponse.bucket:type_name -> gstor.storage.v1.Bucket
 	2,  // 6: gstor.storage.v1.GetBucketResponse.bucket:type_name -> gstor.storage.v1.Bucket
 	0,  // 7: gstor.storage.v1.ListBucketsRequest.types:type_name -> gstor.storage.v1.BucketType
 	2,  // 8: gstor.storage.v1.ListBucketsResponse.buckets:type_name -> gstor.storage.v1.Bucket
 	2,  // 9: gstor.storage.v1.UpdateBucketRequest.bucket:type_name -> gstor.storage.v1.Bucket
-	24, // 10: gstor.storage.v1.UpdateBucketRequest.update_mask:type_name -> google.protobuf.FieldMask
+	26, // 10: gstor.storage.v1.UpdateBucketRequest.update_mask:type_name -> google.protobuf.FieldMask
 	2,  // 11: gstor.storage.v1.UpdateBucketResponse.bucket:type_name -> gstor.storage.v1.Bucket
-	15, // 12: gstor.storage.v1.Lifecycle.rules:type_name -> gstor.storage.v1.LifecycleRule
-	16, // 13: gstor.storage.v1.GetBucketLifecycleResponse.lifecycle:type_name -> gstor.storage.v1.Lifecycle
-	16, // 14: gstor.storage.v1.PutBucketLifecycleRequest.lifecycle:type_name -> gstor.storage.v1.Lifecycle
-	3,  // 15: gstor.storage.v1.BucketService.CreateBucket:input_type -> gstor.storage.v1.CreateBucketRequest
-	5,  // 16: gstor.storage.v1.BucketService.GetBucket:input_type -> gstor.storage.v1.GetBucketRequest
-	7,  // 17: gstor.storage.v1.BucketService.ListBuckets:input_type -> gstor.storage.v1.ListBucketsRequest
-	9,  // 18: gstor.storage.v1.BucketService.UpdateBucket:input_type -> gstor.storage.v1.UpdateBucketRequest
-	11, // 19: gstor.storage.v1.BucketService.DeleteBucket:input_type -> gstor.storage.v1.DeleteBucketRequest
-	13, // 20: gstor.storage.v1.BucketService.EmptyBucket:input_type -> gstor.storage.v1.EmptyBucketRequest
-	17, // 21: gstor.storage.v1.BucketService.GetBucketLifecycle:input_type -> gstor.storage.v1.GetBucketLifecycleRequest
-	19, // 22: gstor.storage.v1.BucketService.PutBucketLifecycle:input_type -> gstor.storage.v1.PutBucketLifecycleRequest
-	21, // 23: gstor.storage.v1.BucketService.DeleteBucketLifecycle:input_type -> gstor.storage.v1.DeleteBucketLifecycleRequest
-	4,  // 24: gstor.storage.v1.BucketService.CreateBucket:output_type -> gstor.storage.v1.CreateBucketResponse
-	6,  // 25: gstor.storage.v1.BucketService.GetBucket:output_type -> gstor.storage.v1.GetBucketResponse
-	8,  // 26: gstor.storage.v1.BucketService.ListBuckets:output_type -> gstor.storage.v1.ListBucketsResponse
-	10, // 27: gstor.storage.v1.BucketService.UpdateBucket:output_type -> gstor.storage.v1.UpdateBucketResponse
-	12, // 28: gstor.storage.v1.BucketService.DeleteBucket:output_type -> gstor.storage.v1.DeleteBucketResponse
-	14, // 29: gstor.storage.v1.BucketService.EmptyBucket:output_type -> gstor.storage.v1.EmptyBucketResponse
-	18, // 30: gstor.storage.v1.BucketService.GetBucketLifecycle:output_type -> gstor.storage.v1.GetBucketLifecycleResponse
-	20, // 31: gstor.storage.v1.BucketService.PutBucketLifecycle:output_type -> gstor.storage.v1.PutBucketLifecycleResponse
-	22, // 32: gstor.storage.v1.BucketService.DeleteBucketLifecycle:output_type -> gstor.storage.v1.DeleteBucketLifecycleResponse
-	24, // [24:33] is the sub-list for method output_type
-	15, // [15:24] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	16, // 12: gstor.storage.v1.LifecycleRule.filter:type_name -> gstor.storage.v1.LifecycleFilter
+	17, // 13: gstor.storage.v1.LifecycleRule.noncurrent_version_expiration:type_name -> gstor.storage.v1.NoncurrentVersionExpiration
+	15, // 14: gstor.storage.v1.Lifecycle.rules:type_name -> gstor.storage.v1.LifecycleRule
+	18, // 15: gstor.storage.v1.GetBucketLifecycleResponse.lifecycle:type_name -> gstor.storage.v1.Lifecycle
+	18, // 16: gstor.storage.v1.PutBucketLifecycleRequest.lifecycle:type_name -> gstor.storage.v1.Lifecycle
+	3,  // 17: gstor.storage.v1.BucketService.CreateBucket:input_type -> gstor.storage.v1.CreateBucketRequest
+	5,  // 18: gstor.storage.v1.BucketService.GetBucket:input_type -> gstor.storage.v1.GetBucketRequest
+	7,  // 19: gstor.storage.v1.BucketService.ListBuckets:input_type -> gstor.storage.v1.ListBucketsRequest
+	9,  // 20: gstor.storage.v1.BucketService.UpdateBucket:input_type -> gstor.storage.v1.UpdateBucketRequest
+	11, // 21: gstor.storage.v1.BucketService.DeleteBucket:input_type -> gstor.storage.v1.DeleteBucketRequest
+	13, // 22: gstor.storage.v1.BucketService.EmptyBucket:input_type -> gstor.storage.v1.EmptyBucketRequest
+	19, // 23: gstor.storage.v1.BucketService.GetBucketLifecycle:input_type -> gstor.storage.v1.GetBucketLifecycleRequest
+	21, // 24: gstor.storage.v1.BucketService.PutBucketLifecycle:input_type -> gstor.storage.v1.PutBucketLifecycleRequest
+	23, // 25: gstor.storage.v1.BucketService.DeleteBucketLifecycle:input_type -> gstor.storage.v1.DeleteBucketLifecycleRequest
+	4,  // 26: gstor.storage.v1.BucketService.CreateBucket:output_type -> gstor.storage.v1.CreateBucketResponse
+	6,  // 27: gstor.storage.v1.BucketService.GetBucket:output_type -> gstor.storage.v1.GetBucketResponse
+	8,  // 28: gstor.storage.v1.BucketService.ListBuckets:output_type -> gstor.storage.v1.ListBucketsResponse
+	10, // 29: gstor.storage.v1.BucketService.UpdateBucket:output_type -> gstor.storage.v1.UpdateBucketResponse
+	12, // 30: gstor.storage.v1.BucketService.DeleteBucket:output_type -> gstor.storage.v1.DeleteBucketResponse
+	14, // 31: gstor.storage.v1.BucketService.EmptyBucket:output_type -> gstor.storage.v1.EmptyBucketResponse
+	20, // 32: gstor.storage.v1.BucketService.GetBucketLifecycle:output_type -> gstor.storage.v1.GetBucketLifecycleResponse
+	22, // 33: gstor.storage.v1.BucketService.PutBucketLifecycle:output_type -> gstor.storage.v1.PutBucketLifecycleResponse
+	24, // 34: gstor.storage.v1.BucketService.DeleteBucketLifecycle:output_type -> gstor.storage.v1.DeleteBucketLifecycleResponse
+	26, // [26:35] is the sub-list for method output_type
+	17, // [17:26] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_gstor_storage_v1_bucket_proto_init() }
@@ -2308,7 +2494,7 @@ func file_gstor_storage_v1_bucket_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gstor_storage_v1_bucket_proto_rawDesc), len(file_gstor_storage_v1_bucket_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

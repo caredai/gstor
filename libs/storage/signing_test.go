@@ -25,14 +25,14 @@ func TestSignedURLs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SignURL() error = %v", err)
 	}
-	if _, err := svc.VerifySignedURL(tok, token.ScopeDownload, "b", "a.txt"); err != nil {
+	if _, _, err := svc.VerifySignedURL(tok, token.ScopeDownload, "b", "a.txt"); err != nil {
 		t.Errorf("VerifySignedURL() error = %v", err)
 	}
-	_, err = svc.VerifySignedURL(tok, token.ScopeDownload, "b", "other.txt")
+	_, _, err = svc.VerifySignedURL(tok, token.ScopeDownload, "b", "other.txt")
 	wantCode(t, err, core.CodeInvalidSignature)
-	_, err = svc.VerifySignedURL(tok, token.ScopeUpload, "b", "a.txt")
+	_, _, err = svc.VerifySignedURL(tok, token.ScopeUpload, "b", "a.txt")
 	wantCode(t, err, core.CodeInvalidSignature)
-	_, err = svc.VerifySignedURL("garbage", token.ScopeDownload, "b", "a.txt")
+	_, _, err = svc.VerifySignedURL("garbage", token.ScopeDownload, "b", "a.txt")
 	wantCode(t, err, core.CodeInvalidJWT)
 
 	_, err = svc.SignURL(ctx, storage.SignURLRequest{BucketID: "b", Name: "missing", ExpiresIn: 60})
@@ -49,7 +49,7 @@ func TestSignedURLs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SignUploadURL() error = %v", err)
 	}
-	claims, err := svc.VerifySignedURL(up, token.ScopeUpload, "b", "new.txt")
+	claims, _, err := svc.VerifySignedURL(up, token.ScopeUpload, "b", "new.txt")
 	if err != nil || claims.Owner != "u1" || claims.Upsert {
 		t.Errorf("VerifySignedURL(upload) = %+v, %v", claims, err)
 	}

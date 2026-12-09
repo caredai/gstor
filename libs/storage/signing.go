@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/token"
@@ -136,21 +137,22 @@ func (s *Service) SignUploadURL(ctx context.Context, r SignUploadRequest) (strin
 	}, r.ExpiresIn)
 }
 
-// VerifySignedURL checks that t authorizes scope on the object. The request
-// it authorizes then runs in the service scope, as the token's owner.
-func (s *Service) VerifySignedURL(t string, scope token.Scope, bucketID, name string) (token.SignedURL, error) {
+// VerifySignedURL checks that t authorizes scope on the object and returns
+// its claims and expiry. The request it authorizes then runs in the service
+// scope, as the token's owner.
+func (s *Service) VerifySignedURL(t string, scope token.Scope, bucketID, name string) (token.SignedURL, time.Time, error) {
 	if s.verifier == nil {
-		return token.SignedURL{}, errNoSigningKey
+		return token.SignedURL{}, time.Time{}, errNoSigningKey
 	}
-	claims, _, err := s.verifier.VerifySignedURL(t, scope, bucketID+"/"+name, s.now())
+	claims, exp, err := s.verifier.VerifySignedURL(t, scope, bucketID+"/"+name, s.now())
 	switch {
 	case err == nil:
-		return claims, nil
+		return claims, exp, nil
 	case errors.Is(err, token.ErrInvalidSignature):
 		msg := strings.TrimPrefix(strings.TrimPrefix(err.Error(), token.ErrInvalidSignature.Error()), ": ")
-		return token.SignedURL{}, core.InvalidSignature(msg).Wrap(err)
+		return token.SignedURL{}, time.Time{}, core.InvalidSignature(msg).Wrap(err)
 	default:
 		msg := strings.TrimPrefix(strings.TrimPrefix(err.Error(), token.ErrInvalidToken.Error()), ": ")
-		return token.SignedURL{}, core.InvalidJWT(msg).Wrap(err)
+		return token.SignedURL{}, time.Time{}, core.InvalidJWT(msg).Wrap(err)
 	}
 }

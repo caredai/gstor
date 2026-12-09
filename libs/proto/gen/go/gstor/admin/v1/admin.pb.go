@@ -91,7 +91,6 @@ type Features struct {
 	xxx_hidden_ObjectVersioning    bool                   `protobuf:"varint,7,opt,name=object_versioning,json=objectVersioning"`
 	xxx_hidden_IcebergCatalog      bool                   `protobuf:"varint,8,opt,name=iceberg_catalog,json=icebergCatalog"`
 	xxx_hidden_VectorBuckets       bool                   `protobuf:"varint,9,opt,name=vector_buckets,json=vectorBuckets"`
-	xxx_hidden_LifecycleApi        bool                   `protobuf:"varint,10,opt,name=lifecycle_api,json=lifecycleApi"`
 	xxx_hidden_DisabledEvents      []string               `protobuf:"bytes,11,rep,name=disabled_events,json=disabledEvents"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
@@ -187,13 +186,6 @@ func (x *Features) GetVectorBuckets() bool {
 	return false
 }
 
-func (x *Features) GetLifecycleApi() bool {
-	if x != nil {
-		return x.xxx_hidden_LifecycleApi
-	}
-	return false
-}
-
 func (x *Features) GetDisabledEvents() []string {
 	if x != nil {
 		return x.xxx_hidden_DisabledEvents
@@ -203,52 +195,47 @@ func (x *Features) GetDisabledEvents() []string {
 
 func (x *Features) SetFileSizeLimit(v int64) {
 	x.xxx_hidden_FileSizeLimit = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
 }
 
 func (x *Features) SetDeleteObjectsLimit(v int32) {
 	x.xxx_hidden_DeleteObjectsLimit = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
 }
 
 func (x *Features) SetImageTransformation(v bool) {
 	x.xxx_hidden_ImageTransformation = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
 }
 
 func (x *Features) SetMaxResolution(v float64) {
 	x.xxx_hidden_MaxResolution = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
 }
 
 func (x *Features) SetS3Protocol(v bool) {
 	x.xxx_hidden_S3Protocol = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
 }
 
 func (x *Features) SetPurgeCache(v bool) {
 	x.xxx_hidden_PurgeCache = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
 }
 
 func (x *Features) SetObjectVersioning(v bool) {
 	x.xxx_hidden_ObjectVersioning = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
 }
 
 func (x *Features) SetIcebergCatalog(v bool) {
 	x.xxx_hidden_IcebergCatalog = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
 }
 
 func (x *Features) SetVectorBuckets(v bool) {
 	x.xxx_hidden_VectorBuckets = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 11)
-}
-
-func (x *Features) SetLifecycleApi(v bool) {
-	x.xxx_hidden_LifecycleApi = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
 }
 
 func (x *Features) SetDisabledEvents(v []string) {
@@ -318,13 +305,6 @@ func (x *Features) HasVectorBuckets() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
 }
 
-func (x *Features) HasLifecycleApi() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
-}
-
 func (x *Features) ClearFileSizeLimit() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_FileSizeLimit = 0
@@ -370,11 +350,6 @@ func (x *Features) ClearVectorBuckets() {
 	x.xxx_hidden_VectorBuckets = false
 }
 
-func (x *Features) ClearLifecycleApi() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
-	x.xxx_hidden_LifecycleApi = false
-}
-
 type Features_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -397,8 +372,6 @@ type Features_builder struct {
 	IcebergCatalog *bool
 	// Enables vector buckets.
 	VectorBuckets *bool
-	// Enables the lifecycle API.
-	LifecycleApi *bool
 	// Webhook events not sent, such as Webhook:ObjectCreated:Put or
 	// Webhook:ObjectRemoved:Delete:bucket/key.
 	DisabledEvents []string
@@ -409,44 +382,40 @@ func (b0 Features_builder) Build() *Features {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.FileSizeLimit != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
 		x.xxx_hidden_FileSizeLimit = *b.FileSizeLimit
 	}
 	if b.DeleteObjectsLimit != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
 		x.xxx_hidden_DeleteObjectsLimit = *b.DeleteObjectsLimit
 	}
 	if b.ImageTransformation != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
 		x.xxx_hidden_ImageTransformation = *b.ImageTransformation
 	}
 	if b.MaxResolution != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
 		x.xxx_hidden_MaxResolution = *b.MaxResolution
 	}
 	if b.S3Protocol != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
 		x.xxx_hidden_S3Protocol = *b.S3Protocol
 	}
 	if b.PurgeCache != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
 		x.xxx_hidden_PurgeCache = *b.PurgeCache
 	}
 	if b.ObjectVersioning != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
 		x.xxx_hidden_ObjectVersioning = *b.ObjectVersioning
 	}
 	if b.IcebergCatalog != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
 		x.xxx_hidden_IcebergCatalog = *b.IcebergCatalog
 	}
 	if b.VectorBuckets != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
 		x.xxx_hidden_VectorBuckets = *b.VectorBuckets
-	}
-	if b.LifecycleApi != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 11)
-		x.xxx_hidden_LifecycleApi = *b.LifecycleApi
 	}
 	x.xxx_hidden_DisabledEvents = b.DisabledEvents
 	return m0
@@ -3171,7 +3140,7 @@ var File_gstor_admin_v1_admin_proto protoreflect.FileDescriptor
 
 const file_gstor_admin_v1_admin_proto_rawDesc = "" +
 	"\n" +
-	"\x1agstor/admin/v1/admin.proto\x12\x0egstor.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xed\x03\n" +
+	"\x1agstor/admin/v1/admin.proto\x12\x0egstor.admin.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdd\x03\n" +
 	"\bFeatures\x12/\n" +
 	"\x0ffile_size_limit\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\rfileSizeLimit\x129\n" +
 	"\x14delete_objects_limit\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x12deleteObjectsLimit\x121\n" +
@@ -3183,10 +3152,9 @@ const file_gstor_admin_v1_admin_proto_rawDesc = "" +
 	"purgeCache\x12+\n" +
 	"\x11object_versioning\x18\a \x01(\bR\x10objectVersioning\x12'\n" +
 	"\x0ficeberg_catalog\x18\b \x01(\bR\x0eicebergCatalog\x12%\n" +
-	"\x0evector_buckets\x18\t \x01(\bR\rvectorBuckets\x12#\n" +
-	"\rlifecycle_api\x18\n" +
-	" \x01(\bR\flifecycleApi\x12'\n" +
-	"\x0fdisabled_events\x18\v \x03(\tR\x0edisabledEvents\"\xa7\x02\n" +
+	"\x0evector_buckets\x18\t \x01(\bR\rvectorBuckets\x12'\n" +
+	"\x0fdisabled_events\x18\v \x03(\tR\x0edisabledEventsJ\x04\b\n" +
+	"\x10\vR\rlifecycle_api\"\xa7\x02\n" +
 	"\x06Limits\x129\n" +
 	"\x14iceberg_max_catalogs\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x12icebergMaxCatalogs\x12=\n" +
 	"\x16iceberg_max_namespaces\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x14icebergMaxNamespaces\x125\n" +

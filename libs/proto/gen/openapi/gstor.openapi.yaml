@@ -1173,10 +1173,6 @@ components:
           type: boolean
           title: vector_buckets
           description: Enables vector buckets.
-        lifecycle_api:
-          type: boolean
-          title: lifecycle_api
-          description: Enables the lifecycle API.
         disabled_events:
           type: array
           items:
@@ -1923,39 +1919,43 @@ components:
             $ref: '#/components/schemas/gstor.storage.v1.LifecycleRule'
           title: rules
           maxItems: 1000
-          minItems: 1
           description: The rules.
       title: Lifecycle
       additionalProperties: false
       description: Lifecycle is a bucket's lifecycle configuration.
+    gstor.storage.v1.LifecycleFilter:
+      type: object
+      properties:
+        prefix:
+          type: string
+          title: prefix
+          description: The key prefix.
+      title: LifecycleFilter
+      additionalProperties: false
+      description: |-
+        LifecycleFilter selects objects; only the empty prefix, every object,
+         is supported.
     gstor.storage.v1.LifecycleRule:
       type: object
       properties:
         id:
           type: string
           title: id
-          maxLength: 255
-          description: The rule ID, unique in the configuration.
+          description: The rule ID, unique in the configuration; generated when empty.
         enabled:
           type: boolean
           title: enabled
           description: Whether the rule applies.
-        noncurrent_days:
-          type: string
-          title: noncurrent_days
-          maximum: 2147483647
-          minimum: 1
-          format: int64
-          description: How many days a version stays after it became noncurrent.
-        newer_noncurrent_versions:
-          type: string
-          title: newer_noncurrent_versions
-          maximum: 100
-          minimum: 0
-          format: int64
-          description: |-
-            How many newer noncurrent versions are kept regardless of age; zero
-             when unset.
+        filter:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.LifecycleFilter'
+          title: filter
+          description: Selects the objects the rule applies to.
+        noncurrent_version_expiration:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.NoncurrentVersionExpiration'
+          title: noncurrent_version_expiration
+          description: Expires noncurrent versions.
       title: LifecycleRule
       additionalProperties: false
       description: LifecycleRule expires noncurrent versions.
@@ -2144,6 +2144,22 @@ components:
       title: MoveObjectResponse
       additionalProperties: false
       description: MoveObjectResponse is the response of MoveObject.
+    gstor.storage.v1.NoncurrentVersionExpiration:
+      type: object
+      properties:
+        noncurrent_days:
+          type: string
+          title: noncurrent_days
+          format: int64
+          description: How many days a version stays after it became noncurrent.
+        newer_noncurrent_versions:
+          type: string
+          title: newer_noncurrent_versions
+          format: int64
+          description: How many newer noncurrent versions are kept regardless of age.
+      title: NoncurrentVersionExpiration
+      additionalProperties: false
+      description: NoncurrentVersionExpiration deletes noncurrent versions.
     gstor.storage.v1.Object:
       type: object
       properties:
