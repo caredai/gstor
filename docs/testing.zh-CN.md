@@ -1,0 +1,51 @@
+# gstor 测试
+
+> [English](testing.md) | 简体中文
+
+> 相关：[架构](architecture.zh-CN.md) · [领域模型](domain.zh-CN.md) · [功能对齐](parity.zh-CN.md) · [开发](development.zh-CN.md) · [路线图](roadmap.zh-CN.md) · [AGENTS.md](../AGENTS.zh-CN.md)
+
+---
+
+## 1. 测试分层
+
+| 层 | 范围 | 依赖 | 运行条件 |
+| :--- | :--- | :--- | :--- |
+| 单元 | 纯库，使用替身的领域服务 | 无 | 始终 |
+| 存储 | SQL 模式、RLS 策略、sqlc 查询、版本化写入、列举函数 | PostgreSQL 容器 | 设置 `-short` 或无 Docker 时跳过 |
+| 后端 | S3 与文件后端 | RustFS 容器、临时目录 | 设置 `-short` 或无 Docker 时跳过 |
+| 服务器 | 端到端的 HTTP、S3、TUS 与 Connect 处理函数 | PostgreSQL、RustFS、imgproxy 容器 | 设置 `-short` 或无 Docker 时跳过 |
+| 协议一致性 | 官方 AWS SDK for Go v2 与 TUS 客户端对运行中的服务器测试 | 同服务器层 | CI |
+
+- 单元测试采用表驱动，并且是封闭的。
+- 时间以 `now` 参数传入；没有测试靠休眠等待时钟。
+
+## 2. 移植上游测试
+- 上游测试位于 `src/test/*.test.ts`，以及源码旁的 `*.test.ts`。
+- 移植一个用例时：
+  - 在注释或 `testdata` 条目中记录出处，例如 `// source: src/test/s3-protocol.test.ts:1450`；
+  - 保留其预期结果，除非该行为被重新设计（见[功能对齐 §3](parity.zh-CN.md#3-重新设计的行为)）或该上游缺陷不被复现（见[功能对齐 §4](parity.zh-CN.md#4-不复现的上游缺陷)）；这时测试中要注明。
+- 测试遗留行为的用例（见[功能对齐 §2](parity.zh-CN.md#2-舍弃的遗留行为)）不移植。
+- 有公开规范参考向量时优先使用。`libs/sigv4` 使用 AWS SigV4 的示例（GET、预签名 URL、流式上传）。
+
+## 3. 测试基础设施
+
+### 3.1 libs/dockertest
+- `libs/dockertest` 在本地 Docker 引擎上启动容器：
+  - `postgres`，用于存储层和服务器测试；
+  - `rustfs/rustfs`，作为兼容 S3 的后端；
+  - `ghcr.io/imgproxy/imgproxy`，用于渲染测试。
+- 容器带有 `io.gstor.dockertest` 标签，名称为 `gstor-*`。
+- 容器在一次测试运行之后会保留 `GSTOR_TEST_CONTAINER_LIFETIME` 那么久（使重复运行更快），之后被回收。
+
+### 3.2 libs/store/pgtest
+- `pgtest` 为每个测试提供一个全新的数据库，从已迁移的模板克隆而来。
+- 测试可以以 `anon`、`authenticated` 或 `service_role` 身份、带指定声明，打开受 RLS 约束的事务。
+
+## 4. 命令
+
+```bash
+pnpm nx run-many -t test                  # 全部测试；有 Docker 时会启动容器
+cd libs/sigv4 && go test ./...            # 单个模块
+go test -short ./...                      # 跳过容器测试
+go test -run TestStreaming -v ./...       # 单个测试
+```

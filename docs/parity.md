@@ -1,0 +1,330 @@
+# gstor Feature Parity
+
+> English | [简体中文](parity.zh-CN.md)
+
+> Related: [Architecture](architecture.md) · [Domain Model](domain.md) · [Development](development.md) · [Testing](testing.md) · [Roadmap](roadmap.md) · [AGENTS.md](../AGENTS.md)
+
+> This is the authoritative checklist of Supabase Storage features and their gstor counterparts. The document has five parts:
+> - §1: every current feature of the baseline release.
+> - §2: the upstream legacy and compatibility behavior gstor drops.
+> - §3: what gstor redesigns.
+> - §4: upstream bugs gstor does not reproduce.
+> - §5: what gstor adds.
+>
+> Upstream paths are relative to `~/Code/frameworks/supabase-storage`.
+
+---
+
+## How to read this document
+
+* **Feature**: one row per behavior that can be tested on its own.
+* **Upstream source**: the main file or directory that implements it. Tests are ported from the matching `*.test.ts` or `src/test/` file ([Testing §2](testing.md#2-porting-upstream-tests)).
+* **gstor module**: the module that owns the logic ([Architecture §3](architecture.md#3-repository-structure)).
+* **Status**:
+  - `done`: implemented, with ported tests.
+  - `logic done`: the library part is done, and the server wiring is still to come.
+  - `in progress`: the work has started but is not finished.
+  - `planned`: not started.
+* **Notes**: where gstor deliberately differs.
+
+## Alignment baseline
+
+- The parity target is Supabase Storage release **v1.106.5** (commit `790c44ae`).
+- Only that release's *current* behavior is a target. Code paths that exist only to stay compatible with older releases, older clients or older schemas are out of scope, and are listed in §2.
+- When upstream publishes a newer release, gstor moves the baseline in one deliberate pass.
+
+## 1. Feature Checklist
+
+### 1.1 AWS Signature Version 4
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Authorization header parsing (credential scope, signed headers, signature) | `src/storage/protocols/s3/signature-v4.ts` | libs/sigv4 | logic done | |
+| Presigned query parsing, `X-Amz-Expires` 1..604800 | same | libs/sigv4 | logic done | |
+| Request-time skew check (15 min) | same | libs/sigv4 | logic done | |
+| Canonical request: URI, query (RFC 3986), headers, payload hash | same | libs/sigv4 | logic done | Multi-valued headers are trimmed per value (§4) |
+| Host resolution: public host, `Forwarded`, custom header, `X-Forwarded-Host` | same | libs/sigv4 | logic done | |
+| Region handling, optional enforcement; `auto` / `us-east-1` accepted | same | libs/sigv4 | logic done | |
+| Secret rotation: try every configured secret | same | libs/sigv4 | logic done | |
+| POST policy form: signature over the policy, expiration, conditions (`eq`, `starts-with`, exact, `content-length-range`) | `src/storage/protocols/s3/policy.ts` | libs/sigv4 | logic done | |
+| Streaming chunked payload (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`), chained chunk signatures | `src/storage/protocols/s3/signature-v4-stream.ts` | libs/sigv4 | logic done | Each chunk is verified before its bytes are released (§4) |
+| Unsigned and signed trailers | same | libs/sigv4 | logic done | Trailer checksums are not verified, as upstream |
+| Chunk limits (max chunk size, max header length) | same | libs/sigv4 | logic done | |
+
+### 1.2 Naming, Limits and Media
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Object key validation | `src/storage/limits.ts` | libs/naming | logic done | |
+| Bucket name validation (≤ 100), reserved Iceberg suffix | `src/storage/limits.ts` | libs/naming | logic done | |
+| Path helpers `foldername`, `filename`, `extension` | `migrations/tenant/0082-inline-path-helper-functions.sql` | libs/naming, libs/store | logic done | Go and SQL implementations share test cases |
+| Backend key layout `<tenant>/<bucket>/<key>/<version>` | `src/storage/backend/adapter.ts` | libs/naming | logic done | |
+| File-size string parsing (`b`, `kb`, `mb`, `gb`) | `src/storage/limits.ts` | libs/media | logic done | |
+| Effective size limit (bucket vs tenant vs global) | `src/storage/limits.ts`, `src/storage/uploader.ts` | libs/media | logic done | |
+| MIME allow-list with wildcards, RFC 9110 media-type parsing | `src/storage/validators/mime-type.ts` | libs/media | logic done | |
+| Content-Encoding validation and normalization | `src/storage/validators/content-encoding.ts` | libs/media | logic done | |
+| X-Robots-Tag validation | `src/storage/validators/x-robots-tag.ts` | libs/media | logic done | `unavailable_after` accepts a fixed set of date layouts instead of JavaScript's `Date` parser |
+| User metadata: base64 JSON header, 1 MiB cap | `src/storage/uploader.ts` | libs/media | logic done | |
+| Delete-many limit (default 1000, per tenant) | `src/storage/limits.ts` | libs/core | planned | |
+
+### 1.3 Tenancy
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Single-tenant mode from configuration | `src/config.ts`, `src/internal/database/tenant.ts` | apps/server | planned | |
+| Multi-tenant resolution from the forwarded host | `src/http/plugins/tenant-id.ts` | apps/server | planned | |
+| Tenant registry with encrypted secrets | `src/internal/database/tenant.ts` | libs/store | planned | AES-GCM instead of upstream's cipher (§3) |
+| Tenant feature switches and limits | same | libs/core | planned | |
+| Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | planned | |
+| Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | planned | |
+| Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | planned | |
+| `disable_events` per tenant | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
+
+### 1.4 Authentication and Authorization
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| JWT verification: HS256/384/512, RS*, ES*, EdDSA, JWKS by `kid` | `src/internal/auth/jwt.ts` | libs/token | logic done | Ed448 keys are rejected: the Go standard library has no Ed448 |
+| Tenant-bound shared issuers (Vercel OIDC subject must be the tenant) | `src/internal/auth/jwt.ts` | libs/token | logic done | Issuer prefixes are configured, not hard-coded |
+| Role from claims, `none` rejected, super-user rejection | `src/internal/database/pg-connection.ts` | libs/core | planned | |
+| RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | planned | |
+| Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | planned | Savepoint instead of a thrown rollback |
+| Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | logic done | Typed claims instead of arbitrary signed metadata |
+| Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/jobs | planned | Key generation and public-key export are done in libs/token |
+| S3 credentials: static, per-tenant with claims, session token | `src/http/plugins/signature-v4.ts`, `src/storage/protocols/s3/credentials/` | apps/server, libs/store | planned | |
+| Admin API keys | `src/http/plugins/apikey.ts` | apps/server | planned | |
+
+### 1.5 Buckets
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Create (public, size limit, MIME types, type) | `src/http/routes/bucket/createBucket.ts` | libs/storage | planned | |
+| Get, list (with search, sort, limit, offset) | `getBucket.ts`, `getAllBuckets.ts` | libs/storage | planned | |
+| Update | `updateBucket.ts` | libs/storage | planned | |
+| Delete (must be empty) | `deleteBucket.ts` | libs/storage | planned | |
+| Empty (async, bounded) | `emptyBucket.ts` | libs/storage, libs/jobs | planned | |
+| Size by bucket with version filters | `get_size_by_bucket` | libs/store | planned | |
+
+### 1.6 Objects
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Upload: raw body and multipart form, upsert | `src/http/routes/object/createObject.ts`, `updateObject.ts`, `src/storage/uploader.ts` | libs/storage | planned | |
+| User metadata on upload | same | libs/storage | planned | |
+| Download: authenticated, public, signed | `getObject.ts`, `getPublicObject.ts`, `getSignedObject.ts` | libs/storage | planned | |
+| Range, conditional requests, `?download=` | `src/http/routes/object/`, `src/storage/renderer/` | libs/delivery | planned | |
+| Info / HEAD (authenticated and public) | `getObjectInfo.ts` | libs/storage | planned | |
+| Copy (with metadata override, cross-bucket) | `copyObject.ts` | libs/storage | planned | |
+| Move | `moveObject.ts` | libs/storage | planned | |
+| Delete, delete-many | `deleteObject.ts`, `deleteObjects.ts` | libs/storage | planned | |
+| Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | planned | |
+| Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | planned | |
+| Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | planned | |
+
+### 1.7 Listing
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| List with prefix, search, sort, limit, offset | `listObjects.ts`, `storage.search` | libs/storage, libs/store | planned | |
+| Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | planned | |
+| Sort by name, `updated_at`, `created_at` | `search_by_timestamp` | libs/store | planned | |
+| Version and delete-marker filters, cursor-locked | `src/storage/object.ts` | libs/listing | planned | |
+
+### 1.8 Versioning
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Status machine DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`, `src/storage/storage.ts` | libs/core, libs/store | planned | |
+| Versioned write for each status | `src/storage/database/pg.ts` | libs/store | planned | |
+| Delete markers | same | libs/store | planned | |
+| Version-specific delete with promotion | same | libs/store | planned | |
+| Feature gate (tenant feature, standard buckets) | `src/storage/versioning/guards.ts` | libs/storage | planned | |
+
+### 1.9 Lifecycle
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Rule model and validation, deterministic rule IDs | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | logic done | |
+| S3 XML normalization and error categories | same | libs/lifecycle | logic done | |
+| Get / put / delete configuration (REST and S3), generation | `src/http/routes/bucket/lifecycle.ts`, S3 handlers | libs/storage | planned | |
+| Cutoff, rule domination, delete batches, run continuation | `src/storage/lifecycle/` | libs/lifecycle | logic done | Eligibility queries belong to libs/store |
+| Executor: claim, continuation, batches, abandoned artifacts | `src/storage/lifecycle/executor.ts`, `src/storage/database/lifecycle.ts` | libs/storage, libs/store | planned | |
+| Scheduler and tenant dispatch | `src/storage/events/lifecycle-rules/` | libs/jobs | planned | |
+
+### 1.10 S3 Protocol
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Router, 501 / 405 rules | `src/http/routes/s3/` | apps/server | planned | |
+| ListBuckets, CreateBucket, DeleteBucket, HeadBucket, GetBucketLocation | `src/storage/protocols/s3/s3-handler.ts` | libs/storage | planned | |
+| Get / PutBucketVersioning | same | libs/storage | planned | |
+| Get / Put / DeleteBucketLifecycleConfiguration | same | libs/storage | planned | |
+| ListObjects (V1, V2), ListObjectVersions | same | libs/storage | planned | |
+| GetObject, HeadObject, GetObjectAttributes, GetObjectTagging | same | libs/storage | planned | Tagging returns an empty set |
+| PutObject, POST object (policy) | same | libs/storage | planned | |
+| CopyObject (conditions, metadata directive) | same | libs/storage | planned | |
+| DeleteObject, DeleteObjects | same | libs/storage | planned | |
+| Multipart: Create, UploadPart, UploadPartCopy, Complete, Abort, ListParts, ListMultipartUploads | same | libs/storage | planned | |
+| XML error rendering | `src/storage/protocols/s3/` | libs/s3xml | planned | |
+
+### 1.11 TUS
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| OPTIONS, POST (creation, creation-with-upload), HEAD, PATCH, DELETE | `src/http/routes/tus/` | apps/server, libs/tusproto | planned | |
+| Upload ID encoding, metadata (`bucketName`, `objectName`, `contentType`, `cacheControl`, `metadata`) | same | libs/tusproto | planned | |
+| Upload URL expiry, part size, max concurrent uploads | `src/config.ts` | apps/server | planned | |
+| Locking with PostgreSQL advisory locks | `src/http/routes/tus/` | libs/store | planned | No S3 locker (§3) |
+| Signed TUS uploads | same | libs/storage | planned | |
+
+### 1.12 Image Transformation
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Options: width, height, resize, quality, format | `src/storage/renderer/image.ts` | libs/transform | planned | |
+| Limits (min, max size, tenant max resolution) | same | libs/transform | planned | |
+| imgproxy URL building | same | libs/transform | planned | |
+| Render: authenticated, public, signed | `src/http/routes/render/` | apps/server | planned | |
+| Render rate limiting | `src/http/plugins/rate-limiter.ts` | apps/server | planned | In-process limiter; no Redis (§3) |
+
+### 1.13 Operations
+
+| Group | Operation IDs | Status |
+| :--- | :--- | :--- |
+| Bucket | `storage.bucket.{create, get, list, update, delete, empty, get_lifecycle, put_lifecycle, delete_lifecycle}` | planned |
+| Object | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | planned |
+| Render | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
+| S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`, `storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`, `storage.s3.upload`, `storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | planned |
+| TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | planned |
+| CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | planned |
+| Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned (phase 5) |
+| Vector | `storage.vector.{bucket.*, index.*, vectors.*}` | planned (phase 5) |
+
+### 1.14 Configuration
+Each upstream environment variable maps to exactly one gstor setting. Upstream's fallback aliases are not read (§2).
+
+| Upstream group | Example upstream variables | gstor setting prefix |
+| :--- | :--- | :--- |
+| Server | `SERVER_PORT`, `SERVER_ADMIN_PORT`, `SERVER_KEEP_ALIVE_TIMEOUT` | `GSTOR_SERVER_*` |
+| Request | `REQUEST_X_FORWARDED_HOST_REGEXP`, `REQUEST_ID_HEADER`, `STORAGE_PUBLIC_URL` | `GSTOR_SERVER_*` |
+| Tenancy | `MULTI_TENANT`, `TENANT_ID`, `AUTH_ENCRYPTION_KEY` | `GSTOR_TENANCY_*` |
+| Auth | `AUTH_JWT_SECRET`, `AUTH_JWT_ALGORITHM`, `JWT_JWKS`, `ANON_KEY`, `SERVICE_KEY`, `AUTH_URL_SIGNING_JWK_TYPE` | `GSTOR_AUTH_*` |
+| Database | `DATABASE_URL`, `DATABASE_MAX_CONNECTIONS`, `DATABASE_STATEMENT_TIMEOUT`, `DB_*_ROLE` | `GSTOR_DATABASE_*` |
+| Control database | `DATABASE_MULTITENANT_URL` | `GSTOR_CONTROL_DATABASE_*` |
+| Upload | `UPLOAD_FILE_SIZE_LIMIT`, `UPLOAD_SIGNED_URL_EXPIRATION_TIME` | `GSTOR_UPLOAD_*` |
+| TUS | `TUS_URL_PATH`, `TUS_PART_SIZE`, `TUS_URL_EXPIRY_MS`, `TUS_MAX_CONCURRENT_UPLOADS` | `GSTOR_TUS_*` |
+| S3 protocol | `S3_PROTOCOL_ENABLED`, `S3_PROTOCOL_PREFIX`, `S3_PROTOCOL_ENFORCE_REGION`, `S3_PROTOCOL_ACCESS_KEY_ID` | `GSTOR_S3_*` |
+| Backend | `STORAGE_BACKEND`, `STORAGE_S3_*`, `STORAGE_FILE_BACKEND_PATH` | `GSTOR_BACKEND_*` |
+| Versioning and lifecycle | `STORAGE_VERSIONING_ENABLED`, `STORAGE_LIFECYCLE_*` | `GSTOR_LIFECYCLE_*` |
+| Queue | `PG_QUEUE_ENABLE`, `PG_QUEUE_WORKERS_ENABLE`, `PG_QUEUE_*` | `GSTOR_JOBS_*` |
+| Webhooks | `WEBHOOK_URL`, `WEBHOOK_API_KEY` | `GSTOR_WEBHOOK_*` |
+| Image transformation | `IMAGE_TRANSFORMATION_ENABLED`, `IMGPROXY_URL`, `IMAGE_TRANSFORMATION_LIMIT_*` | `GSTOR_TRANSFORM_*` |
+| Rate limiting | `RATE_LIMITER_*` | `GSTOR_RATELIMIT_*` |
+| CDN | `CDN_PURGE_ENDPOINT_URL`, `CDN_PURGE_ENDPOINT_KEY` | `GSTOR_CDN_*` |
+| Telemetry | `LOG_LEVEL`, `OTEL_*`, `PROMETHEUS_METRICS_ENABLED` | `GSTOR_LOG_*`, standard `OTEL_*` |
+| Iceberg, vector | `ICEBERG_*`, `VECTOR_*` | `GSTOR_ICEBERG_*`, `GSTOR_VECTOR_*` (phase 5) |
+
+### 1.15 Events, Jobs and Webhooks
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | planned | |
+| Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | planned | |
+| Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | planned | |
+| Backup object before overwrite | same | libs/jobs | planned | |
+| Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | planned | River's discarded jobs plus an admin retry |
+| Synchronous fallback when the queue is disabled | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
+
+### 1.16 CDN Purge
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Purge object, bucket, tenant (and their transforms) | `src/storage/cdn/cdn-cache-manager.ts`, `src/http/routes/cdn/` | libs/jobs, apps/server | planned | |
+
+### 1.17 Admin API
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Tenants CRUD | `src/http/routes/admin/tenants.ts` | apps/server | planned | |
+| JWKS management | `src/http/routes/admin/jwks.ts` | apps/server | planned | |
+| S3 credentials CRUD (max 50) | `src/http/routes/admin/s3.ts` | apps/server | planned | |
+| Orphan object scan and delete | `src/http/routes/admin/objects.ts`, `src/storage/scanner/` | libs/storage | planned | |
+| Lifecycle status and control | `src/http/routes/admin/lifecycle.ts` | apps/server | planned | |
+| Migrations: run, reset, status | `src/http/routes/admin/migrations.ts` | apps/server | planned | |
+| Queue inspection and dead-letter replay | `src/http/routes/admin/queue.ts` | apps/server | planned | |
+| pprof | `src/http/routes/admin/pprof.ts` | apps/server | planned | `net/http/pprof` |
+
+### 1.18 Iceberg Catalog (phase 5)
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Analytics buckets | `src/storage/protocols/iceberg/` | libs/iceberg | planned | |
+| REST catalog proxy (config, namespaces, tables, commit) | `src/http/routes/iceberg/` | libs/iceberg | planned | |
+| Quotas (catalogs, namespaces, tables) | same | libs/iceberg | planned | |
+| Shard reservation and slot reclamation | `src/internal/sharding/` | libs/iceberg | planned | |
+
+### 1.19 Vector Buckets (phase 5)
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Vector buckets and indexes | `src/storage/protocols/vector/` | libs/vector | planned | |
+| Put, get, list, delete, query vectors | `src/http/routes/vector/` | libs/vector | planned | |
+| Providers: S3 Vectors, pgvector | `src/storage/protocols/vector/adapter/` | libs/vector | planned | |
+
+### 1.20 Observability
+
+| Feature | Upstream source | gstor module | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| HTTP, database, cache, upload, queue and lifecycle metrics | `src/internal/monitoring/` | apps/server and the owning libs | planned | OpenTelemetry metric names |
+| Tracing | same | apps/server | planned | |
+| Health check | `src/http/routes/health/` | apps/server | planned | |
+
+## 2. Dropped Legacy Behavior
+These exist in v1.106.5 only for compatibility with older releases, schemas or clients. gstor does not port them.
+
+| Upstream behavior | Why it exists upstream |
+| :--- | :--- |
+| Fallback environment-variable names (`FILE_SIZE_LIMIT`, `PGRST_JWT_SECRET`, `GLOBAL_S3_BUCKET`, `IS_MULTITENANT`, `ENABLE_QUEUE_EVENTS`, …) | Renamed settings |
+| Replaying 82 incremental tenant migrations, including `ignore` and `generate-sql` directives and hash refresh (`DB_ALLOW_MIGRATION_REFRESH`) | Upgrading existing databases |
+| `storage.prefixes` table, the `level` column, prefix triggers and their functions | Superseded by skip-scan listing |
+| `storage.objects.owner` and `storage.buckets.owner` (uuid) | Superseded by `owner_id` |
+| `storage.can_insert_object` | Superseded by the permission probe |
+| `max_file_size_kb` | Renamed to `file_size_limit` |
+| `tenants.jwks` column, `database_pool_mode` | Superseded by `tenants_jwks` and removed upstream |
+| Text IDs of `buckets_analytics` | Migrated to UUIDs upstream |
+| pg-boss schema moves (`move-jobs-v10-to-v12`, `v12-to-v10`, `v10-to-sqs`), `event_upgrades`, `sync-iceberg-catalog-ids` | Queue and data upgrades |
+| `-$v-` version separator in backend keys (`TUS_USE_FILE_VERSION_SEPARATOR`) | Old key layout |
+| Client-version checks for old supabase-py releases (`isClientVersionBefore`) | Client workarounds |
+| Legacy `bucketid_objname` index and duplicate-name guards | Old unique constraint |
+| Unscoped signed URL tokens, accepted by the shape of their claims | Tokens issued before scopes existed |
+| Legacy `<kind>_<id>` key IDs on URL-signing keys | Old kid format |
+
+## 3. Redesigned Behavior
+
+| Area | Upstream | gstor |
+| :--- | :--- | :--- |
+| Management API | Fastify JSON routes; errors as `400` with the real status in the body | Protobuf / Connect with REST through Vanguard; real HTTP statuses |
+| Object data plane | Fastify routes mixing metadata and bytes | Plain `net/http` handlers for bytes; metadata operations on the management API |
+| Queue | pg-boss or SQS | River on PostgreSQL only |
+| Secret encryption | Upstream cipher in `src/internal/auth/crypto.ts` | AES-256-GCM |
+| Connection pool sizing | Divided by discovered cluster size (ECS/EKS) | Explicit per-instance limits |
+| TUS locking | PostgreSQL or S3 locker | PostgreSQL advisory locks only |
+| Render rate limiting | memory or Redis | In-process token bucket |
+| Profiling | Event-loop-triggered capture uploaded to S3 | `net/http/pprof` on the admin port |
+| Logging | pino, Logflare transport | `log/slog`, OpenTelemetry |
+| Row IDs | `gen_random_uuid()` | UUIDv7 |
+| Schema | 82 incremental migrations | One baseline per database |
+
+## 4. Upstream Bugs Not Reproduced
+
+| Upstream behavior | gstor |
+| :--- | :--- |
+| Multi-valued signed headers are joined and then trimmed, not trimmed per value as the AWS specification requires (`signature-v4.ts`) | Trimmed per value |
+| Streaming SigV4 chunks are passed downstream before their signature is checked (`signature-v4-stream.ts`) | Each chunk is buffered and verified first |
+
+## 5. Additions
+
+| Addition | Notes |
+| :--- | :--- |
+| Single static binary, no CGO | |
+| Typed management API with generated clients | Protobuf contracts in `libs/proto` |

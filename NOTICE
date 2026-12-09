@@ -1,0 +1,19 @@
+gstor
+Copyright 2026 The gstor Authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+gstor is a derivative work. It reimplements in Go the behavior of, and ports
+test cases from, the following project, distributed under the Apache License,
+Version 2.0:
+
+  Supabase Storage (storage-api)
+  Copyright 2019 Supabase
+  https://github.com/supabase/storage
+
+Changes: gstor is a new implementation with its own architecture, database
+schema, management API (Protobuf / Connect with REST transcoding), job system
+and configuration. The S3 and TUS protocol surfaces follow their public
+specifications; the rest is not compatible with Supabase Storage. Ported test
+cases record the upstream file they come from. "Supabase" is a trademark of
+its owners; gstor is not affiliated with or endorsed by Supabase.

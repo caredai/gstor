@@ -1,0 +1,34 @@
+# gstor Roadmap
+
+> English | [简体中文](roadmap.zh-CN.md)
+
+> Related: [Architecture](architecture.md) · [Domain Model](domain.md) · [Feature Parity](parity.md) · [Development](development.md) · [Testing](testing.md) · [AGENTS.md](../AGENTS.md)
+
+---
+
+gstor is built bottom-up. A phase is complete when every item it covers is `done` in [parity.md](parity.md) and CI is green.
+
+| Phase | Scope | Status |
+| :--- | :--- | :--- |
+| 0. Foundations | Monorepo, Nx plugin, mise, CI, lint rules, `libs/dockertest`, documents | done |
+| 1. Pure libraries | `sigv4`, `naming`, `media`, `delivery`, `listing`, `lifecycle`, `transform`, `tusproto`, `s3xml`, `token` | in progress |
+| 2. Domain core | `core` entities, errors and interfaces; `storage` services against fakes | planned |
+| 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | planned |
+| 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | planned |
+| 5. Analytics and vectors | Iceberg REST catalog proxy, sharding, vector buckets (S3 Vectors, pgvector) | planned |
+| 6. Beyond parity | Conformance suites against AWS SDKs, performance work, deployment artifacts | planned |
+
+## Phase 1 status
+
+| Library | Status |
+| :--- | :--- |
+| sigv4 | done |
+| naming | done |
+| media | done |
+| delivery | planned |
+| listing | planned |
+| lifecycle | done |
+| transform | planned |
+| tusproto | planned |
+| s3xml | planned |
+| token | done |

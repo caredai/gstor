@@ -1,0 +1,105 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - errorlint
+    - misspell
+    - nolintlint
+    - unconvert
+    - usestdlibvars
+  settings:
+    depguard:
+      # Enforces the dependency direction in docs/architecture.md §3.2.
+      # When both allow and deny match, the longer (more specific) pattern wins.
+      # The lax rules restrict in-repo imports only; third-party packages stay
+      # allowed.
+      rules:
+        libs-not-apps:
+          files: ["**/libs/**"]
+          deny:
+            - pkg: github.com/caredai/gstor/apps
+              desc: "libs must not import apps"
+        server:
+          list-mode: lax
+          files: ["**/apps/server/**"]
+          deny:
+            - pkg: github.com/caredai/gstor/apps
+              desc: "apps do not import each other"
+          allow:
+            - github.com/caredai/gstor/apps/server
+        # Pure libraries: no in-repo dependency except the ones listed.
+        sigv4:
+          list-mode: lax
+          files: ["**/libs/sigv4/**"]
+          deny:
+            - pkg: github.com/caredai/gstor
+              desc: "sigv4 is a pure library"
+          allow: ["$gostd", github.com/caredai/gstor/libs/sigv4]
+        pure:
+          list-mode: lax
+          files:
+            - "**/libs/naming/**"
+            - "**/libs/media/**"
+            - "**/libs/delivery/**"
+            - "**/libs/lifecycle/**"
+            - "**/libs/listing/**"
+            - "**/libs/transform/**"
+            - "**/libs/tusproto/**"
+            - "**/libs/s3xml/**"
+            - "**/libs/token/**"
+          deny:
+            - pkg: github.com/caredai/gstor
+              desc: "pure libraries depend only on each other"
+          allow:
+            - "$gostd"
+            - github.com/caredai/gstor/libs/naming
+            - github.com/caredai/gstor/libs/media
+            - github.com/caredai/gstor/libs/delivery
+            - github.com/caredai/gstor/libs/lifecycle
+            - github.com/caredai/gstor/libs/listing
+            - github.com/caredai/gstor/libs/transform
+            - github.com/caredai/gstor/libs/tusproto
+            - github.com/caredai/gstor/libs/s3xml
+            - github.com/caredai/gstor/libs/token
+        dockertest:
+          list-mode: lax
+          files: ["**/libs/dockertest/**"]
+          deny:
+            - pkg: github.com/caredai/gstor
+              desc: "dockertest is a leaf test helper"
+          allow: ["$gostd", github.com/caredai/gstor/libs/dockertest]
+        dockertest-tests-only:
+          files:
+            - "**/libs/**"
+            - "**/apps/**"
+            - "!$test"
+            - "!**/libs/dockertest/**"
+            - "!**/libs/store/pgtest/**"
+          deny:
+            - pkg: github.com/caredai/gstor/libs/dockertest
+              desc: "dockertest starts test containers: only tests and libs/store/pgtest use it"
+        otel-sdk:
+          files: ["**/libs/**", "!$test"]
+          deny:
+            - pkg: go.opentelemetry.io/otel/sdk
+              desc: "libraries use the OpenTelemetry API only; apps/server installs the SDK"
+            - pkg: go.opentelemetry.io/otel/exporters
+              desc: "libraries use the OpenTelemetry API only; apps/server configures the exporters"
+  exclusions:
+    generated: strict
+    presets:
+      - std-error-handling
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/caredai/gstor
