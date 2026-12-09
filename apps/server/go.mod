@@ -64,6 +64,7 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/caredai/gstor/libs/dockertest v0.0.0 // indirect
 	github.com/caredai/gstor/libs/naming v0.0.0 // indirect
+	github.com/caredai/gstor/libs/vector v0.0.0 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
@@ -141,3 +142,5 @@ replace github.com/caredai/gstor/libs/s3xml => ../../libs/s3xml
 replace github.com/caredai/gstor/libs/sigv4 => ../../libs/sigv4
 
 replace github.com/caredai/gstor/libs/dockertest => ../../libs/dockertest
+
+replace github.com/caredai/gstor/libs/vector => ../../libs/vector

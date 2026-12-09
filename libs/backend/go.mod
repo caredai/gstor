@@ -25,6 +25,7 @@ require (
 	github.com/caredai/gstor/libs/lifecycle v0.0.0 // indirect
 	github.com/caredai/gstor/libs/listing v0.0.0 // indirect
 	github.com/caredai/gstor/libs/media v0.0.0 // indirect
+	github.com/caredai/gstor/libs/vector v0.0.0 // indirect
 )
 
 replace github.com/caredai/gstor/libs/core => ../core
@@ -40,3 +41,5 @@ replace github.com/caredai/gstor/libs/lifecycle => ../lifecycle
 replace github.com/caredai/gstor/libs/listing => ../listing
 
 replace github.com/caredai/gstor/libs/dockertest => ../dockertest
+
+replace github.com/caredai/gstor/libs/vector => ../vector
