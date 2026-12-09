@@ -17,6 +17,7 @@ require (
 	github.com/caredai/gstor/libs/lifecycle v0.0.0
 	github.com/caredai/gstor/libs/listing v0.0.0
 	github.com/caredai/gstor/libs/media v0.0.0
+	github.com/caredai/gstor/libs/naming v0.0.0
 	github.com/caredai/gstor/libs/proto v0.0.0
 	github.com/caredai/gstor/libs/s3xml v0.0.0-00010101000000-000000000000
 	github.com/caredai/gstor/libs/sigv4 v0.0.0-00010101000000-000000000000
@@ -64,7 +65,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/caredai/gstor/libs/dockertest v0.0.0 // indirect
-	github.com/caredai/gstor/libs/naming v0.0.0 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect

@@ -37,8 +37,8 @@ type Tenant struct {
 	AnonKey    string
 	ServiceKey string
 	Features   core.Features
-	// Limits of the analytics and vector features (phase 5); zero means
-	// unlimited.
+	// Quotas of the analytics and vector features; zero takes the
+	// server's.
 	IcebergMaxCatalogs   int
 	IcebergMaxNamespaces int
 	IcebergMaxTables     int

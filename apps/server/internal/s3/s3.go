@@ -29,6 +29,8 @@ type Config struct {
 	// ForwardedHostHeader is a non-standard header carrying the client's
 	// host.
 	ForwardedHostHeader string
+	// Iceberg serves the objects of Iceberg tables; nil serves none.
+	Iceberg *IcebergTables
 }
 
 // Handler serves the S3 protocol.
@@ -93,6 +95,11 @@ func (h *Handler) serve(c *call) error {
 	formAuth := !sigv4.IsAuthorizationHeader(auth) && !sigv4.IsPresignedQuery(c.q) && form
 	if !formAuth {
 		if err := h.authenticate(c); err != nil {
+			return err
+		}
+	}
+	if h.cfg.Iceberg != nil && strings.HasSuffix(c.bucket, storage.IcebergBucketSuffix) {
+		if done, err := h.serveIceberg(c, form); done || err != nil {
 			return err
 		}
 	}

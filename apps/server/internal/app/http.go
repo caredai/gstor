@@ -10,6 +10,7 @@ import (
 	"github.com/caredai/gstor/apps/server/internal/cdn"
 
 	"github.com/caredai/gstor/apps/server/internal/admin"
+	"github.com/caredai/gstor/apps/server/internal/iceberg"
 	"github.com/caredai/gstor/apps/server/internal/objects"
 	"github.com/caredai/gstor/apps/server/internal/render"
 	"github.com/caredai/gstor/apps/server/internal/rpc"
@@ -66,6 +67,13 @@ func (a *App) PublicHandler() (http.Handler, error) {
 			MaxBuckets: a.cfg.VectorMaxBuckets, MaxIndexes: a.cfg.VectorMaxIndexes, Logger: a.logger,
 		}).Register(mux)
 	}
+	if a.icebergCatalog != nil {
+		iceberg.New(a.env, iceberg.Config{
+			MultiTenant: a.cfg.TenancyMultiTenant, Catalog: a.icebergCatalog, Sharder: a.icebergSharder,
+			MaxCatalogs: a.cfg.IcebergMaxCatalogs, MaxNamespaces: a.cfg.IcebergMaxNamespaces,
+			MaxTables: a.cfg.IcebergMaxTables, Logger: a.logger,
+		}).Register(mux)
+	}
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", Healthz)
 	root.Handle("/", a.env.Middleware(mux))
@@ -112,5 +120,6 @@ func (a *App) s3Config() s3.Config {
 		Prefix: a.cfg.S3Prefix, Region: a.cfg.ServerRegion, EnforceRegion: a.cfg.S3EnforceRegion,
 		PublicHost: host, AllowForwarded: a.cfg.S3AllowForwardedHeader,
 		ForwardedHostHeader: a.cfg.S3NonCanonicalHostHeader,
+		Iceberg:             a.icebergTables(),
 	}
 }

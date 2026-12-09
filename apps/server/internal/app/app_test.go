@@ -377,6 +377,9 @@ func TestMultiTenant(t *testing.T) {
 	cfg.ControlDatabaseURL = srv.Database(t).Config().ConnString()
 	cfg.AuthAdminAPIKeys = []string{"admin-key"}
 	cfg.BackendType, cfg.BackendFilePath = "file", t.TempDir()
+	_, icebergURL := newUpstreamCatalog(t, "wh")
+	cfg.IcebergCatalogURL, cfg.IcebergCatalogAuthType, cfg.IcebergCatalogToken = icebergURL, config.IcebergAuthToken, "upstream-token"
+	cfg.IcebergShards = []string{"wh"}
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -468,6 +471,21 @@ func TestMultiTenant(t *testing.T) {
 	}
 	if resp, _ := svc.do("GET", "/v1/objects/b/k.txt", nil, map[string]string{"X-Forwarded-Host": "other.storage.example"}); resp.StatusCode < 400 {
 		t.Errorf("download from an unknown tenant = %d, want an error", resp.StatusCode)
+	}
+	// source: src/test/iceberg.test.ts:40
+	if resp, body := svc.do("GET", "/iceberg/bucket", nil, host); resp.StatusCode != http.StatusForbidden || !strings.Contains(body, "FeatureNotEnabled") {
+		t.Errorf("iceberg without the feature = %d %s, want 403 FeatureNotEnabled", resp.StatusCode, body)
+	}
+	var reclaim struct {
+		RunID  string `json:"run_id"`
+		DryRun bool   `json:"dry_run"`
+	}
+	if code := adm.json("POST", "/v1/iceberg:reclaimShardSlots", map[string]any{"tenant_id": "acme"}, &reclaim); code != http.StatusOK ||
+		reclaim.RunID == "" || !reclaim.DryRun {
+		t.Errorf("reclaim shard slots = %d %+v, want a dry run", code, reclaim)
+	}
+	if code := adm.json("POST", "/v1/iceberg:reclaimShardSlots", map[string]any{"after_reservation_id": "nope"}, nil); code != http.StatusBadRequest {
+		t.Errorf("reclaim after a bad id = %d, want 400", code)
 	}
 	// Maintenance: lifecycle wakes, fleet migrations and queue stats.
 	var run struct {

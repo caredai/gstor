@@ -80,30 +80,39 @@ func (h *Handler) uploadPartCopy(c *call) error {
 	return writeXML(c.w, http.StatusOK, s3xml.CopyPartResult{ETag: etag, LastModified: s3xml.TimePtr(modified)})
 }
 
+// completedParts reads the parts of a CompleteMultipartUpload body.
+func (c *call) completedParts() ([]core.CompletedPart, error) {
+	var in s3xml.CompleteMultipartUpload
+	data, err := io.ReadAll(io.LimitReader(c.r.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(string(data)) != "" {
+		if err := s3xml.Decode(strings.NewReader(string(data)), "CompleteMultipartUpload", &in); err != nil {
+			return nil, core.MalformedXML("The XML you provided was not well-formed or did not validate against our published schema").Wrap(err)
+		}
+	}
+	if err := in.Check(); err != nil {
+		if errors.Is(err, s3xml.ErrInvalidPartOrder) {
+			return nil, core.InvalidPartOrder().Wrap(err)
+		}
+		return nil, core.InvalidRequest(err.Error()).Wrap(err)
+	}
+	parts := make([]core.CompletedPart, 0, len(in.Parts))
+	for _, p := range in.Parts {
+		parts = append(parts, core.CompletedPart{PartNumber: *p.PartNumber, ETag: *p.ETag})
+	}
+	return parts, nil
+}
+
 func (h *Handler) completeMultipart(c *call) error {
 	createOnly, err := c.createOnly()
 	if err != nil {
 		return err
 	}
-	var in s3xml.CompleteMultipartUpload
-	data, err := io.ReadAll(io.LimitReader(c.r.Body, 4<<20))
+	parts, err := c.completedParts()
 	if err != nil {
 		return err
-	}
-	if strings.TrimSpace(string(data)) != "" {
-		if err := s3xml.Decode(strings.NewReader(string(data)), "CompleteMultipartUpload", &in); err != nil {
-			return core.MalformedXML("The XML you provided was not well-formed or did not validate against our published schema").Wrap(err)
-		}
-	}
-	if err := in.Check(); err != nil {
-		if errors.Is(err, s3xml.ErrInvalidPartOrder) {
-			return core.InvalidPartOrder().Wrap(err)
-		}
-		return core.InvalidRequest(err.Error()).Wrap(err)
-	}
-	parts := make([]core.CompletedPart, 0, len(in.Parts))
-	for _, p := range in.Parts {
-		parts = append(parts, core.CompletedPart{PartNumber: *p.PartNumber, ETag: *p.ETag})
 	}
 	o, err := c.service().CompleteMultipart(c.r.Context(), storage.CompleteRequest{
 		BucketID: c.bucket, Key: c.key, UploadID: c.q.Get("uploadId"), OwnerID: c.owner(),

@@ -37,6 +37,11 @@ type Tenant struct {
 	// quotas; zero takes the server's.
 	VectorMaxBuckets int
 	VectorMaxIndexes int
+	// IcebergMaxCatalogs, IcebergMaxNamespaces and IcebergMaxTables are
+	// the tenant's Iceberg quotas; zero takes the server's.
+	IcebergMaxCatalogs   int
+	IcebergMaxNamespaces int
+	IcebergMaxTables     int
 }
 
 // S3Credential is the secret of an S3 access key and the JWT claims the
@@ -256,6 +261,7 @@ func (m *Multi) load(ctx context.Context, id string, pool *pgxpool.Pool) (*Tenan
 		return nil, err
 	}
 	t.VectorMaxBuckets, t.VectorMaxIndexes = rec.VectorMaxBuckets, rec.VectorMaxIndexes
+	t.IcebergMaxCatalogs, t.IcebergMaxNamespaces, t.IcebergMaxTables = rec.IcebergMaxCatalogs, rec.IcebergMaxNamespaces, rec.IcebergMaxTables
 	return t, nil
 }
 

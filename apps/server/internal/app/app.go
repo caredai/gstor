@@ -61,6 +61,13 @@ type App struct {
 	vectorEngine  core.VectorEngine
 	vectorSharder core.Sharder
 
+	// icebergCatalog is the upstream Iceberg REST catalog, nil when no
+	// catalog is served; icebergSharder places tables on its warehouses,
+	// and icebergShards is that catalog of a multi-tenant server.
+	icebergCatalog *backend.IcebergREST
+	icebergSharder core.Sharder
+	icebergShards  *control.Shards
+
 	// purger purges the CDN; nil without a purge endpoint.
 	purger *cdn.Purger
 
@@ -114,6 +121,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 	if err := a.wireVectors(ctx, now); err != nil {
 		return nil, err
 	}
+	if err := a.wireIceberg(ctx, now); err != nil {
+		return nil, err
+	}
 	a.env = &api.Env{
 		Tenants: a.tenants,
 		Backend: a.backend,
@@ -133,6 +143,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 	deps := jobs.Deps{Tenants: jobTenants{a.tenants}, Backend: a.backend}
 	if a.pools != nil {
 		deps.Migrator = poolMigrator{a.pools}
+	}
+	if a.icebergCatalog != nil {
+		deps.Iceberg = icebergJobs{a}
 	}
 	if cfg.WebhookURL != "" {
 		s, err := webhooks.New(webhooks.Config{URL: cfg.WebhookURL, APIKey: cfg.WebhookAPIKey, Region: cfg.ServerRegion, Now: now})
@@ -278,7 +291,7 @@ func singleTenant(cfg config.Config) core.Tenant {
 		PurgeCache: cfg.FeaturePurgeCache, ObjectVersioning: cfg.FeatureObjectVersioning,
 		LifecycleAPIAvailable: cfg.FeatureObjectVersioning, DeleteObjectsLimit: cfg.FeatureDeleteObjectsLimit,
 		FileSizeLimit: cfg.UploadFileSizeLimit, DisabledEvents: cfg.FeatureDisabledEvents,
-		VectorBuckets: cfg.VectorEnabled,
+		VectorBuckets: cfg.VectorEnabled, IcebergCatalog: cfg.IcebergEnabled,
 	}
 	if cfg.FeatureMaxResolution > 0 {
 		r := cfg.FeatureMaxResolution
@@ -568,5 +581,6 @@ func (a *App) maintenance() *admin.Maintenance {
 	if a.pools != nil {
 		m.Outdated = a.pools.Outdated
 	}
+	m.IcebergReclaim = a.icebergShards != nil
 	return m
 }

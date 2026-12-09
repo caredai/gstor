@@ -168,6 +168,35 @@ type Config struct {
 	VectorMaxBuckets int `koanf:"vector_max_buckets"`
 	VectorMaxIndexes int `koanf:"vector_max_indexes"`
 
+	// Iceberg catalogs. IcebergEnabled serves /iceberg/ for the single
+	// tenant; a multi-tenant server serves it to tenants with the feature.
+	// Tables live in an upstream Iceberg REST catalog, such as Amazon S3
+	// Tables, on warehouses: IcebergWarehouse for a single tenant, the
+	// IcebergShards for many. The catalog is reached with a bearer token
+	// or SigV4, by default with the backend's credentials and region.
+	IcebergEnabled                bool          `koanf:"iceberg_enabled"`
+	IcebergWarehouse              string        `koanf:"iceberg_warehouse"`
+	IcebergShards                 []string      `koanf:"iceberg_shards"`
+	IcebergCatalogURL             string        `koanf:"iceberg_catalog_url"`
+	IcebergCatalogAuthType        string        `koanf:"iceberg_catalog_auth_type"`
+	IcebergCatalogToken           string        `koanf:"iceberg_catalog_token"`
+	IcebergCatalogRegion          string        `koanf:"iceberg_catalog_region"`
+	IcebergCatalogAccessKeyID     string        `koanf:"iceberg_catalog_access_key_id"`
+	IcebergCatalogSecretAccessKey string        `koanf:"iceberg_catalog_secret_access_key"`
+	IcebergCatalogTimeout         time.Duration `koanf:"iceberg_catalog_timeout"`
+	// IcebergMaxCatalogs, IcebergMaxNamespaces and IcebergMaxTables are
+	// the quotas of a tenant without its own: analytics buckets,
+	// namespaces per bucket and tables per namespace.
+	IcebergMaxCatalogs   int `koanf:"iceberg_max_catalogs"`
+	IcebergMaxNamespaces int `koanf:"iceberg_max_namespaces"`
+	IcebergMaxTables     int `koanf:"iceberg_max_tables"`
+	// IcebergBucketDetectionMode is how the S3 protocol recognizes a table
+	// location: by the bucket alone (BUCKET) or by the bucket and the
+	// first two key segments (FULL_PATH). IcebergS3DeleteEnabled lets it
+	// delete table objects.
+	IcebergBucketDetectionMode string `koanf:"iceberg_bucket_detection_mode"`
+	IcebergS3DeleteEnabled     bool   `koanf:"iceberg_s3_delete_enabled"`
+
 	// Lifecycle. LifecycleEnabled runs noncurrent version expiration;
 	// each bucket runs every LifecycleRunInterval, plus a stable jitter of
 	// up to a tenth of it, and every tenant's schedule is checked every
@@ -210,6 +239,14 @@ type Config struct {
 	LogFormat string `koanf:"log_format"`
 }
 
+// Iceberg catalog authentication and table detection.
+const (
+	IcebergAuthSigV4    = "sigv4"
+	IcebergAuthToken    = "token"
+	IcebergDetectBucket = "BUCKET"
+	IcebergDetectPath   = "FULL_PATH"
+)
+
 // Vector providers.
 const (
 	VectorPGVector = "pgvector"
@@ -245,6 +282,13 @@ func Defaults() Config {
 		VectorProvider:                VectorPGVector,
 		VectorMaxBuckets:              10,
 		VectorMaxIndexes:              20,
+		IcebergCatalogURL:             "https://s3tables.ap-southeast-1.amazonaws.com/iceberg/v1",
+		IcebergCatalogAuthType:        IcebergAuthSigV4,
+		IcebergCatalogTimeout:         time.Minute,
+		IcebergMaxCatalogs:            2,
+		IcebergMaxNamespaces:          25,
+		IcebergMaxTables:              10,
+		IcebergBucketDetectionMode:    IcebergDetectBucket,
 		BackendType:                   "file",
 		BackendFilePath:               "./data",
 		BackendS3PartSize:             16 << 20,
@@ -388,6 +432,24 @@ func (c *Config) Validate() error {
 		check(false, "vector_provider %q: want pgvector or s3", c.VectorProvider)
 	}
 	check(c.VectorMaxBuckets > 0 && c.VectorMaxIndexes > 0, "vector_max_buckets and vector_max_indexes must be positive")
+	if c.IcebergEnabled || c.TenancyMultiTenant {
+		check(c.IcebergCatalogURL != "", "iceberg_catalog_url is required")
+	}
+	if c.IcebergEnabled && !c.TenancyMultiTenant {
+		check(c.IcebergWarehouse != "", "iceberg_warehouse is required for a single tenant")
+	}
+	switch c.IcebergCatalogAuthType {
+	case IcebergAuthSigV4:
+	case IcebergAuthToken:
+		check(c.IcebergCatalogToken != "" || !c.IcebergEnabled && !c.TenancyMultiTenant,
+			"iceberg_catalog_token is required for token authentication")
+	default:
+		check(false, "iceberg_catalog_auth_type %q: want sigv4 or token", c.IcebergCatalogAuthType)
+	}
+	check(c.IcebergBucketDetectionMode == IcebergDetectBucket || c.IcebergBucketDetectionMode == IcebergDetectPath,
+		"iceberg_bucket_detection_mode %q: want BUCKET or FULL_PATH", c.IcebergBucketDetectionMode)
+	check(c.IcebergMaxCatalogs > 0 && c.IcebergMaxNamespaces > 0 && c.IcebergMaxTables > 0,
+		"iceberg_max_catalogs, iceberg_max_namespaces and iceberg_max_tables must be positive")
 	check(c.TUSPartSize >= 5<<20, "tus_part_size must be at least 5 MiB")
 	check(c.TUSURLExpiry > 0, "tus_url_expiry must be positive")
 	check(strings.HasPrefix(c.TUSPath, "/") && !strings.HasSuffix(c.TUSPath, "/"),
