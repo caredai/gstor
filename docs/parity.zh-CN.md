@@ -71,13 +71,13 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 由配置构建的单租户模式 | `src/config.ts`、`src/internal/database/tenant.ts` | apps/server | planned | |
-| 从转发主机名解析多租户 | `src/http/plugins/tenant-id.ts` | apps/server | planned | |
+| 由配置构建的单租户模式 | `src/config.ts`、`src/internal/database/tenant.ts` | apps/server | done | |
+| 从转发主机名解析多租户 | `src/http/plugins/tenant-id.ts` | apps/server | done | |
 | 带加密密钥的租户注册表 | `src/internal/database/tenant.ts` | libs/store | logic done | AES-GCM 绑定租户与列；`libs/store/control` |
 | 租户功能开关与限制 | 同上 | libs/core | logic done | |
 | 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | logic done | 监听连接重连时整体丢弃 |
 | 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | logic done | 仅当连接设置改变时重新打开连接池 |
-| 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | planned | `on_request` 已在 `libs/store/control` 完成；`progressive` 与 `full_fleet` 待服务器实现 |
+| 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | done | `progressive` 在请求发现租户版本落后后于后台迁移；`full_fleet` 在启动时与执行 `gstor migrate` 时迁移所有租户 |
 | 租户级 `disable_events` | `src/internal/queue/middleware.ts` | libs/jobs | logic done | 在 webhook 任务运行时按 `Webhook:<type>` 与 `Webhook:<type>:<bucket>/<name>` 检查 |
 
 ### 1.4 认证与授权
@@ -92,46 +92,46 @@
 | 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | logic done | 使用类型化的声明，而非任意签名元数据 |
 | 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/store | logic done | 由 `libs/store/control` 同步轮换；退役密钥仍可验证 |
 | S3 凭证：静态、带声明的租户级凭证、会话令牌 | `src/http/plugins/signature-v4.ts`、`src/storage/protocols/s3/credentials/` | apps/server、libs/store | planned | |
-| 管理 API 密钥 | `src/http/plugins/apikey.ts` | apps/server | planned | |
+| 管理 API 密钥 | `src/http/plugins/apikey.ts` | apps/server | done | |
 
 ### 1.5 存储桶
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 创建（公开、大小限制、MIME 类型、类型） | `src/http/routes/bucket/createBucket.ts` | libs/storage | logic done | |
-| 获取、列举（搜索、排序、数量、偏移） | `getBucket.ts`、`getAllBuckets.ts` | libs/storage | logic done | |
-| 更新 | `updateBucket.ts` | libs/storage | logic done | |
-| 删除（必须为空） | `deleteBucket.ts` | libs/storage | logic done | |
-| 清空（异步、有上限） | `emptyBucket.ts` | libs/storage、libs/jobs | logic done | |
+| 创建（公开、大小限制、MIME 类型、类型） | `src/http/routes/bucket/createBucket.ts` | libs/storage | done | |
+| 获取、列举（搜索、排序、数量、偏移） | `getBucket.ts`、`getAllBuckets.ts` | libs/storage | done | |
+| 更新 | `updateBucket.ts` | libs/storage | done | |
+| 删除（必须为空） | `deleteBucket.ts` | libs/storage | done | |
+| 清空（异步、有上限） | `emptyBucket.ts` | libs/storage、libs/jobs | done | |
 | 按存储桶统计大小，支持版本过滤 | `get_size_by_bucket` | libs/store | planned | |
 
 ### 1.6 对象
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 上传：原始请求体与 multipart 表单，upsert | `src/http/routes/object/createObject.ts`、`updateObject.ts`、`src/storage/uploader.ts` | libs/storage | logic done | |
-| 上传时附带用户元数据 | 同上 | libs/storage | logic done | |
-| 下载：认证、公开、签名 | `getObject.ts`、`getPublicObject.ts`、`getSignedObject.ts` | libs/storage | logic done | |
-| Range、条件请求、`?download=` | `src/http/routes/object/`、`src/storage/renderer/` | libs/delivery | logic done | |
-| 下载响应头：Cache-Control 指令（s-maxage、stale-while-revalidate、stale-if-error）、X-Robots-Tag、HTML 以纯文本返回 | `src/storage/renderer/renderer.ts`、`head.ts`、`cache-control.ts` | libs/delivery | logic done | |
-| 信息 / HEAD（认证与公开） | `getObjectInfo.ts` | libs/storage | logic done | |
-| 复制（可覆盖元数据，可跨存储桶） | `copyObject.ts` | libs/storage | logic done | |
-| 移动 | `moveObject.ts` | libs/storage | logic done | |
-| 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | logic done | |
-| S3 后端：5 GiB 以内用 PutObject，超出则流式分片上传；批量删除并逐键报告结果；条件读取；预签名读取 | `src/storage/backend/s3/adapter.ts` | libs/backend | logic done | 在 RustFS 上测试 |
-| 文件后端：原子写入、MD5 ETag、分片、防路径穿越 | `src/storage/backend/file.ts`、`secure-path.ts` | libs/backend | logic done | 响应头存于 JSON 旁路文件而非扩展属性；路径经由 `os.Root` |
+| 上传：原始请求体与 multipart 表单，upsert | `src/http/routes/object/createObject.ts`、`updateObject.ts`、`src/storage/uploader.ts` | libs/storage | done | |
+| 上传时附带用户元数据 | 同上 | libs/storage | done | |
+| 下载：认证、公开、签名 | `getObject.ts`、`getPublicObject.ts`、`getSignedObject.ts` | libs/storage | done | |
+| Range、条件请求、`?download=` | `src/http/routes/object/`、`src/storage/renderer/` | libs/delivery | done | |
+| 下载响应头：Cache-Control 指令（s-maxage、stale-while-revalidate、stale-if-error）、X-Robots-Tag、HTML 以纯文本返回 | `src/storage/renderer/renderer.ts`、`head.ts`、`cache-control.ts` | libs/delivery | done | |
+| 信息 / HEAD（认证与公开） | `getObjectInfo.ts` | libs/storage | done | |
+| 复制（可覆盖元数据，可跨存储桶） | `copyObject.ts` | libs/storage | done | |
+| 移动 | `moveObject.ts` | libs/storage | done | |
+| 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | done | |
+| S3 后端：5 GiB 以内用 PutObject，超出则流式分片上传；批量删除并逐键报告结果；条件读取；预签名读取 | `src/storage/backend/s3/adapter.ts` | libs/backend | done | 在 RustFS 上测试 |
+| 文件后端：原子写入、MD5 ETag、分片、防路径穿越 | `src/storage/backend/file.ts`、`secure-path.ts` | libs/backend | done | 响应头存于 JSON 旁路文件而非扩展属性；路径经由 `os.Root` |
 | 延迟删除后端字节 | `src/storage/events/` | libs/jobs | logic done | 若某行重新引用该版本则跳过 |
-| 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | logic done | |
-| 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | logic done | |
+| 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | done | |
+| 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | done | |
 
 ### 1.7 列举
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 按前缀、搜索、排序、数量、偏移列举 | `listObjects.ts`、`storage.search` | libs/storage、libs/store | planned | |
-| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | logic done | 令牌、折叠与分页已在 libs/listing 中完成 |
-| 按名称、`updated_at`、`created_at` 排序 | `search_by_timestamp` | libs/store | logic done | |
-| 版本与删除标记过滤，由游标锁定 | `src/storage/object.ts` | libs/listing | logic done | |
+| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | done | 令牌、折叠与分页已在 libs/listing 中完成 |
+| 按名称、`updated_at`、`created_at` 排序 | `search_by_timestamp` | libs/store | done | |
+| 版本与删除标记过滤，由游标锁定 | `src/storage/object.ts` | libs/listing | done | |
 
 ### 1.8 版本控制
 
@@ -147,7 +147,7 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 规则模型与校验，确定性的规则 ID | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | logic done | |
+| 规则模型与校验，确定性的规则 ID | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | done | |
 | S3 XML 归一化与错误分类 | 同上 | libs/lifecycle | logic done | |
 | 获取 / 设置 / 删除配置（REST 与 S3），代际 | `src/http/routes/bucket/lifecycle.ts`、S3 处理函数 | libs/storage | logic done | |
 | 截止时间、规则支配、删除批次、运行续传 | `src/storage/lifecycle/` | libs/lifecycle | logic done | 资格判定查询属于 libs/store |
@@ -199,8 +199,8 @@
 
 | 分组 | 操作 ID | 状态 |
 | :--- | :--- | :--- |
-| 存储桶 | `storage.bucket.{create, get, list, update, delete, empty, get_lifecycle, put_lifecycle, delete_lifecycle}` | planned |
-| 对象 | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | planned |
+| 存储桶 | `storage.bucket.{create, get, list, update, delete, empty, get_lifecycle, put_lifecycle, delete_lifecycle}` | done |
+| 对象 | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | done，`list` 除外 |
 | 渲染 | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`、`storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`、`storage.s3.upload`、`storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | planned |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | planned |
@@ -253,14 +253,14 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 租户增删改查 | `src/http/routes/admin/tenants.ts` | apps/server | planned | |
-| JWKS 管理 | `src/http/routes/admin/jwks.ts` | apps/server | planned | |
-| S3 凭证增删改查（最多 50 个） | `src/http/routes/admin/s3.ts` | apps/server | planned | |
+| 租户增删改查 | `src/http/routes/admin/tenants.ts` | apps/server | done | |
+| JWKS 管理 | `src/http/routes/admin/jwks.ts` | apps/server | done | |
+| S3 凭证增删改查（最多 50 个） | `src/http/routes/admin/s3.ts` | apps/server | done | |
 | 孤儿对象扫描与删除 | `src/http/routes/admin/objects.ts`、`src/storage/scanner/` | libs/storage | planned | |
 | 生命周期状态与控制 | `src/http/routes/admin/lifecycle.ts` | apps/server | planned | |
 | 迁移：运行、重置、状态 | `src/http/routes/admin/migrations.ts` | apps/server | planned | |
 | 队列检查与死信重放 | `src/http/routes/admin/queue.ts` | apps/server | planned | |
-| pprof | `src/http/routes/admin/pprof.ts` | apps/server | planned | `net/http/pprof` |
+| pprof | `src/http/routes/admin/pprof.ts` | apps/server | done | `net/http/pprof` |
 
 ### 1.18 Iceberg 目录（第 5 阶段）
 
@@ -285,7 +285,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | HTTP、数据库、缓存、上传、队列和生命周期指标 | `src/internal/monitoring/` | apps/server 及各自所属的库 | planned | 使用 OpenTelemetry 指标名 |
 | 追踪 | 同上 | apps/server | planned | |
-| 健康检查 | `src/http/routes/health/` | apps/server | planned | |
+| 健康检查 | `src/http/routes/health/` | apps/server | done | |
 
 ## 2. 舍弃的遗留行为
 以下内容在 v1.106.5 中存在，仅仅是为了兼容旧版本、旧模式或旧客户端。gstor 不移植它们。

@@ -1,0 +1,364 @@
+package config
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/go-viper/mapstructure/v2"
+	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/env/v2"
+	"github.com/knadh/koanf/providers/file"
+	"github.com/knadh/koanf/v2"
+)
+
+// EnvPrefix is the prefix of gstor's environment variables.
+const EnvPrefix = "GSTOR_"
+
+// FileEnv names the environment variable holding the path of an optional
+// YAML settings file; the --config flag overrides it.
+const FileEnv = EnvPrefix + "CONFIG"
+
+// Migration strategies of tenant databases.
+const (
+	// MigrateOnRequest migrates a tenant database when its pool opens.
+	MigrateOnRequest = "on_request"
+	// MigrateProgressive migrates a tenant database in the background
+	// when its pool opens; requests do not wait for it.
+	MigrateProgressive = "progressive"
+	// MigrateFullFleet migrates every tenant at startup.
+	MigrateFullFleet = "full_fleet"
+)
+
+// Config holds every server setting.
+type Config struct {
+	// Server.
+	ServerHost string `koanf:"server_host"`
+	ServerPort int    `koanf:"server_port"`
+	// ServerAdminPort serves the admin API, pprof and metrics; 0 disables
+	// it.
+	ServerAdminPort int `koanf:"server_admin_port"`
+	// ServerRegion is reported in webhook events and S3 responses.
+	ServerRegion string `koanf:"server_region"`
+	// ServerPublicURL is the external base URL signed URLs are relative to.
+	ServerPublicURL string `koanf:"server_public_url"`
+	// ServerRequestIDHeader names a header whose value becomes the request
+	// ID; empty generates IDs.
+	ServerRequestIDHeader string `koanf:"server_request_id_header"`
+	// ServerForwardedHostRegexp extracts the tenant ID, its first group,
+	// from X-Forwarded-Host in multi-tenant mode.
+	ServerForwardedHostRegexp string        `koanf:"server_forwarded_host_regexp"`
+	ServerKeepAliveTimeout    time.Duration `koanf:"server_keep_alive_timeout"`
+	ServerShutdownTimeout     time.Duration `koanf:"server_shutdown_timeout"`
+
+	// Tenancy.
+	TenancyMultiTenant bool   `koanf:"tenancy_multi_tenant"`
+	TenancyTenantID    string `koanf:"tenancy_tenant_id"`
+	// TenancyEncryptionKey is the base64 AES-256 key of the control
+	// database secrets.
+	TenancyEncryptionKey string `koanf:"tenancy_encryption_key"`
+	// TenancyMigrations is on_request, progressive or full_fleet.
+	TenancyMigrations string `koanf:"tenancy_migrations"`
+	// TenancyPoolIdleTimeout closes tenant pools unused for that long.
+	TenancyPoolIdleTimeout time.Duration `koanf:"tenancy_pool_idle_timeout"`
+
+	// Auth of the single tenant; tenants of a multi-tenant deployment
+	// keep theirs in the control database.
+	AuthJWTSecret    string `koanf:"auth_jwt_secret"`
+	AuthJWTAlgorithm string `koanf:"auth_jwt_algorithm"`
+	// AuthJWKS is a JSON Web Key Set verifying user JWTs.
+	AuthJWKS       string `koanf:"auth_jwks"`
+	AuthAnonKey    string `koanf:"auth_anon_key"`
+	AuthServiceKey string `koanf:"auth_service_key"`
+	// AuthURLSigningJWK is a private JWK signing URLs; empty signs with the
+	// JWT secret.
+	AuthURLSigningJWK string `koanf:"auth_url_signing_jwk"`
+	// AuthTenantBoundIssuers lists issuer prefixes whose tokens must name
+	// the tenant as subject.
+	AuthTenantBoundIssuers []string `koanf:"auth_tenant_bound_issuers"`
+	// AuthAdminAPIKeys authorize the admin API.
+	AuthAdminAPIKeys []string `koanf:"auth_admin_api_keys"`
+
+	// Database of the single tenant.
+	DatabaseURL string `koanf:"database_url"`
+	// DatabasePoolURL, when set, carries request traffic through a pooler.
+	DatabasePoolURL          string        `koanf:"database_pool_url"`
+	DatabaseMaxConnections   int           `koanf:"database_max_connections"`
+	DatabaseStatementTimeout time.Duration `koanf:"database_statement_timeout"`
+
+	// ControlDatabaseURL holds tenants and River's queues in multi-tenant
+	// mode; the queues live in the tenant database otherwise.
+	ControlDatabaseURL            string `koanf:"control_database_url"`
+	ControlDatabaseMaxConnections int    `koanf:"control_database_max_connections"`
+
+	// Upload.
+	UploadFileSizeLimit       int64         `koanf:"upload_file_size_limit"`
+	UploadSignedURLExpiration time.Duration `koanf:"upload_signed_url_expiration"`
+	UploadLockTimeout         time.Duration `koanf:"upload_lock_timeout"`
+
+	// Download response caching: the request headers that carry the
+	// client's cached ETag, and the s-maxage, stale-while-revalidate and
+	// stale-if-error directives in seconds (0 disables each).
+	ResponseETagHeaders          []string `koanf:"response_etag_headers"`
+	ResponseSMaxAge              int64    `koanf:"response_s_maxage"`
+	ResponseStaleWhileRevalidate int64    `koanf:"response_stale_while_revalidate"`
+	ResponseStaleIfError         int64    `koanf:"response_stale_if_error"`
+
+	// TUS.
+	TUSPath      string        `koanf:"tus_path"`
+	TUSPartSize  int64         `koanf:"tus_part_size"`
+	TUSURLExpiry time.Duration `koanf:"tus_url_expiry"`
+
+	// S3 protocol.
+	S3Enabled       bool   `koanf:"s3_enabled"`
+	S3Prefix        string `koanf:"s3_prefix"`
+	S3EnforceRegion bool   `koanf:"s3_enforce_region"`
+	// S3AccessKeyID and S3SecretAccessKey are the single tenant's static
+	// credential, acting as the service role.
+	S3AccessKeyID     string `koanf:"s3_access_key_id"`
+	S3SecretAccessKey string `koanf:"s3_secret_access_key"`
+
+	// Backend.
+	BackendType              string `koanf:"backend_type"`
+	BackendFilePath          string `koanf:"backend_file_path"`
+	BackendS3Bucket          string `koanf:"backend_s3_bucket"`
+	BackendS3Region          string `koanf:"backend_s3_region"`
+	BackendS3Endpoint        string `koanf:"backend_s3_endpoint"`
+	BackendS3ForcePathStyle  bool   `koanf:"backend_s3_force_path_style"`
+	BackendS3AccessKeyID     string `koanf:"backend_s3_access_key_id"`
+	BackendS3SecretAccessKey string `koanf:"backend_s3_secret_access_key"`
+	BackendS3PartSize        int64  `koanf:"backend_s3_part_size"`
+	BackendS3Concurrency     int    `koanf:"backend_s3_concurrency"`
+
+	// Features of the single tenant.
+	FeatureImageTransformation bool     `koanf:"feature_image_transformation"`
+	FeatureS3Protocol          bool     `koanf:"feature_s3_protocol"`
+	FeaturePurgeCache          bool     `koanf:"feature_purge_cache"`
+	FeatureObjectVersioning    bool     `koanf:"feature_object_versioning"`
+	FeatureDisabledEvents      []string `koanf:"feature_disabled_events"`
+	FeatureDeleteObjectsLimit  int      `koanf:"feature_delete_objects_limit"`
+	FeatureMaxResolution       float64  `koanf:"feature_max_resolution"`
+
+	// Lifecycle.
+	LifecycleEnabled  bool          `koanf:"lifecycle_enabled"`
+	LifecycleInterval time.Duration `koanf:"lifecycle_interval"`
+
+	// Jobs.
+	JobsEnabled      bool          `koanf:"jobs_enabled"`
+	JobsWorkers      int           `koanf:"jobs_workers"`
+	JobsPollInterval time.Duration `koanf:"jobs_poll_interval"`
+
+	// Webhooks.
+	WebhookURL    string `koanf:"webhook_url"`
+	WebhookAPIKey string `koanf:"webhook_api_key"`
+
+	// Image transformation.
+	TransformImgproxyURL    string        `koanf:"transform_imgproxy_url"`
+	TransformRequestTimeout time.Duration `koanf:"transform_request_timeout"`
+	TransformEtagBuster     string        `koanf:"transform_etag_buster"`
+
+	// Rate limiting of renders, per tenant.
+	RateLimitRenderPerSecond float64 `koanf:"ratelimit_render_per_second"`
+	RateLimitRenderBurst     int     `koanf:"ratelimit_render_burst"`
+
+	// CDN purge.
+	CDNPurgeURL string `koanf:"cdn_purge_url"`
+	CDNPurgeKey string `koanf:"cdn_purge_key"`
+
+	// Logging.
+	LogLevel  string `koanf:"log_level"`
+	LogFormat string `koanf:"log_format"`
+}
+
+// Defaults returns the settings used when nothing overrides them.
+func Defaults() Config {
+	return Config{
+		ServerHost:                    "0.0.0.0",
+		ServerPort:                    5000,
+		ServerAdminPort:               5001,
+		ServerRegion:                  "not-specified",
+		ServerForwardedHostRegexp:     `^([a-z0-9][a-z0-9-]*)\.`,
+		ServerKeepAliveTimeout:        61 * time.Second,
+		ServerShutdownTimeout:         30 * time.Second,
+		TenancyTenantID:               "storage-single-tenant",
+		TenancyMigrations:             MigrateOnRequest,
+		TenancyPoolIdleTimeout:        5 * time.Minute,
+		AuthJWTAlgorithm:              "HS256",
+		DatabaseMaxConnections:        20,
+		DatabaseStatementTimeout:      30 * time.Second,
+		ControlDatabaseMaxConnections: 10,
+		UploadFileSizeLimit:           50 << 20,
+		ResponseETagHeaders:           []string{"if-none-match"},
+		UploadSignedURLExpiration:     2 * time.Hour,
+		UploadLockTimeout:             5 * time.Second,
+		TUSPath:                       "/upload/resumable",
+		TUSPartSize:                   50 << 20,
+		TUSURLExpiry:                  time.Hour,
+		S3Enabled:                     true,
+		S3Prefix:                      "/s3",
+		BackendType:                   "file",
+		BackendFilePath:               "./data",
+		BackendS3PartSize:             16 << 20,
+		BackendS3Concurrency:          4,
+		FeatureS3Protocol:             true,
+		FeatureDeleteObjectsLimit:     1000,
+		LifecycleEnabled:              true,
+		LifecycleInterval:             time.Minute,
+		JobsEnabled:                   true,
+		JobsWorkers:                   10,
+		JobsPollInterval:              time.Second,
+		TransformRequestTimeout:       15 * time.Second,
+		RateLimitRenderPerSecond:      0,
+		LogLevel:                      "info",
+		LogFormat:                     "json",
+	}
+}
+
+// Source says where to read settings from.
+type Source struct {
+	// File is the YAML file; empty reads the file GSTOR_CONFIG names, if
+	// any.
+	File string
+	// Environ replaces os.Environ.
+	Environ []string
+}
+
+// Load reads the settings, checks them and returns them with warnings
+// about unknown keys.
+func Load(src Source) (Config, []string, error) {
+	environ := src.Environ
+	if environ == nil {
+		environ = os.Environ()
+	}
+	path := src.File
+	if path == "" {
+		for _, kv := range environ {
+			if v, ok := strings.CutPrefix(kv, FileEnv+"="); ok {
+				path = v
+			}
+		}
+	}
+	k := koanf.New("\x00")
+	if path != "" {
+		if err := k.Load(file.Provider(path), yaml.Parser()); err != nil {
+			return Config{}, nil, fmt.Errorf("config: read %s: %w", path, err)
+		}
+	}
+	if err := k.Load(env.Provider("\x00", env.Opt{
+		Prefix:      EnvPrefix,
+		EnvironFunc: func() []string { return environ },
+		TransformFunc: func(key, v string) (string, any) {
+			if key == FileEnv {
+				return "", nil
+			}
+			return strings.ToLower(strings.TrimPrefix(key, EnvPrefix)), v
+		},
+	}), nil); err != nil {
+		return Config{}, nil, fmt.Errorf("config: read environment: %w", err)
+	}
+	cfg := Defaults()
+	if err := k.UnmarshalWithConf("", &cfg, koanf.UnmarshalConf{DecoderConfig: &mapstructure.DecoderConfig{
+		DecodeHook: mapstructure.ComposeDecodeHookFunc(
+			mapstructure.StringToTimeDurationHookFunc(),
+			mapstructure.StringToSliceHookFunc(","),
+		),
+		WeaklyTypedInput: true,
+		Result:           &cfg,
+		TagName:          "koanf",
+	}}); err != nil {
+		return Config{}, nil, fmt.Errorf("config: %w", err)
+	}
+	known := keys()
+	var warnings []string
+	for _, key := range slices.Sorted(maps.Keys(k.All())) {
+		if !known[key] {
+			warnings = append(warnings, fmt.Sprintf("unknown setting %q", key))
+		}
+	}
+	if err := cfg.Validate(); err != nil {
+		return Config{}, warnings, err
+	}
+	return cfg, warnings, nil
+}
+
+func keys() map[string]bool {
+	out := map[string]bool{}
+	t := reflect.TypeFor[Config]()
+	for i := range t.NumField() {
+		out[t.Field(i).Tag.Get("koanf")] = true
+	}
+	return out
+}
+
+// Validate checks the settings.
+func (c *Config) Validate() error {
+	var errs []error
+	check := func(ok bool, format string, args ...any) {
+		if !ok {
+			errs = append(errs, fmt.Errorf(format, args...))
+		}
+	}
+	check(c.ServerPort > 0 && c.ServerPort < 65536, "server_port %d is out of range", c.ServerPort)
+	check(c.ServerAdminPort >= 0 && c.ServerAdminPort < 65536, "server_admin_port %d is out of range", c.ServerAdminPort)
+	if c.TenancyMultiTenant {
+		check(c.ControlDatabaseURL != "", "control_database_url is required in multi-tenant mode")
+		_, err := c.EncryptionKey()
+		check(err == nil, "tenancy_encryption_key: %v", err)
+		re, err := regexp.Compile(c.ServerForwardedHostRegexp)
+		check(err == nil && re.NumSubexp() >= 1, "server_forwarded_host_regexp must compile and have a group")
+		check(len(c.AuthAdminAPIKeys) > 0, "auth_admin_api_keys is required in multi-tenant mode")
+	} else {
+		check(c.DatabaseURL != "", "database_url is required")
+		check(c.AuthJWTSecret != "" || c.AuthJWKS != "", "auth_jwt_secret or auth_jwks is required")
+		check(c.AuthJWKS == "" || json.Valid([]byte(c.AuthJWKS)), "auth_jwks is not JSON")
+	}
+	switch c.TenancyMigrations {
+	case MigrateOnRequest, MigrateProgressive, MigrateFullFleet:
+	default:
+		check(false, "tenancy_migrations %q: want on_request, progressive or full_fleet", c.TenancyMigrations)
+	}
+	switch c.BackendType {
+	case "file":
+		check(c.BackendFilePath != "", "backend_file_path is required for the file backend")
+	case "s3":
+		check(c.BackendS3Bucket != "", "backend_s3_bucket is required for the S3 backend")
+	default:
+		check(false, "backend_type %q: want file or s3", c.BackendType)
+	}
+	check(c.S3Prefix == "" || strings.HasPrefix(c.S3Prefix, "/") && !strings.HasSuffix(c.S3Prefix, "/"),
+		"s3_prefix %q must start and not end with /", c.S3Prefix)
+	check(strings.HasPrefix(c.TUSPath, "/") && !strings.HasSuffix(c.TUSPath, "/"),
+		"tus_path %q must start and not end with /", c.TUSPath)
+	check(c.UploadFileSizeLimit > 0, "upload_file_size_limit must be positive")
+	check(c.ResponseSMaxAge >= 0 && c.ResponseStaleWhileRevalidate >= 0 && c.ResponseStaleIfError >= 0,
+		"response cache directives must not be negative")
+	switch c.LogFormat {
+	case "json", "text":
+	default:
+		check(false, "log_format %q: want json or text", c.LogFormat)
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("config: %w", errors.Join(errs...))
+	}
+	return nil
+}
+
+// EncryptionKey decodes the control database key.
+func (c *Config) EncryptionKey() ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(c.TenancyEncryptionKey)
+	if err != nil {
+		return nil, fmt.Errorf("not base64: %w", err)
+	}
+	if len(b) != 32 {
+		return nil, fmt.Errorf("got %d bytes, want 32", len(b))
+	}
+	return b, nil
+}

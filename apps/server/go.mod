@@ -1,0 +1,108 @@
+module github.com/caredai/gstor/apps/server
+
+go 1.27.1
+
+require (
+	buf.build/go/protovalidate v1.4.0
+	connectrpc.com/connect/v2 v2.0.2
+	connectrpc.com/vanguard v0.5.0
+	github.com/caredai/gstor/libs/backend v0.0.0
+	github.com/caredai/gstor/libs/core v0.0.0
+	github.com/caredai/gstor/libs/delivery v0.0.0
+	github.com/caredai/gstor/libs/jobs v0.0.0
+	github.com/caredai/gstor/libs/lifecycle v0.0.0
+	github.com/caredai/gstor/libs/listing v0.0.0
+	github.com/caredai/gstor/libs/media v0.0.0
+	github.com/caredai/gstor/libs/proto v0.0.0
+	github.com/caredai/gstor/libs/storage v0.0.0
+	github.com/caredai/gstor/libs/store v0.0.0
+	github.com/caredai/gstor/libs/token v0.0.0
+	github.com/caredai/gstor/libs/webhooks v0.0.0
+	github.com/go-viper/mapstructure/v2 v2.5.0
+	github.com/jackc/pgx/v5 v5.13.0
+	github.com/knadh/koanf/parsers/yaml v1.1.1
+	github.com/knadh/koanf/providers/env/v2 v2.0.2
+	github.com/knadh/koanf/providers/file v1.2.1
+	github.com/knadh/koanf/v2 v2.4.1
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb
+	google.golang.org/protobuf v1.36.12
+)
+
+require (
+	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2 // indirect
+	cel.dev/cel-go v0.32.0 // indirect
+	cel.dev/expr v0.25.3 // indirect
+	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
+	github.com/aws/aws-sdk-go-v2 v1.49.1 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 // indirect
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.10 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.0 // indirect
+	github.com/aws/smithy-go v1.29.0 // indirect
+	github.com/caredai/gstor/libs/dockertest v0.0.0 // indirect
+	github.com/caredai/gstor/libs/naming v0.0.0 // indirect
+	github.com/fsnotify/fsnotify v1.9.0 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/knadh/koanf/maps v0.1.2 // indirect
+	github.com/mitchellh/copystructure v1.2.0 // indirect
+	github.com/mitchellh/reflectwalk v1.0.2 // indirect
+	github.com/riverqueue/river v0.51.2 // indirect
+	github.com/riverqueue/river/riverdriver v0.51.2 // indirect
+	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2 // indirect
+	github.com/riverqueue/river/rivershared v0.51.2 // indirect
+	github.com/riverqueue/river/rivertype v0.51.2 // indirect
+	github.com/tidwall/gjson v1.20.0 // indirect
+	github.com/tidwall/match v1.2.0 // indirect
+	github.com/tidwall/pretty v1.2.1 // indirect
+	github.com/tidwall/sjson v1.2.5 // indirect
+	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	golang.org/x/exp v0.0.0-20260820142414-ca536658362e // indirect
+	golang.org/x/sync v0.24.0 // indirect
+	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/text v0.43.0 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261019180522-ce908d29299b // indirect
+)
+
+replace github.com/caredai/gstor/libs/core => ../../libs/core
+
+replace github.com/caredai/gstor/libs/naming => ../../libs/naming
+
+replace github.com/caredai/gstor/libs/delivery => ../../libs/delivery
+
+replace github.com/caredai/gstor/libs/media => ../../libs/media
+
+replace github.com/caredai/gstor/libs/lifecycle => ../../libs/lifecycle
+
+replace github.com/caredai/gstor/libs/listing => ../../libs/listing
+
+replace github.com/caredai/gstor/libs/store => ../../libs/store
+
+replace github.com/caredai/gstor/libs/token => ../../libs/token
+
+replace github.com/caredai/gstor/libs/storage => ../../libs/storage
+
+replace github.com/caredai/gstor/libs/backend => ../../libs/backend
+
+replace github.com/caredai/gstor/libs/jobs => ../../libs/jobs
+
+replace github.com/caredai/gstor/libs/webhooks => ../../libs/webhooks
+
+replace github.com/caredai/gstor/libs/proto => ../../libs/proto
+
+replace github.com/caredai/gstor/libs/transform => ../../libs/transform
+
+replace github.com/caredai/gstor/libs/tusproto => ../../libs/tusproto
+
+replace github.com/caredai/gstor/libs/s3xml => ../../libs/s3xml
+
+replace github.com/caredai/gstor/libs/sigv4 => ../../libs/sigv4
+
+replace github.com/caredai/gstor/libs/dockertest => ../../libs/dockertest

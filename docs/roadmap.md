@@ -14,7 +14,7 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | 1. Pure libraries | `sigv4`, `naming`, `media`, `delivery`, `listing`, `lifecycle`, `transform`, `tusproto`, `s3xml`, `token` | done |
 | 2. Domain core | `core` entities, errors and interfaces; `storage` services against fakes | logic done |
 | 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | done |
-| 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | planned |
+| 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | in progress |
 | 5. Analytics and vectors | Iceberg REST catalog proxy, sharding, vector buckets (S3 Vectors, pgvector) | planned |
 | 6. Beyond parity | Conformance suites against AWS SDKs, performance work, deployment artifacts | planned |
 
@@ -57,3 +57,21 @@ Integration tests run against PostgreSQL and RustFS containers.
 | jobs: River workers, outbox relay | logic done |
 | webhooks | logic done |
 | proto | logic done |
+
+## Phase 4 status
+
+`apps/server` is tested end to end against PostgreSQL, over the Connect, REST and object routes.
+
+| Area | Status |
+| :--- | :--- |
+| Configuration, `gstor serve`, `gstor worker`, `gstor migrate` | done |
+| Single-tenant and multi-tenant wiring, migration strategies, outbox relay | done |
+| Management API (buckets, objects, lifecycle configuration) over Connect and REST | done |
+| Object data plane: upload, download, HEAD, public and signed URLs, signed upload | done |
+| Admin API: tenants, S3 credentials, signing keys, migrations, pprof | done |
+| S3 protocol | planned |
+| TUS | planned |
+| Render and rate limiting | planned |
+| CDN purge routes | planned |
+| Lifecycle scheduler and executor | planned |
+| Telemetry: metrics and tracing | planned |

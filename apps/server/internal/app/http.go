@@ -1,0 +1,69 @@
+package app
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/pprof"
+
+	"github.com/caredai/gstor/apps/server/internal/admin"
+	"github.com/caredai/gstor/apps/server/internal/objects"
+	"github.com/caredai/gstor/apps/server/internal/rpc"
+	"github.com/caredai/gstor/libs/delivery"
+	"github.com/caredai/gstor/libs/proto/gen/go/gstor/admin/v1/adminv1connect"
+	"github.com/caredai/gstor/libs/proto/gen/go/gstor/storage/v1/storagev1connect"
+)
+
+// RESTPrefix is where the REST transcoding of the management API lives.
+const RESTPrefix = "/v1/"
+
+// PublicHandler returns the handler of the public port: the management
+// API and the object data plane, behind the request middleware, and the
+// health check.
+func (a *App) PublicHandler() (http.Handler, error) {
+	server, err := rpc.NewServer()
+	if err != nil {
+		return nil, err
+	}
+	storagev1connect.RegisterBucketServiceHandler(server, rpc.Buckets{})
+	storagev1connect.RegisterObjectServiceHandler(server, rpc.Objects{
+		UploadExpiresIn: int64(a.cfg.UploadSignedURLExpiration.Seconds()),
+	})
+	mux := http.NewServeMux()
+	if err := rpc.Mount(mux, server, RESTPrefix); err != nil {
+		return nil, err
+	}
+	objects.New(a.env, delivery.CachePolicy{
+		ETagHeaders: a.cfg.ResponseETagHeaders, SMaxAge: a.cfg.ResponseSMaxAge,
+		StaleWhileRevalidate: a.cfg.ResponseStaleWhileRevalidate, StaleIfError: a.cfg.ResponseStaleIfError,
+	}).Register(mux)
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", Healthz)
+	root.Handle("/", a.env.Middleware(mux))
+	return root, nil
+}
+
+// AdminHandler returns the handler of the admin port: the tenant service
+// of a multi-tenant server and the profiler, behind the admin API keys,
+// and the health check.
+func (a *App) AdminHandler() (http.Handler, error) {
+	mux := http.NewServeMux()
+	if a.registry != nil {
+		server, err := rpc.NewServer(admin.NotFound())
+		if err != nil {
+			return nil, err
+		}
+		adminv1connect.RegisterTenantServiceHandler(server, admin.NewTenants(a.registry, a.pools))
+		if err := rpc.Mount(mux, server, RESTPrefix); err != nil {
+			return nil, fmt.Errorf("app: admin: %w", err)
+		}
+	}
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", Healthz)
+	root.Handle("/", admin.Auth(a.cfg.AuthAdminAPIKeys, mux))
+	return root, nil
+}

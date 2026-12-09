@@ -1,0 +1,400 @@
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/caredai/gstor/apps/server/internal/app"
+	"github.com/caredai/gstor/apps/server/internal/config"
+	"github.com/caredai/gstor/libs/store/pgtest"
+	"github.com/caredai/gstor/libs/token"
+)
+
+var srv *pgtest.Server
+
+func TestMain(m *testing.M) {
+	os.Exit(pgtest.Main(m, func(s *pgtest.Server) { srv = s }))
+}
+
+const secret = "super-secret-jwt-token-with-at-least-32-characters"
+
+type client struct {
+	t     *testing.T
+	base  string
+	token string
+}
+
+func (c *client) do(method, path string, body io.Reader, header map[string]string) (*http.Response, string) {
+	c.t.Helper()
+	req, err := http.NewRequestWithContext(c.t.Context(), method, c.base+path, body)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	return resp, string(b)
+}
+
+func (c *client) json(method, path string, in any, out any) int {
+	c.t.Helper()
+	var r io.Reader
+	if in != nil {
+		b, _ := json.Marshal(in)
+		r = bytes.NewReader(b)
+	}
+	resp, body := c.do(method, path, r, map[string]string{"Content-Type": "application/json"})
+	if out != nil && resp.StatusCode < 300 {
+		if err := json.Unmarshal([]byte(body), out); err != nil {
+			c.t.Fatalf("%s %s: decode %q: %v", method, path, body, err)
+		}
+	}
+	if resp.StatusCode >= 300 {
+		c.t.Logf("%s %s = %d %s", method, path, resp.StatusCode, body)
+	}
+	return resp.StatusCode
+}
+
+func jwt(t *testing.T, claims map[string]any) string {
+	t.Helper()
+	k, err := token.SecretSigningKey([]byte(secret), "HS256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := token.Sign(k, claims, time.Now(), 3600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSingleTenant(t *testing.T) {
+	if srv == nil {
+		t.Skip("no PostgreSQL server (Docker unavailable or -short)")
+	}
+	ctx := t.Context()
+	cfg := config.Defaults()
+	cfg.DatabaseURL = srv.Database(t).Config().ConnString()
+	cfg.AuthJWTSecret = secret
+	cfg.AuthAnonKey, cfg.AuthServiceKey = "anon", "service"
+	cfg.BackendType, cfg.BackendFilePath = "file", t.TempDir()
+	cfg.FeatureObjectVersioning = true
+	a, err := app.New(ctx, cfg, nil, app.Options{Workers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	h, err := a.PublicHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := httptest.NewServer(h)
+	defer hs.Close()
+	svc := &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "service_role"})}
+	anon := &client{t: t, base: hs.URL}
+
+	if resp, body := anon.do("GET", "/healthz", nil, nil); resp.StatusCode != http.StatusOK || !strings.Contains(body, "healthy") {
+		t.Fatalf("healthz = %d %s", resp.StatusCode, body)
+	}
+	// Management API over REST and Connect.
+	if code := svc.json("POST", "/v1/buckets", map[string]any{"id": "docs"}, nil); code != http.StatusOK {
+		t.Fatalf("create bucket = %d", code)
+	}
+	if code := svc.json("POST", "/v1/buckets", map[string]any{"id": "pub", "public": true}, nil); code != http.StatusOK {
+		t.Fatalf("create public bucket = %d", code)
+	}
+	var got struct {
+		Bucket struct {
+			ID     string `json:"id"`
+			Public bool   `json:"public"`
+		} `json:"bucket"`
+	}
+	if code := svc.json("POST", "/gstor.storage.v1.BucketService/GetBucket", map[string]any{"bucket_id": "pub"}, &got); code != http.StatusOK || !got.Bucket.Public {
+		t.Fatalf("GetBucket = %d %+v", code, got)
+	}
+	if code := svc.json("POST", "/gstor.storage.v1.BucketService/GetBucket", map[string]any{"bucket_id": "none"}, nil); code != http.StatusNotFound {
+		t.Errorf("GetBucket(none) = %d, want 404", code)
+	}
+	if code := svc.json("POST", "/gstor.storage.v1.BucketService/GetBucket", map[string]any{}, nil); code != http.StatusBadRequest {
+		t.Errorf("GetBucket({}) = %d, want 400", code)
+	}
+	if code := anon.json("GET", "/v1/buckets", nil, nil); code != http.StatusBadRequest && code != http.StatusUnauthorized {
+		t.Errorf("list buckets without a token = %d, want an auth error", code)
+	}
+
+	// Raw upload, then download with Range and conditions.
+	md := base64.StdEncoding.EncodeToString([]byte(`{"k":"v"}`))
+	resp, body := svc.do("POST", "/v1/objects/docs/a/hello.txt", strings.NewReader("hello world"),
+		map[string]string{"Content-Type": "text/plain", "X-Metadata": md, "Cache-Control": "max-age=60"})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"name":"a/hello.txt"`) || !strings.Contains(body, `"k":"v"`) {
+		t.Fatalf("upload = %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := svc.do("POST", "/v1/objects/docs/a/hello.txt", strings.NewReader("x"), nil); resp.StatusCode != http.StatusConflict {
+		t.Errorf("second POST = %d, want 409", resp.StatusCode)
+	}
+	resp, body = svc.do("GET", "/v1/objects/docs/a/hello.txt", nil, nil)
+	if resp.StatusCode != http.StatusOK || body != "hello world" || resp.Header.Get("Content-Type") != "text/plain" ||
+		resp.Header.Get("Cache-Control") != "max-age=60" {
+		t.Fatalf("download = %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	etag := resp.Header.Get("ETag")
+	if resp, body := svc.do("GET", "/v1/objects/docs/a/hello.txt", nil, map[string]string{"Range": "bytes=6-"}); resp.StatusCode != http.StatusPartialContent || body != "world" ||
+		resp.Header.Get("Content-Range") != "bytes 6-10/11" {
+		t.Errorf("range = %d %q %q", resp.StatusCode, body, resp.Header.Get("Content-Range"))
+	}
+	if resp, _ := svc.do("GET", "/v1/objects/docs/a/hello.txt", nil, map[string]string{"If-None-Match": etag}); resp.StatusCode != http.StatusNotModified {
+		t.Errorf("If-None-Match = %d, want 304", resp.StatusCode)
+	}
+	if resp, _ := svc.do("HEAD", "/v1/objects/docs/a/hello.txt", nil, nil); resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Length") != "11" || resp.Header.Get("ETag") != etag {
+		t.Errorf("HEAD = %d %v", resp.StatusCode, resp.Header)
+	}
+	if resp, _ := svc.do("GET", "/v1/objects/docs/a/hello.txt?download=h%C3%A9.txt", nil, nil); !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment; filename=") {
+		t.Errorf("download disposition = %q", resp.Header.Get("Content-Disposition"))
+	}
+	if resp, _ := anon.do("GET", "/v1/objects/docs/a/hello.txt", nil, nil); resp.StatusCode < 400 {
+		t.Errorf("anonymous download = %d, want an error", resp.StatusCode)
+	}
+	if resp, _ := anon.do("GET", "/v1/public/docs/a/hello.txt", nil, nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("public download from a private bucket = %d, want 404", resp.StatusCode)
+	}
+
+	// PUT upserts.
+	if resp, body := svc.do("PUT", "/v1/objects/docs/a/hello.txt", strings.NewReader("bye"), nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT = %d %s", resp.StatusCode, body)
+	}
+	if _, body := svc.do("GET", "/v1/objects/docs/a/hello.txt", nil, nil); body != "bye" {
+		t.Errorf("after PUT = %q", body)
+	}
+
+	// Multipart form upload into the public bucket, then a public download.
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	_ = mw.WriteField("cacheControl", "3600")
+	_ = mw.WriteField("metadata", `{"from":"form"}`)
+	fw, _ := mw.CreateFormFile("file", "logo.svg")
+	_, _ = fw.Write([]byte("<svg/>"))
+	_ = mw.Close()
+	if resp, body := svc.do("POST", "/v1/objects/pub/logo.svg", &form, map[string]string{"Content-Type": mw.FormDataContentType()}); resp.StatusCode != http.StatusOK ||
+		!strings.Contains(body, `"from":"form"`) {
+		t.Fatalf("form upload = %d %s", resp.StatusCode, body)
+	}
+	if resp, body := anon.do("GET", "/v1/public/pub/logo.svg", nil, nil); resp.StatusCode != http.StatusOK || body != "<svg/>" || resp.Header.Get("Cache-Control") != "max-age=3600" {
+		t.Errorf("public download = %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+
+	// Signed download and signed upload URLs.
+	var signed struct {
+		URLs []struct {
+			Name      string `json:"name"`
+			SignedURL string `json:"signed_url"`
+			Error     string `json:"error"`
+		} `json:"urls"`
+	}
+	if code := svc.json("POST", "/v1/buckets/docs/objects:sign", map[string]any{
+		"objects": []map[string]any{{"name": "a/hello.txt"}, {"name": "missing"}}, "expires_in": 60,
+	}, &signed); code != http.StatusOK || len(signed.URLs) != 2 || signed.URLs[1].Error == "" {
+		t.Fatalf("sign = %d %+v", code, signed)
+	}
+	resp, body = anon.do("GET", signed.URLs[0].SignedURL, nil, nil)
+	if resp.StatusCode != http.StatusOK || body != "bye" || resp.Header.Get("Expires") == "" {
+		t.Errorf("signed download = %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	if resp, _ := anon.do("GET", strings.Replace(signed.URLs[0].SignedURL, "hello.txt", "other.txt", 1), nil, nil); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("signed download of another key = %d, want 400", resp.StatusCode)
+	}
+	var up struct {
+		SignedURL string `json:"signed_url"`
+	}
+	if code := svc.json("POST", "/v1/buckets/docs/objects:sign_upload", map[string]any{"name": "up.bin"}, &up); code != http.StatusOK {
+		t.Fatalf("sign upload = %d", code)
+	}
+	if resp, body := anon.do("PUT", up.SignedURL, strings.NewReader("signed"), nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("signed upload = %d %s", resp.StatusCode, body)
+	}
+	if _, body := svc.do("GET", "/v1/objects/docs/up.bin", nil, nil); body != "signed" {
+		t.Errorf("signed upload content = %q", body)
+	}
+
+	// Listing, copy, move and delete through the management API.
+	var list struct {
+		Objects []struct {
+			Name string `json:"name"`
+		} `json:"objects"`
+		Folders []string `json:"folders"`
+	}
+	if code := svc.json("GET", "/v1/buckets/docs/objects?delimiter=/", nil, &list); code != http.StatusOK || len(list.Folders) != 1 || len(list.Objects) != 1 {
+		t.Errorf("list = %d %+v", code, list)
+	}
+	if code := svc.json("POST", "/v1/buckets/docs/objects:copy", map[string]any{"name": "up.bin", "destination_name": "copy.bin"}, nil); code != http.StatusOK {
+		t.Errorf("copy = %d", code)
+	}
+	if code := svc.json("POST", "/v1/buckets/docs/objects:move", map[string]any{"name": "copy.bin", "destination_name": "moved.bin"}, nil); code != http.StatusOK {
+		t.Errorf("move = %d", code)
+	}
+	var deleted struct {
+		Objects []json.RawMessage `json:"objects"`
+	}
+	if code := svc.json("POST", "/v1/buckets/docs/objects:delete", map[string]any{"objects": []map[string]any{{"name": "moved.bin"}, {"name": "nope"}}}, &deleted); code != http.StatusOK || len(deleted.Objects) != 1 {
+		t.Errorf("delete = %d %d", code, len(deleted.Objects))
+	}
+	if resp, _ := svc.do("GET", "/v1/objects/docs/moved.bin", nil, nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("deleted object = %d, want 404", resp.StatusCode)
+	}
+
+	// Lifecycle configuration comes with versioning.
+	if code := svc.json("PUT", "/v1/buckets/docs/lifecycle", map[string]any{"rules": []map[string]any{{
+		"enabled": true, "filter": map[string]any{}, "noncurrent_version_expiration": map[string]any{"noncurrent_days": 3},
+	}}}, nil); code != http.StatusOK {
+		t.Errorf("put lifecycle = %d", code)
+	}
+	var lc struct {
+		Lifecycle struct {
+			Rules []struct {
+				ID string `json:"id"`
+			} `json:"rules"`
+		} `json:"lifecycle"`
+	}
+	if code := svc.json("GET", "/v1/buckets/docs/lifecycle", nil, &lc); code != http.StatusOK || len(lc.Lifecycle.Rules) != 1 || lc.Lifecycle.Rules[0].ID == "" {
+		t.Errorf("get lifecycle = %d %+v", code, lc)
+	}
+	if code := svc.json("PUT", "/v1/buckets/docs/lifecycle", map[string]any{"rules": []map[string]any{{"enabled": true}}}, nil); code != http.StatusBadRequest {
+		t.Errorf("put lifecycle without a filter = %d, want 400", code)
+	}
+
+	// The background loops start and stop cleanly.
+	rctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(rctx) }()
+	time.Sleep(1500 * time.Millisecond)
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("Run() = %v", err)
+	}
+}
+
+func TestMultiTenant(t *testing.T) {
+	if srv == nil {
+		t.Skip("no PostgreSQL server (Docker unavailable or -short)")
+	}
+	ctx := t.Context()
+	cfg := config.Defaults()
+	cfg.TenancyMultiTenant = true
+	cfg.TenancyEncryptionKey = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
+	cfg.ControlDatabaseURL = srv.Database(t).Config().ConnString()
+	cfg.AuthAdminAPIKeys = []string{"admin-key"}
+	cfg.BackendType, cfg.BackendFilePath = "file", t.TempDir()
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	a, err := app.New(ctx, cfg, nil, app.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	rctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(rctx) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Run() = %v", err)
+		}
+	}()
+	ah, err := a.AdminHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := httptest.NewServer(ah)
+	defer as.Close()
+	ph, err := a.PublicHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := httptest.NewServer(ph)
+	defer ps.Close()
+
+	adm := &client{t: t, base: as.URL, token: "admin-key"}
+	if resp, _ := (&client{t: t, base: as.URL, token: "wrong"}).do("POST", "/gstor.admin.v1.TenantService/ListTenants", nil, nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("admin with a wrong key = %d, want 401", resp.StatusCode)
+	}
+	tenantURL := srv.Database(t).Config().ConnString()
+	var put struct {
+		Tenant struct {
+			ID                string `json:"id"`
+			MigrationsVersion int    `json:"migrations_version"`
+			JWTSecret         string `json:"jwt_secret"`
+		} `json:"tenant"`
+	}
+	if code := adm.json("PUT", "/v1/tenants/acme", map[string]any{
+		"database_url": tenantURL, "jwt_secret": secret, "anon_key": "a", "service_key": "s",
+		"features": map[string]any{"object_versioning": true},
+	}, &put); code != http.StatusOK || put.Tenant.ID != "acme" || put.Tenant.JWTSecret != "" {
+		t.Fatalf("put tenant = %d %+v", code, put)
+	}
+	var cred struct {
+		Credential struct {
+			AccessKey string `json:"access_key"`
+			SecretKey string `json:"secret_key"`
+		} `json:"credential"`
+	}
+	if code := adm.json("POST", "/gstor.admin.v1.TenantService/CreateS3Credential", map[string]any{"tenant_id": "acme", "description": "ci"}, &cred); code != http.StatusOK ||
+		cred.Credential.SecretKey == "" {
+		t.Errorf("create credential = %d %+v", code, cred)
+	}
+	var keys struct {
+		Key struct {
+			Kid       string         `json:"kid"`
+			PublicJWK map[string]any `json:"public_jwk"`
+		} `json:"key"`
+	}
+	if code := adm.json("POST", "/gstor.admin.v1.TenantService/RollSigningKey", map[string]any{"tenant_id": "acme", "alg": "ES256"}, &keys); code != http.StatusOK ||
+		keys.Key.PublicJWK["d"] != nil || keys.Key.PublicJWK["x"] == nil {
+		t.Errorf("roll key = %d %+v", code, keys)
+	}
+	if code := adm.json("POST", "/gstor.admin.v1.TenantService/MigrateTenant", map[string]any{"tenant_id": "acme"}, &put); code != http.StatusOK || put.Tenant.MigrationsVersion == 0 {
+		t.Errorf("migrate = %d %+v", code, put)
+	}
+	if code := adm.json("POST", "/gstor.admin.v1.TenantService/GetTenant", map[string]any{"tenant_id": "none"}, nil); code != http.StatusNotFound {
+		t.Errorf("get unknown tenant = %d, want 404", code)
+	}
+
+	// The tenant serves requests addressed to its host, signing URLs with
+	// its rolled key.
+	svc := &client{t: t, base: ps.URL, token: jwt(t, map[string]any{"role": "service_role"})}
+	host := map[string]string{"X-Forwarded-Host": "acme.storage.example"}
+	b, _ := json.Marshal(map[string]any{"id": "b"})
+	if resp, body := svc.do("POST", "/v1/buckets", bytes.NewReader(b), map[string]string{"X-Forwarded-Host": "acme.storage.example", "Content-Type": "application/json"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("create bucket = %d %s", resp.StatusCode, body)
+	}
+	if resp, body := svc.do("POST", "/v1/objects/b/k.txt", strings.NewReader("multi"), host); resp.StatusCode != http.StatusOK {
+		t.Fatalf("upload = %d %s", resp.StatusCode, body)
+	}
+	if resp, body := svc.do("GET", "/v1/objects/b/k.txt", nil, host); resp.StatusCode != http.StatusOK || body != "multi" {
+		t.Errorf("download = %d %q", resp.StatusCode, body)
+	}
+	if resp, _ := svc.do("GET", "/v1/objects/b/k.txt", nil, map[string]string{"X-Forwarded-Host": "other.storage.example"}); resp.StatusCode < 400 {
+		t.Errorf("download from an unknown tenant = %d, want an error", resp.StatusCode)
+	}
+	if code := adm.json("POST", "/gstor.admin.v1.TenantService/DeleteTenant", map[string]any{"tenant_id": "acme"}, nil); code != http.StatusOK {
+		t.Errorf("delete tenant = %d", code)
+	}
+}
