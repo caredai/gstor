@@ -266,7 +266,7 @@ type Backend interface {
 | Queue | Job | Purpose |
 | :--- | :--- | :--- |
 | `webhooks` | `Webhook` | POST object events to the configured URL with exponential retry |
-| `object-delete` | `ObjectDelete`, `ObjectDeleteBatch`, `ObjectDeleteAllBefore` | delete backend bytes after metadata changes |
+| `object-delete` | `ObjectDelete`, `ObjectDeleteAllBefore` | delete backend bytes after metadata changes |
 | `backup-object` | `BackupObject` | copy a replaced version before an overwrite when required |
 | `lifecycle` | `LifecycleTenantRun`, `LifecycleBucketRun` | §8 |
 | `cdn-purge` | `PurgeCdnCache` | call the CDN purge endpoint |
@@ -274,7 +274,7 @@ type Backend interface {
 | `jwks` | `CreateSigningKey`, `RollSigningKey` | URL-signing key management |
 | `iceberg`, `vector` | reconcile, delete, reclaim shard slots | phase 5 |
 
-- Jobs that must follow a metadata change are inserted in the same transaction as the change, into the tenant's `storage.job_outbox`. A relay moves outbox rows to River in the control database and deletes them, so a job exists if and only if its change committed, even though the two databases differ.
+- Jobs that must follow a metadata change are inserted in the same transaction as the change, into the tenant's `storage.job_outbox`. A relay moves outbox rows to River in the control database and deletes them, so a job exists if and only if its change committed, even though the two databases differ. Delivery is at least once: a relay transaction that fails after the insert into River hands its rows out again, so every worker is idempotent.
 - A tenant can disable selected event types (`disable_events`), which suppresses the matching webhooks.
 - **Webhook events**: `ObjectCreated:Put`, `ObjectCreated:Post`, `ObjectCreated:Copy`, `ObjectCreated:Move`, `ObjectRemoved:Delete`, `ObjectRemoved:Move`, `ObjectPromoted:Delete` and `ObjectPromoted:Move`.
 

@@ -266,7 +266,7 @@ type Backend interface {
 | 队列 | 任务 | 用途 |
 | :--- | :--- | :--- |
 | `webhooks` | `Webhook` | 把对象事件 POST 到配置的 URL，按指数退避重试 |
-| `object-delete` | `ObjectDelete`、`ObjectDeleteBatch`、`ObjectDeleteAllBefore` | 元数据变更后删除后端字节 |
+| `object-delete` | `ObjectDelete`、`ObjectDeleteAllBefore` | 元数据变更后删除后端字节 |
 | `backup-object` | `BackupObject` | 必要时在覆盖前复制被替换的版本 |
 | `lifecycle` | `LifecycleTenantRun`、`LifecycleBucketRun` | 见 §8 |
 | `cdn-purge` | `PurgeCdnCache` | 调用 CDN 清除端点 |
@@ -274,7 +274,7 @@ type Backend interface {
 | `jwks` | `CreateSigningKey`、`RollSigningKey` | URL 签名密钥管理 |
 | `iceberg`、`vector` | 对账、删除、回收分片槽位 | 第 5 阶段 |
 
-- 必须跟随元数据变更的任务，与该变更在同一事务中插入租户的 `storage.job_outbox`。一个中继把发件箱的行移入控制数据库中的 River 并删除它们，因此尽管两者位于不同数据库，任务存在当且仅当其变更已提交。
+- 必须跟随元数据变更的任务，与该变更在同一事务中插入租户的 `storage.job_outbox`。一个中继把发件箱的行移入控制数据库中的 River 并删除它们，因此尽管两者位于不同数据库，任务存在当且仅当其变更已提交。投递至少一次：插入 River 之后失败的中继事务会再次交出这些行，因此每个工作者都是幂等的。
 - 租户可以禁用选定的事件类型（`disable_events`），从而屏蔽相应的 Webhook。
 - **Webhook 事件**：`ObjectCreated:Put`、`ObjectCreated:Post`、`ObjectCreated:Copy`、`ObjectCreated:Move`、`ObjectRemoved:Delete`、`ObjectRemoved:Move`、`ObjectPromoted:Delete` 和 `ObjectPromoted:Move`。
 

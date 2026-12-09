@@ -78,7 +78,7 @@
 | Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | planned | |
 | Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | planned | |
 | Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | planned | |
-| `disable_events` per tenant | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
+| `disable_events` per tenant | `src/internal/queue/middleware.ts` | libs/jobs | logic done | Checked when the webhook job runs, against `Webhook:<type>` and `Webhook:<type>:<bucket>/<name>` |
 
 ### 1.4 Authentication and Authorization
 
@@ -102,7 +102,7 @@
 | Get, list (with search, sort, limit, offset) | `getBucket.ts`, `getAllBuckets.ts` | libs/storage | logic done | |
 | Update | `updateBucket.ts` | libs/storage | logic done | |
 | Delete (must be empty) | `deleteBucket.ts` | libs/storage | logic done | |
-| Empty (async, bounded) | `emptyBucket.ts` | libs/storage, libs/jobs | planned | |
+| Empty (async, bounded) | `emptyBucket.ts` | libs/storage, libs/jobs | logic done | |
 | Size by bucket with version filters | `get_size_by_bucket` | libs/store | planned | |
 
 ### 1.6 Objects
@@ -120,7 +120,7 @@
 | Delete, delete-many | `deleteObject.ts`, `deleteObjects.ts` | libs/storage | logic done | |
 | S3 backend: PutObject up to 5 GiB, streamed multipart beyond, batched deletes with per-key outcomes, conditional reads, presigned reads | `src/storage/backend/s3/adapter.ts` | libs/backend | logic done | Tested against RustFS |
 | File backend: atomic writes, MD5 ETags, multipart parts, traversal-safe paths | `src/storage/backend/file.ts`, `secure-path.ts` | libs/backend | logic done | Headers in a JSON sidecar instead of extended attributes; paths through `os.Root` |
-| Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | planned | |
+| Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | logic done | Skipped when a row references the version again |
 | Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | logic done | |
 | Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | logic done | |
 
@@ -238,7 +238,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | :--- | :--- | :--- | :--- | :--- |
 | Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | planned | |
 | Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | planned | |
-| Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | planned | |
+| Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | logic done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
 | Backup object before overwrite | same | libs/jobs | planned | |
 | Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | planned | River's discarded jobs plus an admin retry |
 | Synchronous fallback when the queue is disabled | `src/internal/queue/middleware.ts` | libs/jobs | planned | |

@@ -54,6 +54,6 @@ Integration tests run against PostgreSQL and RustFS containers.
 | store: schema, RLS scope, probes, versioned writes, listing, multipart, job outbox, migrations | logic done |
 | store: tenant registry, connection pools, control database | planned |
 | backend: S3, file | logic done |
-| jobs | planned |
+| jobs: River workers, outbox relay | logic done |
 | webhooks | planned |
 | proto | planned |

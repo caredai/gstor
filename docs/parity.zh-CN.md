@@ -78,7 +78,7 @@
 | 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | planned | |
 | 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | planned | |
 | 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | planned | |
-| 租户级 `disable_events` | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
+| 租户级 `disable_events` | `src/internal/queue/middleware.ts` | libs/jobs | logic done | 在 webhook 任务运行时按 `Webhook:<type>` 与 `Webhook:<type>:<bucket>/<name>` 检查 |
 
 ### 1.4 认证与授权
 
@@ -102,7 +102,7 @@
 | 获取、列举（搜索、排序、数量、偏移） | `getBucket.ts`、`getAllBuckets.ts` | libs/storage | logic done | |
 | 更新 | `updateBucket.ts` | libs/storage | logic done | |
 | 删除（必须为空） | `deleteBucket.ts` | libs/storage | logic done | |
-| 清空（异步、有上限） | `emptyBucket.ts` | libs/storage、libs/jobs | planned | |
+| 清空（异步、有上限） | `emptyBucket.ts` | libs/storage、libs/jobs | logic done | |
 | 按存储桶统计大小，支持版本过滤 | `get_size_by_bucket` | libs/store | planned | |
 
 ### 1.6 对象
@@ -120,7 +120,7 @@
 | 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | logic done | |
 | S3 后端：5 GiB 以内用 PutObject，超出则流式分片上传；批量删除并逐键报告结果；条件读取；预签名读取 | `src/storage/backend/s3/adapter.ts` | libs/backend | logic done | 在 RustFS 上测试 |
 | 文件后端：原子写入、MD5 ETag、分片、防路径穿越 | `src/storage/backend/file.ts`、`secure-path.ts` | libs/backend | logic done | 响应头存于 JSON 旁路文件而非扩展属性；路径经由 `os.Root` |
-| 延迟删除后端字节 | `src/storage/events/` | libs/jobs | planned | |
+| 延迟删除后端字节 | `src/storage/events/` | libs/jobs | logic done | 若某行重新引用该版本则跳过 |
 | 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | logic done | |
 | 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | logic done | |
 
@@ -238,7 +238,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | planned | |
 | Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | planned | |
-| 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | planned | |
+| 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | logic done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
 | 覆盖前备份对象 | 同上 | libs/jobs | planned | |
 | 死信处理与重放 | `src/internal/queue/` | libs/jobs | planned | River 的丢弃任务加上管理端重试 |
 | 队列禁用时的同步回退 | `src/internal/queue/middleware.ts` | libs/jobs | planned | |

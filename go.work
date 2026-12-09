@@ -5,6 +5,7 @@ use (
 	./libs/core
 	./libs/delivery
 	./libs/dockertest
+	./libs/jobs
 	./libs/lifecycle
 	./libs/listing
 	./libs/media
