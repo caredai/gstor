@@ -17,8 +17,9 @@ import (
 	"github.com/caredai/gstor/libs/store"
 )
 
-// Image is the PostgreSQL image the server runs.
-const Image = "postgres:18-alpine"
+// Image is the PostgreSQL image the server runs: PostgreSQL 18 with
+// pgvector.
+const Image = "pgvector/pgvector:pg18"
 
 const (
 	user     = "postgres"
@@ -93,6 +94,9 @@ func (s *Server) init(ctx context.Context) error {
 	defer pool.Close()
 	if err := store.Migrate(ctx, pool); err != nil {
 		return fmt.Errorf("pgtest: migrate template: %w", err)
+	}
+	if err := store.MigrateVectors(ctx, pool); err != nil {
+		return fmt.Errorf("pgtest: migrate template vectors: %w", err)
 	}
 	return nil
 }
