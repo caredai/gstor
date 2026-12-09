@@ -87,7 +87,8 @@ libs/
   core/            实体、错误、操作、仓储与后端接口
   storage/         服务：上传、下载、复制、移动、删除、版本控制、生命周期执行器
   store/           PostgreSQL：模式、查询、RLS 作用域、租户注册表、迁移
-  backend/         对象后端：s3、file
+  vector/          向量请求校验、限制、元数据过滤                             （纯）
+  backend/         对象后端：s3、file；S3 Vectors 引擎
   jobs/            River 队列与工作者
   webhooks/        Webhook 投递
   proto/           Protobuf 契约与生成代码
@@ -96,7 +97,7 @@ tools/
   nx-go/           推断 Go 项目的 Nx 插件
 ```
 
-后续阶段会加入 `libs/iceberg`（REST 目录代理与分片）和 `libs/vector`（基于 S3 Vectors 或 pgvector 的向量存储桶）。
+`libs/vector`（纯库）校验向量请求，并把元数据过滤条件转换为 SQL。`storage.Vectors` 实现向量存储桶用例；pgvector 引擎在 `store` 中，S3 Vectors 引擎在 `backend` 中，分片目录在 `store/control` 中。后续阶段会加入 `libs/iceberg`（REST 目录代理）。
 
 ### 3.2 依赖方向
 

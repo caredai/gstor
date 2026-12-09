@@ -275,9 +275,10 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 向量存储桶与索引 | `src/storage/protocols/vector/` | libs/vector | planned | |
-| 写入、获取、列举、删除、查询向量 | `src/http/routes/vector/` | libs/vector | planned | |
-| 提供方：S3 Vectors、pgvector | `src/storage/protocols/vector/adapter/` | libs/vector | planned | |
+| 向量存储桶与索引、配额 | `src/storage/protocols/vector/` | libs/vector、libs/storage、libs/store | done | 请求校验与限制在 libs/vector；用例在 `storage.Vectors`；元数据在租户数据库 |
+| 写入、获取、列举、删除、查询向量；元数据过滤 | `src/http/routes/vector/` | apps/server | done | `POST /vector/<Operation>`，仅限 service 角色，通过 JWT 或以 `s3vectors` 服务签名的 S3 凭证；过滤条件转换为与上游相同的 SQL |
+| 提供方：S3 Vectors、pgvector | `src/storage/protocols/vector/adapter/` | libs/backend、libs/store | done | S3 Vectors 走其 REST-JSON API，保留返回数字的原文；pgvector 位于租户数据库（§3） |
+| 索引分片 | `src/internal/sharding/` | libs/store/control | done | 多租户服务器上的 S3 Vectors 在控制数据库中按“先填满”分配槽位；单租户使用一个固定分片 |
 
 ### 1.20 可观测性
 
@@ -332,6 +333,12 @@
 | JWT 角色 | 任意角色字符串都传给 `SET ROLE` | 角色必须是小写 SQL 标识符；拒绝超级用户、`pg_*` 与 `none` 角色 |
 | 事件与字节清理 | 提交后发送 webhook 与 `ObjectAdminDelete`；发送失败只记日志 | 作业与元数据变更在同一事务中入队（River），不会丢失，也不会为回滚的变更发送 |
 | 分片上传进度 | `upload_signature` 保存加密的进度，用于检测篡改 | 分片上传表对租户角色不可写，不需要签名；进度在事务中累加并检查 |
+| pgvector 存储 | 独立的向量数据库（`VECTOR_DATABASE_URL`），支持 OrioleDB | 表位于每个租户数据库的 `storage_vectors` 模式中，在索引元数据的事务里创建；`vector_provider` 默认为 `pgvector` |
+| 向量存储桶名称 | 从不校验 | 3 到 63 个 `[a-z0-9-]` 字符，与索引名规则一致 |
+| 不存在的向量资源 | 对未知存储桶，`DeleteVectorBucket` 成功、`ListIndexes` 返回空；消息为 `resource "<name>" not found` | 两者都返回 `404 NotFoundException`；消息写明资源：`vector bucket "<name>" not found` |
+| 向量维度 | 只有后端检查向量长度 | `PutVectors` 与 `QueryVectors` 按索引检查，返回 `400 InvalidParameter` |
+| 向量错误 | Fastify 错误体，含 `statusCode` 与 `error` | gstor 的 JSON 错误体，与其他非 S3 路由一致 |
+| 分片预留 | 过期的待定预留会被再次返回 | 过期预留会被替换，其槽位空出 |
 
 ## 4. 不复现的上游缺陷
 

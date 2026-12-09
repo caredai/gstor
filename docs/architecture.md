@@ -87,7 +87,8 @@ libs/
   core/            entities, errors, operations, repository and backend interfaces
   storage/         services: upload, download, copy, move, delete, versioning, lifecycle executor
   store/           PostgreSQL: schema, queries, RLS scope, tenant registry, migrations
-  backend/         object backends: s3, file
+  vector/          vector request validation, limits, metadata filters                (pure)
+  backend/         object backends: s3, file; the S3 Vectors engine
   jobs/            River queues and workers
   webhooks/        webhook delivery
   proto/           Protobuf contracts and generated code
@@ -96,7 +97,7 @@ tools/
   nx-go/           Nx plugin that infers Go projects
 ```
 
-Later phases add `libs/iceberg` (the REST catalog proxy and sharding) and `libs/vector` (vector buckets on S3 Vectors or pgvector).
+`libs/vector` (pure) validates vector requests and translates metadata filters to SQL. `storage.Vectors` runs the vector bucket use cases; the pgvector engine lives in `store`, the S3 Vectors engine in `backend`, and the shard catalog in `store/control`. A later phase adds `libs/iceberg` (the REST catalog proxy).
 
 ### 3.2 Dependency Direction
 

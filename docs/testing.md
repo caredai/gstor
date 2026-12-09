@@ -31,7 +31,7 @@
 
 ### 3.1 libs/dockertest
 - `libs/dockertest` starts containers on the local Docker engine:
-  - `postgres` for the store and server tests;
+  - `pgvector/pgvector` (PostgreSQL with pgvector) for the store and server tests;
   - `rustfs/rustfs` as the S3-compatible backend;
   - `ghcr.io/imgproxy/imgproxy` for render tests.
 - Containers are labeled `io.gstor.dockertest` and named `gstor-*`.

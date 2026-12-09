@@ -31,7 +31,7 @@
 
 ### 3.1 libs/dockertest
 - `libs/dockertest` 在本地 Docker 引擎上启动容器：
-  - `postgres`，用于存储层和服务器测试；
+  - `pgvector/pgvector`（带 pgvector 的 PostgreSQL），用于存储层和服务器测试；
   - `rustfs/rustfs`，作为兼容 S3 的后端；
   - `ghcr.io/imgproxy/imgproxy`，用于渲染测试。
 - 容器带有 `io.gstor.dockertest` 标签，名称为 `gstor-*`。

@@ -15,7 +15,7 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | 2. Domain core | `core` entities, errors and interfaces; `storage` services against fakes | done |
 | 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | done |
 | 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | done |
-| 5. Analytics and vectors | Iceberg REST catalog proxy, sharding, vector buckets (S3 Vectors, pgvector) | planned |
+| 5. Analytics and vectors | Iceberg REST catalog proxy, sharding, vector buckets (S3 Vectors, pgvector) | in progress |
 | 6. Beyond parity | Conformance suites against AWS SDKs, performance work, deployment artifacts | planned |
 
 ## Phase 1 status

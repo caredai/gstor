@@ -275,9 +275,10 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Vector buckets and indexes | `src/storage/protocols/vector/` | libs/vector | planned | |
-| Put, get, list, delete, query vectors | `src/http/routes/vector/` | libs/vector | planned | |
-| Providers: S3 Vectors, pgvector | `src/storage/protocols/vector/adapter/` | libs/vector | planned | |
+| Vector buckets and indexes, quotas | `src/storage/protocols/vector/` | libs/vector, libs/storage, libs/store | done | Request validation and limits in libs/vector; use cases in `storage.Vectors`; metadata in the tenant database |
+| Put, get, list, delete, query vectors; metadata filters | `src/http/routes/vector/` | apps/server | done | `POST /vector/<Operation>`, service role only, by JWT or S3 credentials signing for `s3vectors`; filters translate to the upstream SQL |
+| Providers: S3 Vectors, pgvector | `src/storage/protocols/vector/adapter/` | libs/backend, libs/store | done | S3 Vectors over its REST-JSON API, keeping the text of returned numbers; pgvector in the tenant database (§3) |
+| Index sharding | `src/internal/sharding/` | libs/store/control | done | Fill-first slots in the control database for S3 Vectors on a multi-tenant server; one fixed shard for a single tenant |
 
 ### 1.20 Observability
 
@@ -331,6 +332,12 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Error statuses | Non-standard `544` for database timeouts; `FeatureNotEnabled` and `NotSupported` share 409 | `DatabaseTimeout` answers `504`; the rest of the catalog keeps upstream codes and statuses (libs/core) |
 | JWT roles | Any role string is passed to `SET ROLE` | Roles must be lowercase SQL identifiers; superuser, `pg_*` and `none` roles are refused |
 | Events and byte cleanup | Webhooks and `ObjectAdminDelete` sent after commit; a failed send is only logged | Jobs are enqueued in the transaction of the metadata change (River), so none is lost or sent for a change that rolled back |
+| pgvector store | A separate vector database (`VECTOR_DATABASE_URL`), with OrioleDB support | Tables in each tenant database, schema `storage_vectors`, created in the index's metadata transaction; `vector_provider` defaults to `pgvector` |
+| Vector bucket names | Never validated | 3 to 63 characters of `[a-z0-9-]`, like the index names' rules |
+| Missing vector resources | `DeleteVectorBucket` succeeds and `ListIndexes` lists nothing for an unknown bucket; messages read `resource "<name>" not found` | Both answer `404 NotFoundException`; messages name the resource: `vector bucket "<name>" not found` |
+| Vector dimensions | Only the backend checks a vector's length | `PutVectors` and `QueryVectors` check it against the index, answering `400 InvalidParameter` |
+| Vector errors | Fastify body with `statusCode` and `error` | gstor's JSON error body, like the other non-S3 routes |
+| Shard reservations | An expired pending reservation is returned again | An expired reservation is replaced, and its slot is free |
 | Multipart upload progress | `upload_signature` stores the encrypted progress to detect tampering | The multipart tables are not writable by tenant roles, so no signature; progress is added and checked in a transaction |
 
 ## 4. Upstream Bugs Not Reproduced
