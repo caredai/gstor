@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/caredai/gstor/libs/core"
@@ -30,7 +31,9 @@ type PoolsConfig struct {
 	// database as its pool opens; the pool opens anyway. The progressive
 	// strategy queues the tenant for a background migration.
 	OnOutdated func(tenantID string)
-	Logger     *slog.Logger
+	// Tracer, when set, traces the queries of tenant pools.
+	Tracer pgx.QueryTracer
+	Logger *slog.Logger
 }
 
 // Pools opens and caches the connection pools of tenant databases. A pool
@@ -162,6 +165,9 @@ func (p *Pools) open(ctx context.Context, tenantID string, e *poolEntry) {
 		return
 	}
 	cfg.MaxConns = int32(min(cmp.Or(t.MaxConnections, p.cfg.MaxConnections), 1<<16)) //nolint:gosec // bounded above
+	if p.cfg.Tracer != nil {
+		cfg.ConnConfig.Tracer = p.cfg.Tracer
+	}
 	e.pool, e.err = pgxpool.NewWithConfig(ctx, cfg)
 	if e.err != nil {
 		e.err = fmt.Errorf("control: open pool of tenant %s: %w", tenantID, e.err)
