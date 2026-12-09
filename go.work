@@ -2,5 +2,6 @@ go 1.27.1
 
 use (
 	./libs/dockertest
+	./libs/naming
 	./libs/sigv4
 )
