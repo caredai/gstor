@@ -164,6 +164,8 @@ type Tx interface {
 	UpdateObjectOwner(ctx context.Context, bucketID, name, ownerID string) (Object, error)
 	// ListObjects returns up to q.Limit+1 rows for listing.Finish.
 	ListObjects(ctx context.Context, bucketID string, q listing.Query) ([]Object, error)
+	// SearchObjects returns one page of a search listing.
+	SearchObjects(ctx context.Context, bucketID string, q SearchQuery) ([]Object, error)
 	// HasObjectsBefore reports whether the bucket has a row created before t.
 	HasObjectsBefore(ctx context.Context, bucketID string, before time.Time) (bool, error)
 	// DeleteObjectsBefore hard-deletes up to limit rows of the bucket

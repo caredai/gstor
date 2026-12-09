@@ -573,6 +573,97 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/gstor.storage.v1.MoveObjectResponse'
+  /v1/buckets/{bucket_id}/objects:search:
+    post:
+      tags:
+        - ObjectService
+      summary: SearchObjects
+      description: |-
+        Lists one level of a bucket under a folder, paged by offset: the
+         folders and object versions in it, named relative to it.
+      operationId: gstor.storage.v1.ObjectService.SearchObjects
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prefix:
+                  type: string
+                  title: prefix
+                  description: |-
+                    The folder to list; a '/' is appended unless it is empty, already ends
+                     in one, or exact_match is set.
+                search:
+                  type: string
+                  title: search
+                  description: |-
+                    Restricts the listing to names in the folder starting with it,
+                     without regard to case.
+                limit:
+                  type: integer
+                  title: limit
+                  maximum: 1500
+                  minimum: 0
+                  format: int32
+                  description: The page size, at most 1500; 100 when zero.
+                offset:
+                  type: integer
+                  title: offset
+                  minimum: 0
+                  format: int32
+                  description: The number of entries to skip.
+                sort_column:
+                  type: string
+                  title: sort_column
+                  enum:
+                    - ""
+                    - name
+                    - created_at
+                    - updated_at
+                    - last_accessed_at
+                  description: |-
+                    The column to sort by; name when empty. By name, folders and objects
+                     interleave without regard to case; by another column, folders come
+                     first.
+                descending:
+                  type: boolean
+                  title: descending
+                  description: Sorts in descending order.
+                noncurrent_versions:
+                  allOf:
+                    - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+                  title: noncurrent_versions
+                  description: Which noncurrent versions to list.
+                delete_markers:
+                  allOf:
+                    - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+                  title: delete_markers
+                  description: Which delete markers to list.
+                exact_match:
+                  type: boolean
+                  title: exact_match
+                  description: Lists only the key equal to the prefix, under its full name.
+              title: SearchObjectsRequest
+              additionalProperties: false
+              description: SearchObjectsRequest is the request of SearchObjects.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.SearchObjectsResponse'
   /v1/buckets/{bucket_id}/objects:sign:
     post:
       tags:
@@ -2281,6 +2372,102 @@ components:
       title: PutBucketLifecycleResponse
       additionalProperties: false
       description: PutBucketLifecycleResponse is the response of PutBucketLifecycle.
+    gstor.storage.v1.SearchEntry:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: The name relative to the folder listed; the full key with exact_match.
+        object:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Object'
+          title: object
+          description: The object version, under its full key; absent for a folder.
+      title: SearchEntry
+      additionalProperties: false
+      description: SearchEntry is a folder or an object version of a search listing.
+    gstor.storage.v1.SearchObjectsRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+        prefix:
+          type: string
+          title: prefix
+          description: |-
+            The folder to list; a '/' is appended unless it is empty, already ends
+             in one, or exact_match is set.
+        search:
+          type: string
+          title: search
+          description: |-
+            Restricts the listing to names in the folder starting with it,
+             without regard to case.
+        limit:
+          type: integer
+          title: limit
+          maximum: 1500
+          minimum: 0
+          format: int32
+          description: The page size, at most 1500; 100 when zero.
+        offset:
+          type: integer
+          title: offset
+          minimum: 0
+          format: int32
+          description: The number of entries to skip.
+        sort_column:
+          type: string
+          title: sort_column
+          enum:
+            - ""
+            - name
+            - created_at
+            - updated_at
+            - last_accessed_at
+          description: |-
+            The column to sort by; name when empty. By name, folders and objects
+             interleave without regard to case; by another column, folders come
+             first.
+        descending:
+          type: boolean
+          title: descending
+          description: Sorts in descending order.
+        noncurrent_versions:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+          title: noncurrent_versions
+          description: Which noncurrent versions to list.
+        delete_markers:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+          title: delete_markers
+          description: Which delete markers to list.
+        exact_match:
+          type: boolean
+          title: exact_match
+          description: Lists only the key equal to the prefix, under its full name.
+      title: SearchObjectsRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: SearchObjectsRequest is the request of SearchObjects.
+    gstor.storage.v1.SearchObjectsResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.SearchEntry'
+          title: entries
+          description: The entries, in order.
+      title: SearchObjectsResponse
+      additionalProperties: false
+      description: SearchObjectsResponse is the response of SearchObjects.
     gstor.storage.v1.SignDownloadURLsRequest:
       type: object
       properties:

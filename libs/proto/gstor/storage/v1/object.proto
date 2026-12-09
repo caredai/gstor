@@ -23,6 +23,16 @@ service ObjectService {
     option (google.api.http) = {get: "/v1/buckets/{bucket_id}/objects"};
   }
 
+  // Lists one level of a bucket under a folder, paged by offset: the
+  // folders and object versions in it, named relative to it.
+  rpc SearchObjects(SearchObjectsRequest) returns (SearchObjectsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {
+      post: "/v1/buckets/{bucket_id}/objects:search"
+      body: "*"
+    };
+  }
+
   // Copies an object, within a bucket or to another one.
   rpc CopyObject(CopyObjectRequest) returns (CopyObjectResponse) {
     option (google.api.http) = {
@@ -187,6 +197,63 @@ message ListObjectsResponse {
   repeated Object objects = 2;
   // Continues the listing; empty on the last page.
   string next_page_token = 3;
+}
+
+// SearchObjectsRequest is the request of SearchObjects.
+message SearchObjectsRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The folder to list; a '/' is appended unless it is empty, already ends
+  // in one, or exact_match is set.
+  string prefix = 2;
+  // Restricts the listing to names in the folder starting with it,
+  // without regard to case.
+  string search = 3;
+  // The page size, at most 1500; 100 when zero.
+  int32 limit = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1500
+  }];
+  // The number of entries to skip.
+  int32 offset = 5 [(buf.validate.field).int32.gte = 0];
+  // The column to sort by; name when empty. By name, folders and objects
+  // interleave without regard to case; by another column, folders come
+  // first.
+  string sort_column = 6 [(buf.validate.field).string = {
+    in: [
+      "",
+      "name",
+      "created_at",
+      "updated_at",
+      "last_accessed_at"
+    ]
+  }];
+  // Sorts in descending order.
+  bool descending = 7;
+  // Which noncurrent versions to list.
+  Filter noncurrent_versions = 8;
+  // Which delete markers to list.
+  Filter delete_markers = 9;
+  // Lists only the key equal to the prefix, under its full name.
+  bool exact_match = 10;
+}
+
+// SearchObjectsResponse is the response of SearchObjects.
+message SearchObjectsResponse {
+  // The entries, in order.
+  repeated SearchEntry entries = 1;
+}
+
+// SearchEntry is a folder or an object version of a search listing.
+message SearchEntry {
+  // The name relative to the folder listed; the full key with exact_match.
+  string name = 1;
+  // The object version, under its full key; absent for a folder.
+  Object object = 2;
 }
 
 // CopyObjectRequest is the request of CopyObject.

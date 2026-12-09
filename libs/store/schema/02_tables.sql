@@ -48,6 +48,8 @@ CREATE INDEX objects_noncurrent ON storage.objects (bucket_id, archived_at, name
     WHERE archived_at IS NOT NULL;
 CREATE INDEX objects_created_at ON storage.objects (bucket_id, created_at);
 CREATE INDEX objects_updated_at ON storage.objects (bucket_id, updated_at);
+-- The search listing matches names without regard to case.
+CREATE INDEX objects_name_lower ON storage.objects (bucket_id, (lower(name)) COLLATE "C");
 
 -- Lifecycle execution: one row per bucket that has, or had, lifecycle
 -- rules. A run claims the row with a lease, stores its continuation as it

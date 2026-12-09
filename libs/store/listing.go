@@ -57,3 +57,33 @@ func (v *view) ListObjects(ctx context.Context, bucketID string, q listing.Query
 	}
 	return out, nil
 }
+
+func (v *view) SearchObjects(ctx context.Context, bucketID string, q core.SearchQuery) ([]core.Object, error) {
+	noncurrent, markers := string(q.NoncurrentVersions), string(q.DeleteMarkers)
+	if noncurrent == "" {
+		noncurrent = string(listing.Exclude)
+	}
+	if markers == "" {
+		markers = string(listing.Exclude)
+	}
+	// A folder has no id.
+	rows, err := collect[listRow](ctx, v, `SELECT is_prefix, coalesce(id::text, '') AS id, bucket_id,
+		name, version, owner_id, metadata, user_metadata, archived_at, is_delete_marker,
+		is_versioned, created_at, updated_at, last_accessed_at
+		FROM storage.search_objects($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		bucketID, q.Prefix, q.Search, q.Limit, q.Offset, string(q.SortColumn), q.Descending,
+		noncurrent, markers, q.ExactMatch)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	out := make([]core.Object, 0, len(rows))
+	for _, r := range rows {
+		o, err := r.object()
+		if err != nil {
+			return nil, err
+		}
+		o.IsPrefix = r.IsPrefix
+		out = append(out, o)
+	}
+	return out, nil
+}

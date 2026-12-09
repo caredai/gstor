@@ -128,7 +128,7 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 按前缀、搜索、排序、数量、偏移列举 | `listObjects.ts`、`storage.search` | libs/storage、libs/store | planned | |
+| 按前缀、搜索、排序、数量、偏移列举 | `listObjects.ts`、`storage.search` | libs/storage、libs/store | done | `ObjectService.SearchObjects`；条目带相对名称，以及完整键下的对象 |
 | 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | done | 令牌、折叠与分页已在 libs/listing 中完成 |
 | 按名称、`updated_at`、`created_at` 排序 | `search_by_timestamp` | libs/store | done | |
 | 版本与删除标记过滤，由游标锁定 | `src/storage/object.ts` | libs/listing | done | |

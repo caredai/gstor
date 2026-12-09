@@ -233,3 +233,134 @@ BEGIN
 END
 $$;
 
+
+-- storage.search_objects lists one level of a bucket under p_prefix, paged
+-- by offset, for the search listing. Names match p_prefix || p_search
+-- without regard to case. A name with a further '/' after the match folds
+-- into a folder (is_prefix), named up to that '/'; folders and objects are
+-- named relative to p_prefix. Folders differing only in case fold into one.
+--
+-- By name, folders and objects interleave in the order of their lowercased
+-- names, a folder sorting as its name followed by '/'. By another column,
+-- folders come first in name order, then the objects. Rows of one name come
+-- current first, then noncurrent rows newest first. A folder's timestamps
+-- are the earliest created_at under it.
+--
+-- With p_exact, only the name p_prefix is listed, unfolded and named in
+-- full, and p_search must occur in it.
+CREATE FUNCTION storage.search_objects(
+    p_bucket_id text,
+    p_prefix text,
+    p_search text,
+    p_limit integer,
+    p_offset integer,
+    p_sort_column text,
+    p_descending boolean,
+    p_noncurrent text,
+    p_delete_markers text,
+    p_exact boolean
+)
+    RETURNS TABLE (
+        is_prefix boolean,
+        id uuid,
+        bucket_id text,
+        name text,
+        version text,
+        owner_id text,
+        metadata jsonb,
+        user_metadata jsonb,
+        archived_at timestamptz,
+        is_delete_marker boolean,
+        is_versioned boolean,
+        created_at timestamptz,
+        updated_at timestamptz,
+        last_accessed_at timestamptz
+    )
+    LANGUAGE plpgsql
+    STABLE
+AS $$
+DECLARE
+    v_column text := CASE p_sort_column
+        WHEN 'created_at' THEN 'created_at'
+        WHEN 'updated_at' THEN 'updated_at'
+        WHEN 'last_accessed_at' THEN 'last_accessed_at'
+        ELSE 'name' END;
+    v_order text := CASE WHEN p_descending THEN 'DESC' ELSE 'ASC' END;
+    v_prefix text := coalesce(p_prefix, '');
+    v_match text := coalesce(p_prefix, '') || coalesce(p_search, '');
+    v_lower text := lower(coalesce(p_prefix, '') || coalesce(p_search, ''));
+BEGIN
+    IF p_exact THEN
+        RETURN QUERY EXECUTE format($sql$
+            SELECT false, o.id, o.bucket_id, o.name, o.version, o.owner_id, o.metadata,
+                   o.user_metadata, o.archived_at, o.is_delete_marker, o.is_versioned,
+                   o.created_at, o.updated_at, o.last_accessed_at
+            FROM storage.objects o
+            WHERE o.bucket_id = $1
+              AND o.name = $2
+              AND strpos(lower(o.name), lower($3)) > 0
+              AND ($4 <> 'exclude' OR o.archived_at IS NULL)
+              AND ($4 <> 'only' OR o.archived_at IS NOT NULL)
+              AND ($5 <> 'exclude' OR NOT o.is_delete_marker)
+              AND ($5 <> 'only' OR o.is_delete_marker)
+            ORDER BY o.%1$I %2$s, o.archived_at DESC, o.version
+            LIMIT $6 OFFSET $7
+        $sql$, v_column, v_order)
+        USING p_bucket_id, v_prefix, coalesce(p_search, ''), coalesce(p_noncurrent, 'exclude'),
+              coalesce(p_delete_markers, 'exclude'), p_limit, p_offset;
+        RETURN;
+    END IF;
+    RETURN QUERY EXECUTE format($sql$
+        WITH rows AS (
+            SELECT o.*,
+                   strpos(substr(o.name, length($3) + 1), '/') AS slash
+            FROM storage.objects o
+            WHERE o.bucket_id = $1
+              AND lower(o.name) COLLATE "C" >= $4
+              AND ($4 = '' OR lower(o.name) COLLATE "C" < storage.name_successor($4))
+              AND starts_with(lower(o.name), $4)
+              AND ($5 <> 'exclude' OR o.archived_at IS NULL)
+              AND ($5 <> 'only' OR o.archived_at IS NOT NULL)
+              AND ($6 <> 'exclude' OR NOT o.is_delete_marker)
+              AND ($6 <> 'only' OR o.is_delete_marker)
+        ),
+        folders AS (
+            SELECT substr(r.name, length($2) + 1, length($3) - length($2) + r.slash - 1) AS folder,
+                   r.created_at
+            FROM rows r
+            WHERE r.slash > 0
+        ),
+        entries AS (
+            SELECT true AS is_prefix, NULL::uuid AS id, $1 AS bucket_id, min(f.folder) AS name,
+                   ''::text AS version, NULL::text AS owner_id, NULL::jsonb AS metadata,
+                   NULL::jsonb AS user_metadata, NULL::timestamptz AS archived_at,
+                   false AS is_delete_marker, false AS is_versioned,
+                   min(f.created_at) AS created_at, min(f.created_at) AS updated_at,
+                   min(f.created_at) AS last_accessed_at,
+                   lower(min(f.folder)) || '/' AS sort_key
+            FROM folders f
+            GROUP BY lower(f.folder)
+            UNION ALL
+            SELECT false, r.id, r.bucket_id, substr(r.name, length($2) + 1), r.version, r.owner_id,
+                   r.metadata, r.user_metadata, r.archived_at, r.is_delete_marker, r.is_versioned,
+                   r.created_at, r.updated_at, r.last_accessed_at,
+                   lower(substr(r.name, length($2) + 1))
+            FROM rows r
+            WHERE r.slash = 0
+        )
+        SELECT e.is_prefix, e.id, e.bucket_id, e.name, e.version, e.owner_id, e.metadata,
+               e.user_metadata, e.archived_at, e.is_delete_marker, e.is_versioned,
+               e.created_at, e.updated_at, e.last_accessed_at
+        FROM entries e
+        ORDER BY %3$s, e.archived_at DESC, e.version
+        LIMIT $7 OFFSET $8
+    $sql$, v_column, v_order,
+        CASE WHEN v_column = 'name'
+            THEN format('e.sort_key COLLATE "C" %s, e.name COLLATE "C" %s', v_order, v_order)
+            ELSE format('e.is_prefix DESC, CASE WHEN e.is_prefix THEN e.sort_key END COLLATE "C" %2$s, '
+                        'e.%1$I %2$s, e.name COLLATE "C" %2$s', v_column, v_order)
+        END)
+    USING p_bucket_id, v_prefix, v_match, v_lower, coalesce(p_noncurrent, 'exclude'),
+          coalesce(p_delete_markers, 'exclude'), p_limit, p_offset;
+END
+$$;

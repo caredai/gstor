@@ -133,7 +133,7 @@ One server process serves several surfaces on the public port, plus an admin sur
 | Health and metrics | `/healthz`, `/metrics` | | `net/http` |
 
 ### 4.1 Management API
-- Covers buckets (create, get, list, update, delete, empty), lifecycle configuration, object metadata (info, list, copy, move, delete-many) and signing (signed download URLs, signed upload URLs).
+- Covers buckets (create, get, list, update, delete, empty), lifecycle configuration, object metadata (info, list, search, copy, move, delete-many) and signing (signed download URLs, signed upload URLs).
 - Uses AIP-style resources, and protovalidate on every request.
 - Errors carry a gstor error code, the HTTP status that matches it, and details. The status is never overloaded as in upstream (`400` with the real status in the body).
 
@@ -234,6 +234,7 @@ Changes to tenants, credentials and keys emit `NOTIFY`, and every server invalid
 ### 6.4 Listing
 - Listing derives common prefixes on the fly, using a skip-scan over `(bucket_id, name COLLATE "C")`. There is no prefixes table.
 - The same SQL function serves the management list, S3 ListObjects (V1 and V2).
+- The search listing (`objects:search`) lists one folder, paged by offset, matching names without regard to case through an index on `(bucket_id, lower(name) COLLATE "C")`. It folds the whole folder for each page, so it suits small folders; large ones use the cursor-paginated list.
 
 ## 7. Backends
 ```go

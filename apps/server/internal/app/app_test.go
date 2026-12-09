@@ -244,6 +244,18 @@ func TestSingleTenant(t *testing.T) {
 	if code := svc.json("GET", "/v1/buckets/docs/objects?delimiter=/", nil, &list); code != http.StatusOK || len(list.Folders) != 1 || len(list.Objects) != 1 {
 		t.Errorf("list = %d %+v", code, list)
 	}
+	var search struct {
+		Entries []struct {
+			Name   string `json:"name"`
+			Object *struct {
+				Name string `json:"name"`
+			} `json:"object"`
+		} `json:"entries"`
+	}
+	if code := svc.json("POST", "/v1/buckets/docs/objects:search", map[string]any{"search": "UP"}, &search); code != http.StatusOK ||
+		len(search.Entries) != 1 || search.Entries[0].Name != "up.bin" || search.Entries[0].Object == nil {
+		t.Errorf("search = %d %+v", code, search)
+	}
 	if code := svc.json("POST", "/v1/buckets/docs/objects:copy", map[string]any{"name": "up.bin", "destination_name": "copy.bin"}, nil); code != http.StatusOK {
 		t.Errorf("copy = %d", code)
 	}

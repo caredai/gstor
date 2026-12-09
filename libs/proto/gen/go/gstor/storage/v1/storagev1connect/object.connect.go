@@ -28,6 +28,9 @@ const (
 	ObjectServiceGetObjectProcedure = "/gstor.storage.v1.ObjectService/GetObject"
 	// ObjectServiceListObjectsProcedure is the procedure name of the ObjectService's ListObjects RPC.
 	ObjectServiceListObjectsProcedure = "/gstor.storage.v1.ObjectService/ListObjects"
+	// ObjectServiceSearchObjectsProcedure is the procedure name of the ObjectService's SearchObjects
+	// RPC.
+	ObjectServiceSearchObjectsProcedure = "/gstor.storage.v1.ObjectService/SearchObjects"
 	// ObjectServiceCopyObjectProcedure is the procedure name of the ObjectService's CopyObject RPC.
 	ObjectServiceCopyObjectProcedure = "/gstor.storage.v1.ObjectService/CopyObject"
 	// ObjectServiceMoveObjectProcedure is the procedure name of the ObjectService's MoveObject RPC.
@@ -57,6 +60,14 @@ var (
 			StreamType:       connect.StreamTypeUnary,
 			Schema:           v1.File_gstor_storage_v1_object_proto.Services().ByName("ObjectService").Methods().ByName("ListObjects"),
 			Procedure:        ObjectServiceListObjectsProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	objectServiceSearchObjectsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_gstor_storage_v1_object_proto.Services().ByName("ObjectService").Methods().ByName("SearchObjects"),
+			Procedure:        ObjectServiceSearchObjectsProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -103,6 +114,9 @@ type ObjectServiceClient interface {
 	GetObject(context.Context, *v1.GetObjectRequest) (*v1.GetObjectResponse, error)
 	// Lists objects and folders, one page at a time.
 	ListObjects(context.Context, *v1.ListObjectsRequest) (*v1.ListObjectsResponse, error)
+	// Lists one level of a bucket under a folder, paged by offset: the
+	// folders and object versions in it, named relative to it.
+	SearchObjects(context.Context, *v1.SearchObjectsRequest) (*v1.SearchObjectsResponse, error)
 	// Copies an object, within a bucket or to another one.
 	CopyObject(context.Context, *v1.CopyObjectRequest) (*v1.CopyObjectResponse, error)
 	// Moves an object, within a bucket or to another one.
@@ -128,6 +142,9 @@ type ObjectServiceHandler interface {
 	GetObject(context.Context, *v1.GetObjectRequest) (*v1.GetObjectResponse, error)
 	// Lists objects and folders, one page at a time.
 	ListObjects(context.Context, *v1.ListObjectsRequest) (*v1.ListObjectsResponse, error)
+	// Lists one level of a bucket under a folder, paged by offset: the
+	// folders and object versions in it, named relative to it.
+	SearchObjects(context.Context, *v1.SearchObjectsRequest) (*v1.SearchObjectsResponse, error)
 	// Copies an object, within a bucket or to another one.
 	CopyObject(context.Context, *v1.CopyObjectRequest) (*v1.CopyObjectResponse, error)
 	// Moves an object, within a bucket or to another one.
@@ -148,6 +165,7 @@ func RegisterObjectServiceHandler(server *connect.Server, svc ObjectServiceHandl
 	server.Register(
 		connect.Method{Spec: objectServiceGetObjectSpec(), Handler: adapter.getObject},
 		connect.Method{Spec: objectServiceListObjectsSpec(), Handler: adapter.listObjects},
+		connect.Method{Spec: objectServiceSearchObjectsSpec(), Handler: adapter.searchObjects},
 		connect.Method{Spec: objectServiceCopyObjectSpec(), Handler: adapter.copyObject},
 		connect.Method{Spec: objectServiceMoveObjectSpec(), Handler: adapter.moveObject},
 		connect.Method{Spec: objectServiceDeleteObjectsSpec(), Handler: adapter.deleteObjects},
@@ -165,6 +183,10 @@ func (UnimplementedObjectServiceHandler) GetObject(context.Context, *v1.GetObjec
 
 func (UnimplementedObjectServiceHandler) ListObjects(context.Context, *v1.ListObjectsRequest) (*v1.ListObjectsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.storage.v1.ObjectService.ListObjects is not implemented")
+}
+
+func (UnimplementedObjectServiceHandler) SearchObjects(context.Context, *v1.SearchObjectsRequest) (*v1.SearchObjectsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.storage.v1.ObjectService.SearchObjects is not implemented")
 }
 
 func (UnimplementedObjectServiceHandler) CopyObject(context.Context, *v1.CopyObjectRequest) (*v1.CopyObjectResponse, error) {
@@ -202,6 +224,14 @@ func (c *objectServiceClient) GetObject(ctx context.Context, req *v1.GetObjectRe
 func (c *objectServiceClient) ListObjects(ctx context.Context, req *v1.ListObjectsRequest) (*v1.ListObjectsResponse, error) {
 	var res v1.ListObjectsResponse
 	if err := c.client.CallUnary(ctx, objectServiceListObjectsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *objectServiceClient) SearchObjects(ctx context.Context, req *v1.SearchObjectsRequest) (*v1.SearchObjectsResponse, error) {
+	var res v1.SearchObjectsResponse
+	if err := c.client.CallUnary(ctx, objectServiceSearchObjectsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -267,6 +297,18 @@ func (h objectServiceHandler) listObjects(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.ListObjects(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h objectServiceHandler) searchObjects(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SearchObjectsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SearchObjects(ctx, &req)
 	if err != nil {
 		return err
 	}

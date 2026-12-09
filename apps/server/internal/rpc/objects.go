@@ -79,6 +79,33 @@ func (Objects) ListObjects(ctx context.Context, req *storagev1.ListObjectsReques
 	return out.Build(), nil
 }
 
+// SearchObjects implements ObjectService.
+func (Objects) SearchObjects(ctx context.Context, req *storagev1.SearchObjectsRequest) (*storagev1.SearchObjectsResponse, error) {
+	s, _, err := service(ctx, core.OpObjectList)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := s.Search(ctx, req.GetBucketId(), storage.SearchRequest{
+		Prefix: req.GetPrefix(), Search: req.GetSearch(),
+		Limit: int(req.GetLimit()), Offset: int(req.GetOffset()),
+		SortColumn: core.SearchColumn(req.GetSortColumn()), Descending: req.GetDescending(),
+		NoncurrentVersions: filters[req.GetNoncurrentVersions()], DeleteMarkers: filters[req.GetDeleteMarkers()],
+		ExactMatch: req.GetExactMatch(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := storagev1.SearchObjectsResponse_builder{}
+	for _, e := range entries {
+		b := storagev1.SearchEntry_builder{Name: &e.Name}
+		if e.Object != nil {
+			b.Object = ObjectProto(*e.Object)
+		}
+		out.Entries = append(out.Entries, b.Build())
+	}
+	return out.Build(), nil
+}
+
 // CopyObject implements ObjectService.
 func (Objects) CopyObject(ctx context.Context, req *storagev1.CopyObjectRequest) (*storagev1.CopyObjectResponse, error) {
 	s, p, err := service(ctx, core.OpObjectCopy)

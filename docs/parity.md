@@ -128,7 +128,7 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| List with prefix, search, sort, limit, offset | `listObjects.ts`, `storage.search` | libs/storage, libs/store | planned | |
+| List with prefix, search, sort, limit, offset | `listObjects.ts`, `storage.search` | libs/storage, libs/store | done | `ObjectService.SearchObjects`; entries carry the relative name and the object under its full key |
 | Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | done | Tokens, folding and paging are done in libs/listing |
 | Sort by name, `updated_at`, `created_at` | `search_by_timestamp` | libs/store | done | |
 | Version and delete-marker filters, cursor-locked | `src/storage/object.ts` | libs/listing | done | |

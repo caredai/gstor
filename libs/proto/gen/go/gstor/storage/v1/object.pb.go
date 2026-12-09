@@ -1366,6 +1366,549 @@ func (b0 ListObjectsResponse_builder) Build() *ListObjectsResponse {
 	return m0
 }
 
+// SearchObjectsRequest is the request of SearchObjects.
+type SearchObjectsRequest struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_BucketId           *string                `protobuf:"bytes,1,opt,name=bucket_id,json=bucketId"`
+	xxx_hidden_Prefix             *string                `protobuf:"bytes,2,opt,name=prefix"`
+	xxx_hidden_Search             *string                `protobuf:"bytes,3,opt,name=search"`
+	xxx_hidden_Limit              int32                  `protobuf:"varint,4,opt,name=limit"`
+	xxx_hidden_Offset             int32                  `protobuf:"varint,5,opt,name=offset"`
+	xxx_hidden_SortColumn         *string                `protobuf:"bytes,6,opt,name=sort_column,json=sortColumn"`
+	xxx_hidden_Descending         bool                   `protobuf:"varint,7,opt,name=descending"`
+	xxx_hidden_NoncurrentVersions Filter                 `protobuf:"varint,8,opt,name=noncurrent_versions,json=noncurrentVersions,enum=gstor.storage.v1.Filter"`
+	xxx_hidden_DeleteMarkers      Filter                 `protobuf:"varint,9,opt,name=delete_markers,json=deleteMarkers,enum=gstor.storage.v1.Filter"`
+	xxx_hidden_ExactMatch         bool                   `protobuf:"varint,10,opt,name=exact_match,json=exactMatch"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *SearchObjectsRequest) Reset() {
+	*x = SearchObjectsRequest{}
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchObjectsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchObjectsRequest) ProtoMessage() {}
+
+func (x *SearchObjectsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *SearchObjectsRequest) GetBucketId() string {
+	if x != nil {
+		if x.xxx_hidden_BucketId != nil {
+			return *x.xxx_hidden_BucketId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SearchObjectsRequest) GetPrefix() string {
+	if x != nil {
+		if x.xxx_hidden_Prefix != nil {
+			return *x.xxx_hidden_Prefix
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SearchObjectsRequest) GetSearch() string {
+	if x != nil {
+		if x.xxx_hidden_Search != nil {
+			return *x.xxx_hidden_Search
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SearchObjectsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.xxx_hidden_Limit
+	}
+	return 0
+}
+
+func (x *SearchObjectsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.xxx_hidden_Offset
+	}
+	return 0
+}
+
+func (x *SearchObjectsRequest) GetSortColumn() string {
+	if x != nil {
+		if x.xxx_hidden_SortColumn != nil {
+			return *x.xxx_hidden_SortColumn
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SearchObjectsRequest) GetDescending() bool {
+	if x != nil {
+		return x.xxx_hidden_Descending
+	}
+	return false
+}
+
+func (x *SearchObjectsRequest) GetNoncurrentVersions() Filter {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 7) {
+			return x.xxx_hidden_NoncurrentVersions
+		}
+	}
+	return Filter_FILTER_UNSPECIFIED
+}
+
+func (x *SearchObjectsRequest) GetDeleteMarkers() Filter {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 8) {
+			return x.xxx_hidden_DeleteMarkers
+		}
+	}
+	return Filter_FILTER_UNSPECIFIED
+}
+
+func (x *SearchObjectsRequest) GetExactMatch() bool {
+	if x != nil {
+		return x.xxx_hidden_ExactMatch
+	}
+	return false
+}
+
+func (x *SearchObjectsRequest) SetBucketId(v string) {
+	x.xxx_hidden_BucketId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+}
+
+func (x *SearchObjectsRequest) SetPrefix(v string) {
+	x.xxx_hidden_Prefix = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+}
+
+func (x *SearchObjectsRequest) SetSearch(v string) {
+	x.xxx_hidden_Search = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+}
+
+func (x *SearchObjectsRequest) SetLimit(v int32) {
+	x.xxx_hidden_Limit = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+}
+
+func (x *SearchObjectsRequest) SetOffset(v int32) {
+	x.xxx_hidden_Offset = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+}
+
+func (x *SearchObjectsRequest) SetSortColumn(v string) {
+	x.xxx_hidden_SortColumn = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+}
+
+func (x *SearchObjectsRequest) SetDescending(v bool) {
+	x.xxx_hidden_Descending = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
+}
+
+func (x *SearchObjectsRequest) SetNoncurrentVersions(v Filter) {
+	x.xxx_hidden_NoncurrentVersions = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+}
+
+func (x *SearchObjectsRequest) SetDeleteMarkers(v Filter) {
+	x.xxx_hidden_DeleteMarkers = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *SearchObjectsRequest) SetExactMatch(v bool) {
+	x.xxx_hidden_ExactMatch = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
+}
+
+func (x *SearchObjectsRequest) HasBucketId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SearchObjectsRequest) HasPrefix() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SearchObjectsRequest) HasSearch() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SearchObjectsRequest) HasLimit() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SearchObjectsRequest) HasOffset() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *SearchObjectsRequest) HasSortColumn() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *SearchObjectsRequest) HasDescending() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *SearchObjectsRequest) HasNoncurrentVersions() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *SearchObjectsRequest) HasDeleteMarkers() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *SearchObjectsRequest) HasExactMatch() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *SearchObjectsRequest) ClearBucketId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_BucketId = nil
+}
+
+func (x *SearchObjectsRequest) ClearPrefix() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Prefix = nil
+}
+
+func (x *SearchObjectsRequest) ClearSearch() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Search = nil
+}
+
+func (x *SearchObjectsRequest) ClearLimit() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Limit = 0
+}
+
+func (x *SearchObjectsRequest) ClearOffset() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Offset = 0
+}
+
+func (x *SearchObjectsRequest) ClearSortColumn() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_SortColumn = nil
+}
+
+func (x *SearchObjectsRequest) ClearDescending() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Descending = false
+}
+
+func (x *SearchObjectsRequest) ClearNoncurrentVersions() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_NoncurrentVersions = Filter_FILTER_UNSPECIFIED
+}
+
+func (x *SearchObjectsRequest) ClearDeleteMarkers() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_DeleteMarkers = Filter_FILTER_UNSPECIFIED
+}
+
+func (x *SearchObjectsRequest) ClearExactMatch() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_ExactMatch = false
+}
+
+type SearchObjectsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The bucket ID.
+	BucketId *string
+	// The folder to list; a '/' is appended unless it is empty, already ends
+	// in one, or exact_match is set.
+	Prefix *string
+	// Restricts the listing to names in the folder starting with it,
+	// without regard to case.
+	Search *string
+	// The page size, at most 1500; 100 when zero.
+	Limit *int32
+	// The number of entries to skip.
+	Offset *int32
+	// The column to sort by; name when empty. By name, folders and objects
+	// interleave without regard to case; by another column, folders come
+	// first.
+	SortColumn *string
+	// Sorts in descending order.
+	Descending *bool
+	// Which noncurrent versions to list.
+	NoncurrentVersions *Filter
+	// Which delete markers to list.
+	DeleteMarkers *Filter
+	// Lists only the key equal to the prefix, under its full name.
+	ExactMatch *bool
+}
+
+func (b0 SearchObjectsRequest_builder) Build() *SearchObjectsRequest {
+	m0 := &SearchObjectsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.BucketId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		x.xxx_hidden_BucketId = b.BucketId
+	}
+	if b.Prefix != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		x.xxx_hidden_Prefix = b.Prefix
+	}
+	if b.Search != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		x.xxx_hidden_Search = b.Search
+	}
+	if b.Limit != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		x.xxx_hidden_Limit = *b.Limit
+	}
+	if b.Offset != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		x.xxx_hidden_Offset = *b.Offset
+	}
+	if b.SortColumn != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
+		x.xxx_hidden_SortColumn = b.SortColumn
+	}
+	if b.Descending != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
+		x.xxx_hidden_Descending = *b.Descending
+	}
+	if b.NoncurrentVersions != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
+		x.xxx_hidden_NoncurrentVersions = *b.NoncurrentVersions
+	}
+	if b.DeleteMarkers != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_DeleteMarkers = *b.DeleteMarkers
+	}
+	if b.ExactMatch != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_ExactMatch = *b.ExactMatch
+	}
+	return m0
+}
+
+// SearchObjectsResponse is the response of SearchObjects.
+type SearchObjectsResponse struct {
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Entries *[]*SearchEntry        `protobuf:"bytes,1,rep,name=entries"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *SearchObjectsResponse) Reset() {
+	*x = SearchObjectsResponse{}
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchObjectsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchObjectsResponse) ProtoMessage() {}
+
+func (x *SearchObjectsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *SearchObjectsResponse) GetEntries() []*SearchEntry {
+	if x != nil {
+		if x.xxx_hidden_Entries != nil {
+			return *x.xxx_hidden_Entries
+		}
+	}
+	return nil
+}
+
+func (x *SearchObjectsResponse) SetEntries(v []*SearchEntry) {
+	x.xxx_hidden_Entries = &v
+}
+
+type SearchObjectsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The entries, in order.
+	Entries []*SearchEntry
+}
+
+func (b0 SearchObjectsResponse_builder) Build() *SearchObjectsResponse {
+	m0 := &SearchObjectsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Entries = &b.Entries
+	return m0
+}
+
+// SearchEntry is a folder or an object version of a search listing.
+type SearchEntry struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_Object      *Object                `protobuf:"bytes,2,opt,name=object"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *SearchEntry) Reset() {
+	*x = SearchEntry{}
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchEntry) ProtoMessage() {}
+
+func (x *SearchEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *SearchEntry) GetName() string {
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SearchEntry) GetObject() *Object {
+	if x != nil {
+		return x.xxx_hidden_Object
+	}
+	return nil
+}
+
+func (x *SearchEntry) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SearchEntry) SetObject(v *Object) {
+	x.xxx_hidden_Object = v
+}
+
+func (x *SearchEntry) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SearchEntry) HasObject() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Object != nil
+}
+
+func (x *SearchEntry) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *SearchEntry) ClearObject() {
+	x.xxx_hidden_Object = nil
+}
+
+type SearchEntry_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The name relative to the folder listed; the full key with exact_match.
+	Name *string
+	// The object version, under its full key; absent for a folder.
+	Object *Object
+}
+
+func (b0 SearchEntry_builder) Build() *SearchEntry {
+	m0 := &SearchEntry{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Name = b.Name
+	}
+	x.xxx_hidden_Object = b.Object
+	return m0
+}
+
 // CopyObjectRequest is the request of CopyObject.
 type CopyObjectRequest struct {
 	state                          protoimpl.MessageState `protogen:"opaque.v1"`
@@ -1387,7 +1930,7 @@ type CopyObjectRequest struct {
 
 func (x *CopyObjectRequest) Reset() {
 	*x = CopyObjectRequest{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[5]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1399,7 +1942,7 @@ func (x *CopyObjectRequest) String() string {
 func (*CopyObjectRequest) ProtoMessage() {}
 
 func (x *CopyObjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[5]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1748,7 +2291,7 @@ type CopyObjectResponse struct {
 
 func (x *CopyObjectResponse) Reset() {
 	*x = CopyObjectResponse{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[6]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1760,7 +2303,7 @@ func (x *CopyObjectResponse) String() string {
 func (*CopyObjectResponse) ProtoMessage() {}
 
 func (x *CopyObjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[6]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1823,7 +2366,7 @@ type MoveObjectRequest struct {
 
 func (x *MoveObjectRequest) Reset() {
 	*x = MoveObjectRequest{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[7]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1835,7 +2378,7 @@ func (x *MoveObjectRequest) String() string {
 func (*MoveObjectRequest) ProtoMessage() {}
 
 func (x *MoveObjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[7]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2000,7 +2543,7 @@ type MoveObjectResponse struct {
 
 func (x *MoveObjectResponse) Reset() {
 	*x = MoveObjectResponse{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[8]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2012,7 +2555,7 @@ func (x *MoveObjectResponse) String() string {
 func (*MoveObjectResponse) ProtoMessage() {}
 
 func (x *MoveObjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[8]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2073,7 +2616,7 @@ type ObjectTarget struct {
 
 func (x *ObjectTarget) Reset() {
 	*x = ObjectTarget{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[9]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2085,7 +2628,7 @@ func (x *ObjectTarget) String() string {
 func (*ObjectTarget) ProtoMessage() {}
 
 func (x *ObjectTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[9]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2187,7 +2730,7 @@ type DeleteObjectsRequest struct {
 
 func (x *DeleteObjectsRequest) Reset() {
 	*x = DeleteObjectsRequest{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[10]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2199,7 +2742,7 @@ func (x *DeleteObjectsRequest) String() string {
 func (*DeleteObjectsRequest) ProtoMessage() {}
 
 func (x *DeleteObjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[10]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2281,7 +2824,7 @@ type DeleteObjectsResponse struct {
 
 func (x *DeleteObjectsResponse) Reset() {
 	*x = DeleteObjectsResponse{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[11]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2293,7 +2836,7 @@ func (x *DeleteObjectsResponse) String() string {
 func (*DeleteObjectsResponse) ProtoMessage() {}
 
 func (x *DeleteObjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[11]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2347,7 +2890,7 @@ type SignDownloadURLsRequest struct {
 
 func (x *SignDownloadURLsRequest) Reset() {
 	*x = SignDownloadURLsRequest{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[12]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2359,7 +2902,7 @@ func (x *SignDownloadURLsRequest) String() string {
 func (*SignDownloadURLsRequest) ProtoMessage() {}
 
 func (x *SignDownloadURLsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[12]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2510,7 +3053,7 @@ type SignedURL struct {
 
 func (x *SignedURL) Reset() {
 	*x = SignedURL{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[13]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2522,7 +3065,7 @@ func (x *SignedURL) String() string {
 func (*SignedURL) ProtoMessage() {}
 
 func (x *SignedURL) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[13]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2654,7 +3197,7 @@ type SignDownloadURLsResponse struct {
 
 func (x *SignDownloadURLsResponse) Reset() {
 	*x = SignDownloadURLsResponse{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[14]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2666,7 +3209,7 @@ func (x *SignDownloadURLsResponse) String() string {
 func (*SignDownloadURLsResponse) ProtoMessage() {}
 
 func (x *SignDownloadURLsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[14]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2720,7 +3263,7 @@ type SignUploadURLRequest struct {
 
 func (x *SignUploadURLRequest) Reset() {
 	*x = SignUploadURLRequest{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[15]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2732,7 +3275,7 @@ func (x *SignUploadURLRequest) String() string {
 func (*SignUploadURLRequest) ProtoMessage() {}
 
 func (x *SignUploadURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[15]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2894,7 +3437,7 @@ type SignUploadURLResponse struct {
 
 func (x *SignUploadURLResponse) Reset() {
 	*x = SignUploadURLResponse{}
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[16]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2906,7 +3449,7 @@ func (x *SignUploadURLResponse) String() string {
 func (*SignUploadURLResponse) ProtoMessage() {}
 
 func (x *SignUploadURLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gstor_storage_v1_object_proto_msgTypes[16]
+	mi := &file_gstor_storage_v1_object_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3051,7 +3594,31 @@ const file_gstor_storage_v1_object_proto_rawDesc = "" +
 	"\x13ListObjectsResponse\x12\x18\n" +
 	"\afolders\x18\x01 \x03(\tR\afolders\x122\n" +
 	"\aobjects\x18\x02 \x03(\v2\x18.gstor.storage.v1.ObjectR\aobjects\x12&\n" +
-	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xb0\x03\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xdd\x03\n" +
+	"\x14SearchObjectsRequest\x12+\n" +
+	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\x12\x16\n" +
+	"\x06prefix\x18\x02 \x01(\tR\x06prefix\x12\x16\n" +
+	"\x06search\x18\x03 \x01(\tR\x06search\x12 \n" +
+	"\x05limit\x18\x04 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xdc\v(\x00R\x05limit\x12\x1f\n" +
+	"\x06offset\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x06offset\x12X\n" +
+	"\vsort_column\x18\x06 \x01(\tB7\xbaH4r2R\x00R\x04nameR\n" +
+	"created_atR\n" +
+	"updated_atR\x10last_accessed_atR\n" +
+	"sortColumn\x12\x1e\n" +
+	"\n" +
+	"descending\x18\a \x01(\bR\n" +
+	"descending\x12I\n" +
+	"\x13noncurrent_versions\x18\b \x01(\x0e2\x18.gstor.storage.v1.FilterR\x12noncurrentVersions\x12?\n" +
+	"\x0edelete_markers\x18\t \x01(\x0e2\x18.gstor.storage.v1.FilterR\rdeleteMarkers\x12\x1f\n" +
+	"\vexact_match\x18\n" +
+	" \x01(\bR\n" +
+	"exactMatch\"P\n" +
+	"\x15SearchObjectsResponse\x127\n" +
+	"\aentries\x18\x01 \x03(\v2\x1d.gstor.storage.v1.SearchEntryR\aentries\"S\n" +
+	"\vSearchEntry\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
+	"\x06object\x18\x02 \x01(\v2\x18.gstor.storage.v1.ObjectR\x06object\"\xb0\x03\n" +
 	"\x11CopyObjectRequest\x12+\n" +
 	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\x12\"\n" +
 	"\x04name\x18\x02 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\x04name\x12\x18\n" +
@@ -3109,10 +3676,11 @@ const file_gstor_storage_v1_object_proto_rawDesc = "" +
 	"\x12FILTER_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eFILTER_EXCLUDE\x10\x01\x12\x12\n" +
 	"\x0eFILTER_INCLUDE\x10\x02\x12\x0f\n" +
-	"\vFILTER_ONLY\x10\x032\x89\b\n" +
+	"\vFILTER_ONLY\x10\x032\xa2\t\n" +
 	"\rObjectService\x12\x8a\x01\n" +
 	"\tGetObject\x12\".gstor.storage.v1.GetObjectRequest\x1a#.gstor.storage.v1.GetObjectResponse\"4\x82\xd3\xe4\x93\x02+\x12)/v1/buckets/{bucket_id}/objects/{name=**}\x90\x02\x01\x12\x86\x01\n" +
-	"\vListObjects\x12$.gstor.storage.v1.ListObjectsRequest\x1a%.gstor.storage.v1.ListObjectsResponse\"*\x82\xd3\xe4\x93\x02!\x12\x1f/v1/buckets/{bucket_id}/objects\x90\x02\x01\x12\x88\x01\n" +
+	"\vListObjects\x12$.gstor.storage.v1.ListObjectsRequest\x1a%.gstor.storage.v1.ListObjectsResponse\"*\x82\xd3\xe4\x93\x02!\x12\x1f/v1/buckets/{bucket_id}/objects\x90\x02\x01\x12\x96\x01\n" +
+	"\rSearchObjects\x12&.gstor.storage.v1.SearchObjectsRequest\x1a'.gstor.storage.v1.SearchObjectsResponse\"4\x82\xd3\xe4\x93\x02+:\x01*\"&/v1/buckets/{bucket_id}/objects:search\x90\x02\x01\x12\x88\x01\n" +
 	"\n" +
 	"CopyObject\x12#.gstor.storage.v1.CopyObjectRequest\x1a$.gstor.storage.v1.CopyObjectResponse\"/\x82\xd3\xe4\x93\x02):\x01*\"$/v1/buckets/{bucket_id}/objects:copy\x12\x88\x01\n" +
 	"\n" +
@@ -3123,7 +3691,7 @@ const file_gstor_storage_v1_object_proto_rawDesc = "" +
 	"\x14com.gstor.storage.v1B\vObjectProtoP\x01ZEgithub.com/caredai/gstor/libs/proto/gen/go/gstor/storage/v1;storagev1\xa2\x02\x03GSX\xaa\x02\x10Gstor.Storage.V1\xca\x02\x10Gstor\\Storage\\V1\xe2\x02\x1cGstor\\Storage\\V1\\GPBMetadata\xea\x02\x12Gstor::Storage::V1b\beditionsp\xe8\a"
 
 var file_gstor_storage_v1_object_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_gstor_storage_v1_object_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_gstor_storage_v1_object_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_gstor_storage_v1_object_proto_goTypes = []any{
 	(Filter)(0),                      // 0: gstor.storage.v1.Filter
 	(*Object)(nil),                   // 1: gstor.storage.v1.Object
@@ -3131,56 +3699,65 @@ var file_gstor_storage_v1_object_proto_goTypes = []any{
 	(*GetObjectResponse)(nil),        // 3: gstor.storage.v1.GetObjectResponse
 	(*ListObjectsRequest)(nil),       // 4: gstor.storage.v1.ListObjectsRequest
 	(*ListObjectsResponse)(nil),      // 5: gstor.storage.v1.ListObjectsResponse
-	(*CopyObjectRequest)(nil),        // 6: gstor.storage.v1.CopyObjectRequest
-	(*CopyObjectResponse)(nil),       // 7: gstor.storage.v1.CopyObjectResponse
-	(*MoveObjectRequest)(nil),        // 8: gstor.storage.v1.MoveObjectRequest
-	(*MoveObjectResponse)(nil),       // 9: gstor.storage.v1.MoveObjectResponse
-	(*ObjectTarget)(nil),             // 10: gstor.storage.v1.ObjectTarget
-	(*DeleteObjectsRequest)(nil),     // 11: gstor.storage.v1.DeleteObjectsRequest
-	(*DeleteObjectsResponse)(nil),    // 12: gstor.storage.v1.DeleteObjectsResponse
-	(*SignDownloadURLsRequest)(nil),  // 13: gstor.storage.v1.SignDownloadURLsRequest
-	(*SignedURL)(nil),                // 14: gstor.storage.v1.SignedURL
-	(*SignDownloadURLsResponse)(nil), // 15: gstor.storage.v1.SignDownloadURLsResponse
-	(*SignUploadURLRequest)(nil),     // 16: gstor.storage.v1.SignUploadURLRequest
-	(*SignUploadURLResponse)(nil),    // 17: gstor.storage.v1.SignUploadURLResponse
-	(*structpb.Struct)(nil),          // 18: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),    // 19: google.protobuf.Timestamp
+	(*SearchObjectsRequest)(nil),     // 6: gstor.storage.v1.SearchObjectsRequest
+	(*SearchObjectsResponse)(nil),    // 7: gstor.storage.v1.SearchObjectsResponse
+	(*SearchEntry)(nil),              // 8: gstor.storage.v1.SearchEntry
+	(*CopyObjectRequest)(nil),        // 9: gstor.storage.v1.CopyObjectRequest
+	(*CopyObjectResponse)(nil),       // 10: gstor.storage.v1.CopyObjectResponse
+	(*MoveObjectRequest)(nil),        // 11: gstor.storage.v1.MoveObjectRequest
+	(*MoveObjectResponse)(nil),       // 12: gstor.storage.v1.MoveObjectResponse
+	(*ObjectTarget)(nil),             // 13: gstor.storage.v1.ObjectTarget
+	(*DeleteObjectsRequest)(nil),     // 14: gstor.storage.v1.DeleteObjectsRequest
+	(*DeleteObjectsResponse)(nil),    // 15: gstor.storage.v1.DeleteObjectsResponse
+	(*SignDownloadURLsRequest)(nil),  // 16: gstor.storage.v1.SignDownloadURLsRequest
+	(*SignedURL)(nil),                // 17: gstor.storage.v1.SignedURL
+	(*SignDownloadURLsResponse)(nil), // 18: gstor.storage.v1.SignDownloadURLsResponse
+	(*SignUploadURLRequest)(nil),     // 19: gstor.storage.v1.SignUploadURLRequest
+	(*SignUploadURLResponse)(nil),    // 20: gstor.storage.v1.SignUploadURLResponse
+	(*structpb.Struct)(nil),          // 21: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),    // 22: google.protobuf.Timestamp
 }
 var file_gstor_storage_v1_object_proto_depIdxs = []int32{
-	18, // 0: gstor.storage.v1.Object.user_metadata:type_name -> google.protobuf.Struct
-	19, // 1: gstor.storage.v1.Object.create_time:type_name -> google.protobuf.Timestamp
-	19, // 2: gstor.storage.v1.Object.update_time:type_name -> google.protobuf.Timestamp
-	19, // 3: gstor.storage.v1.Object.last_access_time:type_name -> google.protobuf.Timestamp
+	21, // 0: gstor.storage.v1.Object.user_metadata:type_name -> google.protobuf.Struct
+	22, // 1: gstor.storage.v1.Object.create_time:type_name -> google.protobuf.Timestamp
+	22, // 2: gstor.storage.v1.Object.update_time:type_name -> google.protobuf.Timestamp
+	22, // 3: gstor.storage.v1.Object.last_access_time:type_name -> google.protobuf.Timestamp
 	1,  // 4: gstor.storage.v1.GetObjectResponse.object:type_name -> gstor.storage.v1.Object
 	0,  // 5: gstor.storage.v1.ListObjectsRequest.noncurrent_versions:type_name -> gstor.storage.v1.Filter
 	0,  // 6: gstor.storage.v1.ListObjectsRequest.delete_markers:type_name -> gstor.storage.v1.Filter
 	1,  // 7: gstor.storage.v1.ListObjectsResponse.objects:type_name -> gstor.storage.v1.Object
-	18, // 8: gstor.storage.v1.CopyObjectRequest.user_metadata:type_name -> google.protobuf.Struct
-	1,  // 9: gstor.storage.v1.CopyObjectResponse.object:type_name -> gstor.storage.v1.Object
-	1,  // 10: gstor.storage.v1.MoveObjectResponse.object:type_name -> gstor.storage.v1.Object
-	10, // 11: gstor.storage.v1.DeleteObjectsRequest.objects:type_name -> gstor.storage.v1.ObjectTarget
-	1,  // 12: gstor.storage.v1.DeleteObjectsResponse.objects:type_name -> gstor.storage.v1.Object
-	10, // 13: gstor.storage.v1.SignDownloadURLsRequest.objects:type_name -> gstor.storage.v1.ObjectTarget
-	14, // 14: gstor.storage.v1.SignDownloadURLsResponse.urls:type_name -> gstor.storage.v1.SignedURL
-	2,  // 15: gstor.storage.v1.ObjectService.GetObject:input_type -> gstor.storage.v1.GetObjectRequest
-	4,  // 16: gstor.storage.v1.ObjectService.ListObjects:input_type -> gstor.storage.v1.ListObjectsRequest
-	6,  // 17: gstor.storage.v1.ObjectService.CopyObject:input_type -> gstor.storage.v1.CopyObjectRequest
-	8,  // 18: gstor.storage.v1.ObjectService.MoveObject:input_type -> gstor.storage.v1.MoveObjectRequest
-	11, // 19: gstor.storage.v1.ObjectService.DeleteObjects:input_type -> gstor.storage.v1.DeleteObjectsRequest
-	13, // 20: gstor.storage.v1.ObjectService.SignDownloadURLs:input_type -> gstor.storage.v1.SignDownloadURLsRequest
-	16, // 21: gstor.storage.v1.ObjectService.SignUploadURL:input_type -> gstor.storage.v1.SignUploadURLRequest
-	3,  // 22: gstor.storage.v1.ObjectService.GetObject:output_type -> gstor.storage.v1.GetObjectResponse
-	5,  // 23: gstor.storage.v1.ObjectService.ListObjects:output_type -> gstor.storage.v1.ListObjectsResponse
-	7,  // 24: gstor.storage.v1.ObjectService.CopyObject:output_type -> gstor.storage.v1.CopyObjectResponse
-	9,  // 25: gstor.storage.v1.ObjectService.MoveObject:output_type -> gstor.storage.v1.MoveObjectResponse
-	12, // 26: gstor.storage.v1.ObjectService.DeleteObjects:output_type -> gstor.storage.v1.DeleteObjectsResponse
-	15, // 27: gstor.storage.v1.ObjectService.SignDownloadURLs:output_type -> gstor.storage.v1.SignDownloadURLsResponse
-	17, // 28: gstor.storage.v1.ObjectService.SignUploadURL:output_type -> gstor.storage.v1.SignUploadURLResponse
-	22, // [22:29] is the sub-list for method output_type
-	15, // [15:22] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	0,  // 8: gstor.storage.v1.SearchObjectsRequest.noncurrent_versions:type_name -> gstor.storage.v1.Filter
+	0,  // 9: gstor.storage.v1.SearchObjectsRequest.delete_markers:type_name -> gstor.storage.v1.Filter
+	8,  // 10: gstor.storage.v1.SearchObjectsResponse.entries:type_name -> gstor.storage.v1.SearchEntry
+	1,  // 11: gstor.storage.v1.SearchEntry.object:type_name -> gstor.storage.v1.Object
+	21, // 12: gstor.storage.v1.CopyObjectRequest.user_metadata:type_name -> google.protobuf.Struct
+	1,  // 13: gstor.storage.v1.CopyObjectResponse.object:type_name -> gstor.storage.v1.Object
+	1,  // 14: gstor.storage.v1.MoveObjectResponse.object:type_name -> gstor.storage.v1.Object
+	13, // 15: gstor.storage.v1.DeleteObjectsRequest.objects:type_name -> gstor.storage.v1.ObjectTarget
+	1,  // 16: gstor.storage.v1.DeleteObjectsResponse.objects:type_name -> gstor.storage.v1.Object
+	13, // 17: gstor.storage.v1.SignDownloadURLsRequest.objects:type_name -> gstor.storage.v1.ObjectTarget
+	17, // 18: gstor.storage.v1.SignDownloadURLsResponse.urls:type_name -> gstor.storage.v1.SignedURL
+	2,  // 19: gstor.storage.v1.ObjectService.GetObject:input_type -> gstor.storage.v1.GetObjectRequest
+	4,  // 20: gstor.storage.v1.ObjectService.ListObjects:input_type -> gstor.storage.v1.ListObjectsRequest
+	6,  // 21: gstor.storage.v1.ObjectService.SearchObjects:input_type -> gstor.storage.v1.SearchObjectsRequest
+	9,  // 22: gstor.storage.v1.ObjectService.CopyObject:input_type -> gstor.storage.v1.CopyObjectRequest
+	11, // 23: gstor.storage.v1.ObjectService.MoveObject:input_type -> gstor.storage.v1.MoveObjectRequest
+	14, // 24: gstor.storage.v1.ObjectService.DeleteObjects:input_type -> gstor.storage.v1.DeleteObjectsRequest
+	16, // 25: gstor.storage.v1.ObjectService.SignDownloadURLs:input_type -> gstor.storage.v1.SignDownloadURLsRequest
+	19, // 26: gstor.storage.v1.ObjectService.SignUploadURL:input_type -> gstor.storage.v1.SignUploadURLRequest
+	3,  // 27: gstor.storage.v1.ObjectService.GetObject:output_type -> gstor.storage.v1.GetObjectResponse
+	5,  // 28: gstor.storage.v1.ObjectService.ListObjects:output_type -> gstor.storage.v1.ListObjectsResponse
+	7,  // 29: gstor.storage.v1.ObjectService.SearchObjects:output_type -> gstor.storage.v1.SearchObjectsResponse
+	10, // 30: gstor.storage.v1.ObjectService.CopyObject:output_type -> gstor.storage.v1.CopyObjectResponse
+	12, // 31: gstor.storage.v1.ObjectService.MoveObject:output_type -> gstor.storage.v1.MoveObjectResponse
+	15, // 32: gstor.storage.v1.ObjectService.DeleteObjects:output_type -> gstor.storage.v1.DeleteObjectsResponse
+	18, // 33: gstor.storage.v1.ObjectService.SignDownloadURLs:output_type -> gstor.storage.v1.SignDownloadURLsResponse
+	20, // 34: gstor.storage.v1.ObjectService.SignUploadURL:output_type -> gstor.storage.v1.SignUploadURLResponse
+	27, // [27:35] is the sub-list for method output_type
+	19, // [19:27] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_gstor_storage_v1_object_proto_init() }
@@ -3194,7 +3771,7 @@ func file_gstor_storage_v1_object_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gstor_storage_v1_object_proto_rawDesc), len(file_gstor_storage_v1_object_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   17,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
