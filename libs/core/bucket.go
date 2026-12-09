@@ -89,3 +89,9 @@ type BucketListOptions struct {
 	// Types restricts the bucket types; empty means STANDARD only.
 	Types []BucketType
 }
+
+// BucketSize is the stored size of a bucket's rows.
+type BucketSize struct {
+	BucketID string
+	Size     int64
+}

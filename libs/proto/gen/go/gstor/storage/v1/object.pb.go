@@ -29,7 +29,7 @@ const (
 type Filter int32
 
 const (
-	// Unspecified means EXCLUDE.
+	// Unspecified takes the default of the field.
 	Filter_FILTER_UNSPECIFIED Filter = 0
 	// Leaves the rows out.
 	Filter_FILTER_EXCLUDE Filter = 1
@@ -1195,9 +1195,9 @@ type ListObjectsRequest_builder struct {
 	SortColumn *string
 	// Sorts in descending order.
 	Descending *bool
-	// Which noncurrent versions to list.
+	// Which noncurrent versions to list; EXCLUDE when unspecified.
 	NoncurrentVersions *Filter
-	// Which delete markers to list.
+	// Which delete markers to list; EXCLUDE when unspecified.
 	DeleteMarkers *Filter
 	// Lists only the key equal to the prefix.
 	ExactMatch *bool
@@ -1687,9 +1687,9 @@ type SearchObjectsRequest_builder struct {
 	SortColumn *string
 	// Sorts in descending order.
 	Descending *bool
-	// Which noncurrent versions to list.
+	// Which noncurrent versions to list; EXCLUDE when unspecified.
 	NoncurrentVersions *Filter
-	// Which delete markers to list.
+	// Which delete markers to list; EXCLUDE when unspecified.
 	DeleteMarkers *Filter
 	// Lists only the key equal to the prefix, under its full name.
 	ExactMatch *bool

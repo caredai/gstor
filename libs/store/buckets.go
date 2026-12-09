@@ -7,6 +7,7 @@ import (
 
 	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/lifecycle"
+	"github.com/caredai/gstor/libs/listing"
 )
 
 func (v *view) CreateBucket(ctx context.Context, b core.Bucket) (core.Bucket, error) {
@@ -286,4 +287,21 @@ func (v *view) writeLifecycle(ctx context.Context, bucketID string, data []byte,
 		return core.NoSuchBucket(bucketID)
 	}
 	return nil
+}
+
+func (v *view) BucketSizes(ctx context.Context, noncurrent, deleteMarkers listing.FilterMode) ([]core.BucketSize, error) {
+	type row struct {
+		BucketID string `db:"bucket_id"`
+		Size     int64  `db:"size"`
+	}
+	rows, err := collect[row](ctx, v, `SELECT bucket_id, size FROM storage.get_size_by_bucket($1, $2)`,
+		string(noncurrent), string(deleteMarkers))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	out := make([]core.BucketSize, len(rows))
+	for i, r := range rows {
+		out[i] = core.BucketSize{BucketID: r.BucketID, Size: r.Size}
+	}
+	return out, nil
 }

@@ -94,6 +94,9 @@ type Tx interface {
 	// FindBuckets returns the buckets of ids that exist, locked in id order.
 	FindBuckets(ctx context.Context, ids []string, lock Lock) ([]Bucket, error)
 	ListBuckets(ctx context.Context, opts BucketListOptions) ([]Bucket, error)
+	// BucketSizes sums the stored sizes of the rows the filters select,
+	// per bucket with any such row.
+	BucketSizes(ctx context.Context, noncurrent, deleteMarkers listing.FilterMode) ([]BucketSize, error)
 	// UpdateBucket returns the bucket before and after the update.
 	UpdateBucket(ctx context.Context, id string, u BucketUpdate) (before, after Bucket, err error)
 	// DeleteBucket deletes the bucket and reports whether it existed.

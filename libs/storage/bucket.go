@@ -6,6 +6,7 @@ import (
 
 	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/lifecycle"
+	"github.com/caredai/gstor/libs/listing"
 	"github.com/caredai/gstor/libs/media"
 )
 
@@ -156,6 +157,28 @@ func (s *Service) ListBuckets(ctx context.Context, opts core.BucketListOptions) 
 	err := s.store.Caller(ctx, func(ctx context.Context, tx core.Tx) error {
 		var err error
 		out, err = tx.ListBuckets(ctx, opts)
+		return err
+	})
+	return out, err
+}
+
+// BucketSizes sums the stored sizes of the rows the caller can see that the
+// filters select, per bucket; an empty mode means listing.Include.
+func (s *Service) BucketSizes(ctx context.Context, noncurrent, deleteMarkers listing.FilterMode) ([]core.BucketSize, error) {
+	for name, m := range map[string]*listing.FilterMode{
+		"noncurrent_versions": &noncurrent, "delete_markers": &deleteMarkers,
+	} {
+		if *m == "" {
+			*m = listing.Include
+		}
+		if !m.Valid() {
+			return nil, core.InvalidParameter(name, "unknown filter mode "+string(*m))
+		}
+	}
+	var out []core.BucketSize
+	err := s.store.Caller(ctx, func(ctx context.Context, tx core.Tx) error {
+		var err error
+		out, err = tx.BucketSizes(ctx, noncurrent, deleteMarkers)
 		return err
 	})
 	return out, err

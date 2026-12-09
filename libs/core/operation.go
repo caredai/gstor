@@ -10,6 +10,7 @@ const (
 	OpBucketDelete          Operation = "storage.bucket.delete"
 	OpBucketEmpty           Operation = "storage.bucket.empty"
 	OpBucketList            Operation = "storage.bucket.list"
+	OpBucketSizes           Operation = "storage.bucket.sizes"
 	OpBucketGet             Operation = "storage.bucket.get"
 	OpBucketUpdate          Operation = "storage.bucket.update"
 	OpBucketGetLifecycle    Operation = "storage.bucket.get_lifecycle"

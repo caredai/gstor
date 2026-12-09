@@ -244,6 +244,22 @@ func TestSingleTenant(t *testing.T) {
 	if code := svc.json("GET", "/v1/buckets/docs/objects?delimiter=/", nil, &list); code != http.StatusOK || len(list.Folders) != 1 || len(list.Objects) != 1 {
 		t.Errorf("list = %d %+v", code, list)
 	}
+	var sizes struct {
+		Sizes []struct {
+			BucketID string `json:"bucket_id"`
+			Size     string `json:"size"`
+		} `json:"sizes"`
+	}
+	if code := svc.json("GET", "/v1/buckets:sizes?delete_markers=FILTER_EXCLUDE", nil, &sizes); code != http.StatusOK {
+		t.Errorf("bucket sizes = %d", code)
+	}
+	sized := false
+	for _, z := range sizes.Sizes {
+		sized = sized || z.BucketID == "docs" && z.Size != "" && z.Size != "0"
+	}
+	if !sized {
+		t.Errorf("bucket sizes = %+v, want a size for docs", sizes)
+	}
 	var search struct {
 		Entries []struct {
 			Name   string `json:"name"`

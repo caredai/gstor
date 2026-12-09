@@ -30,6 +30,9 @@ const (
 	BucketServiceCreateBucketProcedure = "/gstor.storage.v1.BucketService/CreateBucket"
 	// BucketServiceGetBucketProcedure is the procedure name of the BucketService's GetBucket RPC.
 	BucketServiceGetBucketProcedure = "/gstor.storage.v1.BucketService/GetBucket"
+	// BucketServiceGetBucketSizesProcedure is the procedure name of the BucketService's GetBucketSizes
+	// RPC.
+	BucketServiceGetBucketSizesProcedure = "/gstor.storage.v1.BucketService/GetBucketSizes"
 	// BucketServiceListBucketsProcedure is the procedure name of the BucketService's ListBuckets RPC.
 	BucketServiceListBucketsProcedure = "/gstor.storage.v1.BucketService/ListBuckets"
 	// BucketServiceUpdateBucketProcedure is the procedure name of the BucketService's UpdateBucket RPC.
@@ -62,6 +65,14 @@ var (
 			StreamType:       connect.StreamTypeUnary,
 			Schema:           v1.File_gstor_storage_v1_bucket_proto.Services().ByName("BucketService").Methods().ByName("GetBucket"),
 			Procedure:        BucketServiceGetBucketProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	bucketServiceGetBucketSizesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_gstor_storage_v1_bucket_proto.Services().ByName("BucketService").Methods().ByName("GetBucketSizes"),
+			Procedure:        BucketServiceGetBucketSizesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -127,6 +138,9 @@ type BucketServiceClient interface {
 	CreateBucket(context.Context, *v1.CreateBucketRequest) (*v1.CreateBucketResponse, error)
 	// Returns a bucket.
 	GetBucket(context.Context, *v1.GetBucketRequest) (*v1.GetBucketResponse, error)
+	// Returns the stored size of the buckets, counting the rows the caller
+	// can see that the filters select.
+	GetBucketSizes(context.Context, *v1.GetBucketSizesRequest) (*v1.GetBucketSizesResponse, error)
 	// Lists the buckets the caller can see.
 	ListBuckets(context.Context, *v1.ListBucketsRequest) (*v1.ListBucketsResponse, error)
 	// Updates a bucket's visibility, limits or versioning. Versioning never
@@ -156,6 +170,9 @@ type BucketServiceHandler interface {
 	CreateBucket(context.Context, *v1.CreateBucketRequest) (*v1.CreateBucketResponse, error)
 	// Returns a bucket.
 	GetBucket(context.Context, *v1.GetBucketRequest) (*v1.GetBucketResponse, error)
+	// Returns the stored size of the buckets, counting the rows the caller
+	// can see that the filters select.
+	GetBucketSizes(context.Context, *v1.GetBucketSizesRequest) (*v1.GetBucketSizesResponse, error)
 	// Lists the buckets the caller can see.
 	ListBuckets(context.Context, *v1.ListBucketsRequest) (*v1.ListBucketsResponse, error)
 	// Updates a bucket's visibility, limits or versioning. Versioning never
@@ -180,6 +197,7 @@ func RegisterBucketServiceHandler(server *connect.Server, svc BucketServiceHandl
 	server.Register(
 		connect.Method{Spec: bucketServiceCreateBucketSpec(), Handler: adapter.createBucket},
 		connect.Method{Spec: bucketServiceGetBucketSpec(), Handler: adapter.getBucket},
+		connect.Method{Spec: bucketServiceGetBucketSizesSpec(), Handler: adapter.getBucketSizes},
 		connect.Method{Spec: bucketServiceListBucketsSpec(), Handler: adapter.listBuckets},
 		connect.Method{Spec: bucketServiceUpdateBucketSpec(), Handler: adapter.updateBucket},
 		connect.Method{Spec: bucketServiceDeleteBucketSpec(), Handler: adapter.deleteBucket},
@@ -199,6 +217,10 @@ func (UnimplementedBucketServiceHandler) CreateBucket(context.Context, *v1.Creat
 
 func (UnimplementedBucketServiceHandler) GetBucket(context.Context, *v1.GetBucketRequest) (*v1.GetBucketResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.storage.v1.BucketService.GetBucket is not implemented")
+}
+
+func (UnimplementedBucketServiceHandler) GetBucketSizes(context.Context, *v1.GetBucketSizesRequest) (*v1.GetBucketSizesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.storage.v1.BucketService.GetBucketSizes is not implemented")
 }
 
 func (UnimplementedBucketServiceHandler) ListBuckets(context.Context, *v1.ListBucketsRequest) (*v1.ListBucketsResponse, error) {
@@ -244,6 +266,14 @@ func (c *bucketServiceClient) CreateBucket(ctx context.Context, req *v1.CreateBu
 func (c *bucketServiceClient) GetBucket(ctx context.Context, req *v1.GetBucketRequest) (*v1.GetBucketResponse, error) {
 	var res v1.GetBucketResponse
 	if err := c.client.CallUnary(ctx, bucketServiceGetBucketSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *bucketServiceClient) GetBucketSizes(ctx context.Context, req *v1.GetBucketSizesRequest) (*v1.GetBucketSizesResponse, error) {
+	var res v1.GetBucketSizesResponse
+	if err := c.client.CallUnary(ctx, bucketServiceGetBucketSizesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -325,6 +355,18 @@ func (h bucketServiceHandler) getBucket(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.GetBucket(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h bucketServiceHandler) getBucketSizes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetBucketSizesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetBucketSizes(ctx, &req)
 	if err != nil {
 		return err
 	}

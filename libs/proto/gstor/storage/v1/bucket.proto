@@ -9,6 +9,7 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
+import "gstor/storage/v1/object.proto";
 
 // BucketService manages buckets and their lifecycle configurations.
 service BucketService {
@@ -24,6 +25,13 @@ service BucketService {
   rpc GetBucket(GetBucketRequest) returns (GetBucketResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {get: "/v1/buckets/{bucket_id}"};
+  }
+
+  // Returns the stored size of the buckets, counting the rows the caller
+  // can see that the filters select.
+  rpc GetBucketSizes(GetBucketSizesRequest) returns (GetBucketSizesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/buckets:sizes"};
   }
 
   // Lists the buckets the caller can see.
@@ -323,3 +331,26 @@ message DeleteBucketLifecycleRequest {
 
 // DeleteBucketLifecycleResponse is the response of DeleteBucketLifecycle.
 message DeleteBucketLifecycleResponse {}
+
+// GetBucketSizesRequest is the request of GetBucketSizes.
+message GetBucketSizesRequest {
+  // Which noncurrent versions to count; INCLUDE when unspecified.
+  Filter noncurrent_versions = 1;
+  // Which delete markers to count; INCLUDE when unspecified. Delete markers
+  // have no size.
+  Filter delete_markers = 2;
+}
+
+// GetBucketSizesResponse is the response of GetBucketSizes.
+message GetBucketSizesResponse {
+  // The sizes, in bucket order, of the buckets with any row counted.
+  repeated BucketSize sizes = 1;
+}
+
+// BucketSize is the stored size of a bucket's rows.
+message BucketSize {
+  // The bucket ID.
+  string bucket_id = 1;
+  // The total size in bytes.
+  int64 size = 2;
+}

@@ -2,10 +2,13 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/caredai/gstor/libs/core"
+	"github.com/caredai/gstor/libs/listing"
 )
 
 func TestSearchObjects(t *testing.T) {
@@ -68,6 +71,53 @@ func TestSearchObjects(t *testing.T) {
 				}
 				return nil
 			})
+		})
+	}
+}
+
+func TestBucketSizes(t *testing.T) {
+	e := newEnv(t)
+	e.bucket(t, "a", core.VersioningDisabled)
+	e.bucket(t, "v", core.VersioningEnabled)
+	e.must(t, func(ctx context.Context, tx core.Tx) error {
+		for _, n := range []string{"x", "y"} {
+			if _, err := tx.InsertObject(ctx, write("a", n, "")); err != nil {
+				return err
+			}
+		}
+		for range 2 {
+			if _, err := tx.WriteObject(ctx, write("v", "k", ""), core.VersioningEnabled); err != nil {
+				return err
+			}
+		}
+		_, err := tx.DeleteCurrent(ctx, "v", []string{"k"}, core.DeleteOptions{Status: core.VersioningEnabled})
+		return err
+	})
+	tests := []struct {
+		noncurrent, markers listing.FilterMode
+		want                string
+	}{
+		// source: migrations/tenant/0070-list-objects-with-versions.sql:1633
+		{listing.Include, listing.Include, "a=2 v=2"},
+		{listing.Exclude, listing.Include, "a=2 v=0"},
+		{listing.Exclude, listing.Exclude, "a=2"},
+		{listing.Only, listing.Exclude, "v=2"},
+		{listing.Include, listing.Only, "v=0"},
+	}
+	for _, tt := range tests {
+		e.must(t, func(ctx context.Context, tx core.Tx) error {
+			sizes, err := tx.BucketSizes(ctx, tt.noncurrent, tt.markers)
+			if err != nil {
+				return err
+			}
+			var got []string
+			for _, s := range sizes {
+				got = append(got, fmt.Sprintf("%s=%d", s.BucketID, s.Size))
+			}
+			if g := strings.Join(got, " "); g != tt.want {
+				t.Errorf("BucketSizes(%s, %s) = %q, want = %q", tt.noncurrent, tt.markers, g, tt.want)
+			}
+			return nil
 		})
 	}
 }

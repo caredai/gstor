@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/caredai/gstor/libs/core"
+	"github.com/caredai/gstor/libs/listing"
 )
 
 func (t *tx) SearchObjects(_ context.Context, bucketID string, q core.SearchQuery) ([]core.Object, error) {
@@ -97,4 +98,25 @@ func searchColumn(o core.Object, c core.SearchColumn) time.Time {
 	default:
 		return o.LastAccessedAt
 	}
+}
+
+func (t *tx) BucketSizes(_ context.Context, noncurrent, deleteMarkers listing.FilterMode) ([]core.BucketSize, error) {
+	if noncurrent == "" {
+		noncurrent = listing.Include
+	}
+	if deleteMarkers == "" {
+		deleteMarkers = listing.Include
+	}
+	sizes := map[string]int64{}
+	for _, o := range t.state().objects {
+		if !t.allowed(Select, nil, &o) || !keep(noncurrent, !o.Current()) || !keep(deleteMarkers, o.IsDeleteMarker) {
+			continue
+		}
+		sizes[o.BucketID] += o.Size()
+	}
+	out := make([]core.BucketSize, 0, len(sizes))
+	for _, id := range slices.Sorted(maps.Keys(sizes)) {
+		out = append(out, core.BucketSize{BucketID: id, Size: sizes[id]})
+	}
+	return out, nil
 }

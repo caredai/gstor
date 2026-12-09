@@ -68,6 +68,23 @@ func (Buckets) GetBucket(ctx context.Context, req *storagev1.GetBucketRequest) (
 	return storagev1.GetBucketResponse_builder{Bucket: bucketProto(b)}.Build(), nil
 }
 
+// GetBucketSizes implements BucketService.
+func (Buckets) GetBucketSizes(ctx context.Context, req *storagev1.GetBucketSizesRequest) (*storagev1.GetBucketSizesResponse, error) {
+	s, _, err := service(ctx, core.OpBucketSizes)
+	if err != nil {
+		return nil, err
+	}
+	sizes, err := s.BucketSizes(ctx, filters[req.GetNoncurrentVersions()], filters[req.GetDeleteMarkers()])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*storagev1.BucketSize, len(sizes))
+	for i, z := range sizes {
+		out[i] = storagev1.BucketSize_builder{BucketId: &z.BucketID, Size: &z.Size}.Build()
+	}
+	return storagev1.GetBucketSizesResponse_builder{Sizes: out}.Build(), nil
+}
+
 // ListBuckets implements BucketService.
 func (Buckets) ListBuckets(ctx context.Context, req *storagev1.ListBucketsRequest) (*storagev1.ListBucketsResponse, error) {
 	s, _, err := service(ctx, core.OpBucketList)

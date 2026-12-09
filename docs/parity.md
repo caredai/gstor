@@ -103,7 +103,7 @@
 | Update | `updateBucket.ts` | libs/storage | done | |
 | Delete (must be empty) | `deleteBucket.ts` | libs/storage | done | |
 | Empty (async, bounded) | `emptyBucket.ts` | libs/storage, libs/jobs | done | |
-| Size by bucket with version filters | `get_size_by_bucket` | libs/store | planned | |
+| Size by bucket with version filters | `get_size_by_bucket` | libs/store | done | `BucketService.GetBucketSizes` and `storage.get_size_by_bucket` |
 
 ### 1.6 Objects
 

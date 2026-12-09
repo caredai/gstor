@@ -139,7 +139,7 @@ message GetObjectResponse {
 // Filter says whether a listing includes, excludes or only returns some
 // rows.
 enum Filter {
-  // Unspecified means EXCLUDE.
+  // Unspecified takes the default of the field.
   FILTER_UNSPECIFIED = 0;
   // Leaves the rows out.
   FILTER_EXCLUDE = 1;
@@ -181,9 +181,9 @@ message ListObjectsRequest {
   }];
   // Sorts in descending order.
   bool descending = 8;
-  // Which noncurrent versions to list.
+  // Which noncurrent versions to list; EXCLUDE when unspecified.
   Filter noncurrent_versions = 9;
-  // Which delete markers to list.
+  // Which delete markers to list; EXCLUDE when unspecified.
   Filter delete_markers = 10;
   // Lists only the key equal to the prefix.
   bool exact_match = 11;
@@ -234,9 +234,9 @@ message SearchObjectsRequest {
   }];
   // Sorts in descending order.
   bool descending = 7;
-  // Which noncurrent versions to list.
+  // Which noncurrent versions to list; EXCLUDE when unspecified.
   Filter noncurrent_versions = 8;
-  // Which delete markers to list.
+  // Which delete markers to list; EXCLUDE when unspecified.
   Filter delete_markers = 9;
   // Lists only the key equal to the prefix, under its full name.
   bool exact_match = 10;

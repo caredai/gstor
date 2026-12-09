@@ -7,14 +7,14 @@ info:
     TenantService manages tenants, their S3 credentials, their URL-signing
      keys and their database migrations.
 
-    ## gstor.storage.v1.BucketService
-
-    BucketService manages buckets and their lifecycle configurations.
-
     ## gstor.storage.v1.ObjectService
 
     ObjectService reads and changes object metadata and signs URLs of the
      data plane.
+
+    ## gstor.storage.v1.BucketService
+
+    BucketService manages buckets and their lifecycle configurations.
   version: 1.0.0
 paths:
   /v1/buckets:
@@ -343,14 +343,14 @@ paths:
             title: descending
         - name: noncurrent_versions
           in: query
-          description: Which noncurrent versions to list.
+          description: Which noncurrent versions to list; EXCLUDE when unspecified.
           schema:
             allOf:
               - $ref: '#/components/schemas/gstor.storage.v1.Filter'
             title: noncurrent_versions
         - name: delete_markers
           in: query
-          description: Which delete markers to list.
+          description: Which delete markers to list; EXCLUDE when unspecified.
           schema:
             allOf:
               - $ref: '#/components/schemas/gstor.storage.v1.Filter'
@@ -643,12 +643,12 @@ paths:
                   allOf:
                     - $ref: '#/components/schemas/gstor.storage.v1.Filter'
                   title: noncurrent_versions
-                  description: Which noncurrent versions to list.
+                  description: Which noncurrent versions to list; EXCLUDE when unspecified.
                 delete_markers:
                   allOf:
                     - $ref: '#/components/schemas/gstor.storage.v1.Filter'
                   title: delete_markers
-                  description: Which delete markers to list.
+                  description: Which delete markers to list; EXCLUDE when unspecified.
                 exact_match:
                   type: boolean
                   title: exact_match
@@ -791,6 +791,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/gstor.storage.v1.EmptyBucketResponse'
+  /v1/buckets:sizes:
+    get:
+      tags:
+        - BucketService
+      summary: GetBucketSizes
+      description: |-
+        Returns the stored size of the buckets, counting the rows the caller
+         can see that the filters select.
+      operationId: gstor.storage.v1.BucketService.GetBucketSizes
+      parameters:
+        - name: noncurrent_versions
+          in: query
+          description: Which noncurrent versions to count; INCLUDE when unspecified.
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+            title: noncurrent_versions
+        - name: delete_markers
+          in: query
+          description: |-
+            Which delete markers to count; INCLUDE when unspecified. Delete markers
+             have no size.
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+            title: delete_markers
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.GetBucketSizesResponse'
   /v1/tenants:
     get:
       tags:
@@ -1726,6 +1759,21 @@ components:
         - id
       additionalProperties: false
       description: Bucket is a container of objects.
+    gstor.storage.v1.BucketSize:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          description: The bucket ID.
+        size:
+          type: string
+          title: size
+          format: int64
+          description: The total size in bytes.
+      title: BucketSize
+      additionalProperties: false
+      description: BucketSize is the stored size of a bucket's rows.
     gstor.storage.v1.BucketType:
       type: string
       title: BucketType
@@ -1970,6 +2018,36 @@ components:
       title: GetBucketResponse
       additionalProperties: false
       description: GetBucketResponse is the response of GetBucket.
+    gstor.storage.v1.GetBucketSizesRequest:
+      type: object
+      properties:
+        noncurrent_versions:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+          title: noncurrent_versions
+          description: Which noncurrent versions to count; INCLUDE when unspecified.
+        delete_markers:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+          title: delete_markers
+          description: |-
+            Which delete markers to count; INCLUDE when unspecified. Delete markers
+             have no size.
+      title: GetBucketSizesRequest
+      additionalProperties: false
+      description: GetBucketSizesRequest is the request of GetBucketSizes.
+    gstor.storage.v1.GetBucketSizesResponse:
+      type: object
+      properties:
+        sizes:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.BucketSize'
+          title: sizes
+          description: The sizes, in bucket order, of the buckets with any row counted.
+      title: GetBucketSizesResponse
+      additionalProperties: false
+      description: GetBucketSizesResponse is the response of GetBucketSizes.
     gstor.storage.v1.GetObjectRequest:
       type: object
       properties:
@@ -2161,12 +2239,12 @@ components:
           allOf:
             - $ref: '#/components/schemas/gstor.storage.v1.Filter'
           title: noncurrent_versions
-          description: Which noncurrent versions to list.
+          description: Which noncurrent versions to list; EXCLUDE when unspecified.
         delete_markers:
           allOf:
             - $ref: '#/components/schemas/gstor.storage.v1.Filter'
           title: delete_markers
-          description: Which delete markers to list.
+          description: Which delete markers to list; EXCLUDE when unspecified.
         exact_match:
           type: boolean
           title: exact_match
@@ -2441,12 +2519,12 @@ components:
           allOf:
             - $ref: '#/components/schemas/gstor.storage.v1.Filter'
           title: noncurrent_versions
-          description: Which noncurrent versions to list.
+          description: Which noncurrent versions to list; EXCLUDE when unspecified.
         delete_markers:
           allOf:
             - $ref: '#/components/schemas/gstor.storage.v1.Filter'
           title: delete_markers
-          description: Which delete markers to list.
+          description: Which delete markers to list; EXCLUDE when unspecified.
         exact_match:
           type: boolean
           title: exact_match
@@ -2623,9 +2701,9 @@ tags:
     description: |-
       TenantService manages tenants, their S3 credentials, their URL-signing
        keys and their database migrations.
-  - name: BucketService
-    description: BucketService manages buckets and their lifecycle configurations.
   - name: ObjectService
     description: |-
       ObjectService reads and changes object metadata and signs URLs of the
        data plane.
+  - name: BucketService
+    description: BucketService manages buckets and their lifecycle configurations.

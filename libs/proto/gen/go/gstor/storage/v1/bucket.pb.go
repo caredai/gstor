@@ -2303,11 +2303,296 @@ func (b0 DeleteBucketLifecycleResponse_builder) Build() *DeleteBucketLifecycleRe
 	return m0
 }
 
+// GetBucketSizesRequest is the request of GetBucketSizes.
+type GetBucketSizesRequest struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_NoncurrentVersions Filter                 `protobuf:"varint,1,opt,name=noncurrent_versions,json=noncurrentVersions,enum=gstor.storage.v1.Filter"`
+	xxx_hidden_DeleteMarkers      Filter                 `protobuf:"varint,2,opt,name=delete_markers,json=deleteMarkers,enum=gstor.storage.v1.Filter"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *GetBucketSizesRequest) Reset() {
+	*x = GetBucketSizesRequest{}
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBucketSizesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBucketSizesRequest) ProtoMessage() {}
+
+func (x *GetBucketSizesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *GetBucketSizesRequest) GetNoncurrentVersions() Filter {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_NoncurrentVersions
+		}
+	}
+	return Filter_FILTER_UNSPECIFIED
+}
+
+func (x *GetBucketSizesRequest) GetDeleteMarkers() Filter {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_DeleteMarkers
+		}
+	}
+	return Filter_FILTER_UNSPECIFIED
+}
+
+func (x *GetBucketSizesRequest) SetNoncurrentVersions(v Filter) {
+	x.xxx_hidden_NoncurrentVersions = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *GetBucketSizesRequest) SetDeleteMarkers(v Filter) {
+	x.xxx_hidden_DeleteMarkers = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *GetBucketSizesRequest) HasNoncurrentVersions() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetBucketSizesRequest) HasDeleteMarkers() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetBucketSizesRequest) ClearNoncurrentVersions() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_NoncurrentVersions = Filter_FILTER_UNSPECIFIED
+}
+
+func (x *GetBucketSizesRequest) ClearDeleteMarkers() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DeleteMarkers = Filter_FILTER_UNSPECIFIED
+}
+
+type GetBucketSizesRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Which noncurrent versions to count; INCLUDE when unspecified.
+	NoncurrentVersions *Filter
+	// Which delete markers to count; INCLUDE when unspecified. Delete markers
+	// have no size.
+	DeleteMarkers *Filter
+}
+
+func (b0 GetBucketSizesRequest_builder) Build() *GetBucketSizesRequest {
+	m0 := &GetBucketSizesRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.NoncurrentVersions != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_NoncurrentVersions = *b.NoncurrentVersions
+	}
+	if b.DeleteMarkers != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DeleteMarkers = *b.DeleteMarkers
+	}
+	return m0
+}
+
+// GetBucketSizesResponse is the response of GetBucketSizes.
+type GetBucketSizesResponse struct {
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Sizes *[]*BucketSize         `protobuf:"bytes,1,rep,name=sizes"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *GetBucketSizesResponse) Reset() {
+	*x = GetBucketSizesResponse{}
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBucketSizesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBucketSizesResponse) ProtoMessage() {}
+
+func (x *GetBucketSizesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *GetBucketSizesResponse) GetSizes() []*BucketSize {
+	if x != nil {
+		if x.xxx_hidden_Sizes != nil {
+			return *x.xxx_hidden_Sizes
+		}
+	}
+	return nil
+}
+
+func (x *GetBucketSizesResponse) SetSizes(v []*BucketSize) {
+	x.xxx_hidden_Sizes = &v
+}
+
+type GetBucketSizesResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The sizes, in bucket order, of the buckets with any row counted.
+	Sizes []*BucketSize
+}
+
+func (b0 GetBucketSizesResponse_builder) Build() *GetBucketSizesResponse {
+	m0 := &GetBucketSizesResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Sizes = &b.Sizes
+	return m0
+}
+
+// BucketSize is the stored size of a bucket's rows.
+type BucketSize struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_BucketId    *string                `protobuf:"bytes,1,opt,name=bucket_id,json=bucketId"`
+	xxx_hidden_Size        int64                  `protobuf:"varint,2,opt,name=size"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *BucketSize) Reset() {
+	*x = BucketSize{}
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BucketSize) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BucketSize) ProtoMessage() {}
+
+func (x *BucketSize) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_storage_v1_bucket_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *BucketSize) GetBucketId() string {
+	if x != nil {
+		if x.xxx_hidden_BucketId != nil {
+			return *x.xxx_hidden_BucketId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *BucketSize) GetSize() int64 {
+	if x != nil {
+		return x.xxx_hidden_Size
+	}
+	return 0
+}
+
+func (x *BucketSize) SetBucketId(v string) {
+	x.xxx_hidden_BucketId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *BucketSize) SetSize(v int64) {
+	x.xxx_hidden_Size = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *BucketSize) HasBucketId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *BucketSize) HasSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *BucketSize) ClearBucketId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_BucketId = nil
+}
+
+func (x *BucketSize) ClearSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Size = 0
+}
+
+type BucketSize_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The bucket ID.
+	BucketId *string
+	// The total size in bytes.
+	Size *int64
+}
+
+func (b0 BucketSize_builder) Build() *BucketSize {
+	m0 := &BucketSize{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.BucketId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_BucketId = b.BucketId
+	}
+	if b.Size != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Size = *b.Size
+	}
+	return m0
+}
+
 var File_gstor_storage_v1_bucket_proto protoreflect.FileDescriptor
 
 const file_gstor_storage_v1_bucket_proto_rawDesc = "" +
 	"\n" +
-	"\x1dgstor/storage/v1/bucket.proto\x12\x10gstor.storage.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcc\x03\n" +
+	"\x1dgstor/storage/v1/bucket.proto\x12\x10gstor.storage.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dgstor/storage/v1/object.proto\"\xcc\x03\n" +
 	"\x06Bucket\x12 \n" +
 	"\x02id\x18\x01 \x01(\tB\x10\xe2A\x01\x05\xbaH\t\xc8\x01\x01r\x04\x10\x01\x18dR\x02id\x12\x1f\n" +
 	"\bowner_id\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\aownerId\x12\x16\n" +
@@ -2383,7 +2668,16 @@ const file_gstor_storage_v1_bucket_proto_rawDesc = "" +
 	"\x1aPutBucketLifecycleResponse\"K\n" +
 	"\x1cDeleteBucketLifecycleRequest\x12+\n" +
 	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\"\x1f\n" +
-	"\x1dDeleteBucketLifecycleResponse*v\n" +
+	"\x1dDeleteBucketLifecycleResponse\"\xa3\x01\n" +
+	"\x15GetBucketSizesRequest\x12I\n" +
+	"\x13noncurrent_versions\x18\x01 \x01(\x0e2\x18.gstor.storage.v1.FilterR\x12noncurrentVersions\x12?\n" +
+	"\x0edelete_markers\x18\x02 \x01(\x0e2\x18.gstor.storage.v1.FilterR\rdeleteMarkers\"L\n" +
+	"\x16GetBucketSizesResponse\x122\n" +
+	"\x05sizes\x18\x01 \x03(\v2\x1c.gstor.storage.v1.BucketSizeR\x05sizes\"=\n" +
+	"\n" +
+	"BucketSize\x12\x1b\n" +
+	"\tbucket_id\x18\x01 \x01(\tR\bbucketId\x12\x12\n" +
+	"\x04size\x18\x02 \x01(\x03R\x04size*v\n" +
 	"\n" +
 	"BucketType\x12\x1b\n" +
 	"\x17BUCKET_TYPE_UNSPECIFIED\x10\x00\x12\x18\n" +
@@ -2395,11 +2689,11 @@ const file_gstor_storage_v1_bucket_proto_rawDesc = "" +
 	"\x16VERSIONING_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13VERSIONING_DISABLED\x10\x01\x12\x16\n" +
 	"\x12VERSIONING_ENABLED\x10\x02\x12\x18\n" +
-	"\x14VERSIONING_SUSPENDED\x10\x032\x81\n" +
-	"\n" +
+	"\x14VERSIONING_SUSPENDED\x10\x032\x85\v\n" +
 	"\rBucketService\x12z\n" +
 	"\fCreateBucket\x12%.gstor.storage.v1.CreateBucketRequest\x1a&.gstor.storage.v1.CreateBucketResponse\"\x1b\x82\xd3\xe4\x93\x02\x15:\x06bucket\"\v/v1/buckets\x12x\n" +
-	"\tGetBucket\x12\".gstor.storage.v1.GetBucketRequest\x1a#.gstor.storage.v1.GetBucketResponse\"\"\x82\xd3\xe4\x93\x02\x19\x12\x17/v1/buckets/{bucket_id}\x90\x02\x01\x12r\n" +
+	"\tGetBucket\x12\".gstor.storage.v1.GetBucketRequest\x1a#.gstor.storage.v1.GetBucketResponse\"\"\x82\xd3\xe4\x93\x02\x19\x12\x17/v1/buckets/{bucket_id}\x90\x02\x01\x12\x81\x01\n" +
+	"\x0eGetBucketSizes\x12'.gstor.storage.v1.GetBucketSizesRequest\x1a(.gstor.storage.v1.GetBucketSizesResponse\"\x1c\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/buckets:sizes\x90\x02\x01\x12r\n" +
 	"\vListBuckets\x12$.gstor.storage.v1.ListBucketsRequest\x1a%.gstor.storage.v1.ListBucketsResponse\"\x16\x82\xd3\xe4\x93\x02\r\x12\v/v1/buckets\x90\x02\x01\x12\x86\x01\n" +
 	"\fUpdateBucket\x12%.gstor.storage.v1.UpdateBucketRequest\x1a&.gstor.storage.v1.UpdateBucketResponse\"'\x82\xd3\xe4\x93\x02!:\x06bucket2\x17/v1/buckets/{bucket.id}\x12\x81\x01\n" +
 	"\fDeleteBucket\x12%.gstor.storage.v1.DeleteBucketRequest\x1a&.gstor.storage.v1.DeleteBucketResponse\"\"\x82\xd3\xe4\x93\x02\x19*\x17/v1/buckets/{bucket_id}\x90\x02\x02\x12\x84\x01\n" +
@@ -2410,7 +2704,7 @@ const file_gstor_storage_v1_bucket_proto_rawDesc = "" +
 	"\x14com.gstor.storage.v1B\vBucketProtoP\x01ZEgithub.com/caredai/gstor/libs/proto/gen/go/gstor/storage/v1;storagev1\xa2\x02\x03GSX\xaa\x02\x10Gstor.Storage.V1\xca\x02\x10Gstor\\Storage\\V1\xe2\x02\x1cGstor\\Storage\\V1\\GPBMetadata\xea\x02\x12Gstor::Storage::V1b\beditionsp\xe8\a"
 
 var file_gstor_storage_v1_bucket_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_gstor_storage_v1_bucket_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_gstor_storage_v1_bucket_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_gstor_storage_v1_bucket_proto_goTypes = []any{
 	(BucketType)(0),                       // 0: gstor.storage.v1.BucketType
 	(Versioning)(0),                       // 1: gstor.storage.v1.Versioning
@@ -2437,50 +2731,59 @@ var file_gstor_storage_v1_bucket_proto_goTypes = []any{
 	(*PutBucketLifecycleResponse)(nil),    // 22: gstor.storage.v1.PutBucketLifecycleResponse
 	(*DeleteBucketLifecycleRequest)(nil),  // 23: gstor.storage.v1.DeleteBucketLifecycleRequest
 	(*DeleteBucketLifecycleResponse)(nil), // 24: gstor.storage.v1.DeleteBucketLifecycleResponse
-	(*timestamppb.Timestamp)(nil),         // 25: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),         // 26: google.protobuf.FieldMask
+	(*GetBucketSizesRequest)(nil),         // 25: gstor.storage.v1.GetBucketSizesRequest
+	(*GetBucketSizesResponse)(nil),        // 26: gstor.storage.v1.GetBucketSizesResponse
+	(*BucketSize)(nil),                    // 27: gstor.storage.v1.BucketSize
+	(*timestamppb.Timestamp)(nil),         // 28: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),         // 29: google.protobuf.FieldMask
+	(Filter)(0),                           // 30: gstor.storage.v1.Filter
 }
 var file_gstor_storage_v1_bucket_proto_depIdxs = []int32{
 	0,  // 0: gstor.storage.v1.Bucket.type:type_name -> gstor.storage.v1.BucketType
 	1,  // 1: gstor.storage.v1.Bucket.versioning:type_name -> gstor.storage.v1.Versioning
-	25, // 2: gstor.storage.v1.Bucket.create_time:type_name -> google.protobuf.Timestamp
-	25, // 3: gstor.storage.v1.Bucket.update_time:type_name -> google.protobuf.Timestamp
+	28, // 2: gstor.storage.v1.Bucket.create_time:type_name -> google.protobuf.Timestamp
+	28, // 3: gstor.storage.v1.Bucket.update_time:type_name -> google.protobuf.Timestamp
 	2,  // 4: gstor.storage.v1.CreateBucketRequest.bucket:type_name -> gstor.storage.v1.Bucket
 	2,  // 5: gstor.storage.v1.CreateBucketResponse.bucket:type_name -> gstor.storage.v1.Bucket
 	2,  // 6: gstor.storage.v1.GetBucketResponse.bucket:type_name -> gstor.storage.v1.Bucket
 	0,  // 7: gstor.storage.v1.ListBucketsRequest.types:type_name -> gstor.storage.v1.BucketType
 	2,  // 8: gstor.storage.v1.ListBucketsResponse.buckets:type_name -> gstor.storage.v1.Bucket
 	2,  // 9: gstor.storage.v1.UpdateBucketRequest.bucket:type_name -> gstor.storage.v1.Bucket
-	26, // 10: gstor.storage.v1.UpdateBucketRequest.update_mask:type_name -> google.protobuf.FieldMask
+	29, // 10: gstor.storage.v1.UpdateBucketRequest.update_mask:type_name -> google.protobuf.FieldMask
 	2,  // 11: gstor.storage.v1.UpdateBucketResponse.bucket:type_name -> gstor.storage.v1.Bucket
 	16, // 12: gstor.storage.v1.LifecycleRule.filter:type_name -> gstor.storage.v1.LifecycleFilter
 	17, // 13: gstor.storage.v1.LifecycleRule.noncurrent_version_expiration:type_name -> gstor.storage.v1.NoncurrentVersionExpiration
 	15, // 14: gstor.storage.v1.Lifecycle.rules:type_name -> gstor.storage.v1.LifecycleRule
 	18, // 15: gstor.storage.v1.GetBucketLifecycleResponse.lifecycle:type_name -> gstor.storage.v1.Lifecycle
 	18, // 16: gstor.storage.v1.PutBucketLifecycleRequest.lifecycle:type_name -> gstor.storage.v1.Lifecycle
-	3,  // 17: gstor.storage.v1.BucketService.CreateBucket:input_type -> gstor.storage.v1.CreateBucketRequest
-	5,  // 18: gstor.storage.v1.BucketService.GetBucket:input_type -> gstor.storage.v1.GetBucketRequest
-	7,  // 19: gstor.storage.v1.BucketService.ListBuckets:input_type -> gstor.storage.v1.ListBucketsRequest
-	9,  // 20: gstor.storage.v1.BucketService.UpdateBucket:input_type -> gstor.storage.v1.UpdateBucketRequest
-	11, // 21: gstor.storage.v1.BucketService.DeleteBucket:input_type -> gstor.storage.v1.DeleteBucketRequest
-	13, // 22: gstor.storage.v1.BucketService.EmptyBucket:input_type -> gstor.storage.v1.EmptyBucketRequest
-	19, // 23: gstor.storage.v1.BucketService.GetBucketLifecycle:input_type -> gstor.storage.v1.GetBucketLifecycleRequest
-	21, // 24: gstor.storage.v1.BucketService.PutBucketLifecycle:input_type -> gstor.storage.v1.PutBucketLifecycleRequest
-	23, // 25: gstor.storage.v1.BucketService.DeleteBucketLifecycle:input_type -> gstor.storage.v1.DeleteBucketLifecycleRequest
-	4,  // 26: gstor.storage.v1.BucketService.CreateBucket:output_type -> gstor.storage.v1.CreateBucketResponse
-	6,  // 27: gstor.storage.v1.BucketService.GetBucket:output_type -> gstor.storage.v1.GetBucketResponse
-	8,  // 28: gstor.storage.v1.BucketService.ListBuckets:output_type -> gstor.storage.v1.ListBucketsResponse
-	10, // 29: gstor.storage.v1.BucketService.UpdateBucket:output_type -> gstor.storage.v1.UpdateBucketResponse
-	12, // 30: gstor.storage.v1.BucketService.DeleteBucket:output_type -> gstor.storage.v1.DeleteBucketResponse
-	14, // 31: gstor.storage.v1.BucketService.EmptyBucket:output_type -> gstor.storage.v1.EmptyBucketResponse
-	20, // 32: gstor.storage.v1.BucketService.GetBucketLifecycle:output_type -> gstor.storage.v1.GetBucketLifecycleResponse
-	22, // 33: gstor.storage.v1.BucketService.PutBucketLifecycle:output_type -> gstor.storage.v1.PutBucketLifecycleResponse
-	24, // 34: gstor.storage.v1.BucketService.DeleteBucketLifecycle:output_type -> gstor.storage.v1.DeleteBucketLifecycleResponse
-	26, // [26:35] is the sub-list for method output_type
-	17, // [17:26] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	30, // 17: gstor.storage.v1.GetBucketSizesRequest.noncurrent_versions:type_name -> gstor.storage.v1.Filter
+	30, // 18: gstor.storage.v1.GetBucketSizesRequest.delete_markers:type_name -> gstor.storage.v1.Filter
+	27, // 19: gstor.storage.v1.GetBucketSizesResponse.sizes:type_name -> gstor.storage.v1.BucketSize
+	3,  // 20: gstor.storage.v1.BucketService.CreateBucket:input_type -> gstor.storage.v1.CreateBucketRequest
+	5,  // 21: gstor.storage.v1.BucketService.GetBucket:input_type -> gstor.storage.v1.GetBucketRequest
+	25, // 22: gstor.storage.v1.BucketService.GetBucketSizes:input_type -> gstor.storage.v1.GetBucketSizesRequest
+	7,  // 23: gstor.storage.v1.BucketService.ListBuckets:input_type -> gstor.storage.v1.ListBucketsRequest
+	9,  // 24: gstor.storage.v1.BucketService.UpdateBucket:input_type -> gstor.storage.v1.UpdateBucketRequest
+	11, // 25: gstor.storage.v1.BucketService.DeleteBucket:input_type -> gstor.storage.v1.DeleteBucketRequest
+	13, // 26: gstor.storage.v1.BucketService.EmptyBucket:input_type -> gstor.storage.v1.EmptyBucketRequest
+	19, // 27: gstor.storage.v1.BucketService.GetBucketLifecycle:input_type -> gstor.storage.v1.GetBucketLifecycleRequest
+	21, // 28: gstor.storage.v1.BucketService.PutBucketLifecycle:input_type -> gstor.storage.v1.PutBucketLifecycleRequest
+	23, // 29: gstor.storage.v1.BucketService.DeleteBucketLifecycle:input_type -> gstor.storage.v1.DeleteBucketLifecycleRequest
+	4,  // 30: gstor.storage.v1.BucketService.CreateBucket:output_type -> gstor.storage.v1.CreateBucketResponse
+	6,  // 31: gstor.storage.v1.BucketService.GetBucket:output_type -> gstor.storage.v1.GetBucketResponse
+	26, // 32: gstor.storage.v1.BucketService.GetBucketSizes:output_type -> gstor.storage.v1.GetBucketSizesResponse
+	8,  // 33: gstor.storage.v1.BucketService.ListBuckets:output_type -> gstor.storage.v1.ListBucketsResponse
+	10, // 34: gstor.storage.v1.BucketService.UpdateBucket:output_type -> gstor.storage.v1.UpdateBucketResponse
+	12, // 35: gstor.storage.v1.BucketService.DeleteBucket:output_type -> gstor.storage.v1.DeleteBucketResponse
+	14, // 36: gstor.storage.v1.BucketService.EmptyBucket:output_type -> gstor.storage.v1.EmptyBucketResponse
+	20, // 37: gstor.storage.v1.BucketService.GetBucketLifecycle:output_type -> gstor.storage.v1.GetBucketLifecycleResponse
+	22, // 38: gstor.storage.v1.BucketService.PutBucketLifecycle:output_type -> gstor.storage.v1.PutBucketLifecycleResponse
+	24, // 39: gstor.storage.v1.BucketService.DeleteBucketLifecycle:output_type -> gstor.storage.v1.DeleteBucketLifecycleResponse
+	30, // [30:40] is the sub-list for method output_type
+	20, // [20:30] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_gstor_storage_v1_bucket_proto_init() }
@@ -2488,13 +2791,14 @@ func file_gstor_storage_v1_bucket_proto_init() {
 	if File_gstor_storage_v1_bucket_proto != nil {
 		return
 	}
+	file_gstor_storage_v1_object_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gstor_storage_v1_bucket_proto_rawDesc), len(file_gstor_storage_v1_bucket_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   23,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

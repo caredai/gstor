@@ -364,3 +364,24 @@ BEGIN
           coalesce(p_delete_markers, 'exclude'), p_limit, p_offset;
 END
 $$;
+
+-- storage.get_size_by_bucket sums the stored sizes of the rows the filters
+-- select ('exclude', 'include' or 'only'), per bucket with any such row, in
+-- bucket order. Delete markers have no size.
+CREATE FUNCTION storage.get_size_by_bucket(
+    p_noncurrent text DEFAULT 'include',
+    p_delete_markers text DEFAULT 'include'
+)
+    RETURNS TABLE (bucket_id text, size bigint)
+    LANGUAGE sql
+    STABLE
+AS $$
+    SELECT o.bucket_id, coalesce(sum((o.metadata ->> 'size')::bigint), 0)::bigint
+    FROM storage.objects o
+    WHERE (coalesce(p_noncurrent, 'include') <> 'exclude' OR o.archived_at IS NULL)
+      AND (coalesce(p_noncurrent, 'include') <> 'only' OR o.archived_at IS NOT NULL)
+      AND (coalesce(p_delete_markers, 'include') <> 'exclude' OR NOT o.is_delete_marker)
+      AND (coalesce(p_delete_markers, 'include') <> 'only' OR o.is_delete_marker)
+    GROUP BY o.bucket_id
+    ORDER BY o.bucket_id COLLATE "C"
+$$;

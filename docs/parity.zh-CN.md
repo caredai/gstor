@@ -103,7 +103,7 @@
 | 更新 | `updateBucket.ts` | libs/storage | done | |
 | 删除（必须为空） | `deleteBucket.ts` | libs/storage | done | |
 | 清空（异步、有上限） | `emptyBucket.ts` | libs/storage、libs/jobs | done | |
-| 按存储桶统计大小，支持版本过滤 | `get_size_by_bucket` | libs/store | planned | |
+| 按存储桶统计大小，支持版本过滤 | `get_size_by_bucket` | libs/store | done | `BucketService.GetBucketSizes` 与 `storage.get_size_by_bucket` |
 
 ### 1.6 对象
 
