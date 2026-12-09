@@ -231,6 +231,15 @@ type Reservation struct {
 	Slot int
 }
 
+// ShardAllocation is a confirmed reservation and the slot it holds.
+type ShardAllocation struct {
+	ReservationID string
+	Shard         Shard
+	Slot          int
+	Tenant        string
+	ResourceID    string
+}
+
 // Sharder places resources on shards.
 type Sharder interface {
 	// Reserve holds a slot for r; a pending or confirmed reservation of r

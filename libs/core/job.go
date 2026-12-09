@@ -26,6 +26,8 @@ const (
 	JobPurgeCache            = "purge_cdn_cache"
 	JobLifecycleTenantWake   = "lifecycle_tenant_wake"
 	JobLifecycleBucketRun    = "lifecycle_bucket_run"
+	JobIcebergCatalogDelete  = "iceberg_catalog_delete"
+	JobIcebergReclaim        = "iceberg_reclaim_shard_slots"
 )
 
 // EventType is a webhook event type.

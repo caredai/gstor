@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/caredai/gstor/libs/core"
@@ -278,4 +279,82 @@ func (s *Shards) Find(ctx context.Context, r core.ShardResource) (*core.Shard, e
 		return nil, fmt.Errorf("control: find shard: %w", err)
 	}
 	return &sh, nil
+}
+
+// Allocations returns up to limit confirmed reservations of kind whose
+// slot still holds their resource, in reservation ID order after after.
+// Empty tenant and zero shard match every tenant and shard.
+func (s *Shards) Allocations(ctx context.Context, kind, tenant string, shard int64, after string, limit int) ([]core.ShardAllocation, error) {
+	if after == "" {
+		after = "00000000-0000-0000-0000-000000000000"
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+allocationColumns+allocationJoin+`
+		WHERE r.kind = $1 AND r.status = 'confirmed'
+			AND ($2 = '' OR r.tenant_id = $2) AND ($3 = 0 OR r.shard_id = $3)
+			AND r.id > $4::uuid
+		ORDER BY r.id LIMIT $5`, kind, tenant, shard, after, limit)
+	if err != nil {
+		return nil, fmt.Errorf("control: list shard allocations: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, scanAllocation)
+	if err != nil {
+		return nil, fmt.Errorf("control: list shard allocations: %w", err)
+	}
+	return out, nil
+}
+
+const allocationColumns = `r.id::text, r.shard_id, s.shard_key, r.slot_no, r.tenant_id, r.resource_id`
+
+const allocationJoin = `
+		FROM control.shard_reservations r
+		JOIN control.shards s ON s.id = r.shard_id AND s.kind = r.kind
+		JOIN control.shard_slots sl ON sl.shard_id = r.shard_id AND sl.slot_no = r.slot_no
+			AND sl.tenant_id = r.tenant_id AND sl.resource_id = r.resource_id`
+
+func scanAllocation(row pgx.CollectableRow) (core.ShardAllocation, error) {
+	var a core.ShardAllocation
+	err := row.Scan(&a.ReservationID, &a.Shard.ID, &a.Shard.Key, &a.Slot, &a.Tenant, &a.ResourceID)
+	return a, err
+}
+
+// Reclaim locks a confirmed allocation of kind and asks check whether to
+// free its slot, which it then does in the same transaction. It reports
+// false when the allocation is gone or changed. Waits for locks are short:
+// one that runs out fails with core.ErrLockTimeout, so that the caller can
+// skip the allocation.
+func (s *Shards) Reclaim(ctx context.Context, kind, reservationID string,
+	check func(ctx context.Context, a core.ShardAllocation) (bool, error),
+) (bool, error) {
+	found := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '2s'`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT `+allocationColumns+allocationJoin+`
+			WHERE r.id = $1 AND r.kind = $2 AND r.status = 'confirmed'
+			FOR UPDATE OF sl, r`, reservationID, kind)
+		if err != nil {
+			return err
+		}
+		as, err := pgx.CollectRows(rows, scanAllocation)
+		if err != nil || len(as) == 0 {
+			return err
+		}
+		found = true
+		free, err := check(ctx, as[0])
+		if err != nil || !free {
+			return err
+		}
+		return freeSlot(ctx, tx, as[0].Shard.ID, as[0].Slot)
+	})
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && (pe.Code == "55P03" || pe.Code == "57014") {
+		return false, core.LockTimeout().Wrap(err)
+	}
+	if err != nil {
+		return false, fmt.Errorf("control: reclaim shard slot: %w", err)
+	}
+	return found, nil
 }

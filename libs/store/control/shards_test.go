@@ -1,6 +1,8 @@
 package control_test
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -202,5 +204,74 @@ func TestShardConcurrentReserve(t *testing.T) {
 	wg.Wait()
 	if len(slots) != 10 {
 		t.Errorf("slots = %v", slots)
+	}
+}
+
+// source: src/test/sharding.test.ts:900
+func TestShardAllocations(t *testing.T) {
+	ctx := t.Context()
+	s := newShards(t)
+	kind := core.ShardIcebergTable
+	if err := s.Seed(ctx, kind, []string{"w1"}); err != nil {
+		t.Fatal(err)
+	}
+	ir := func(tenant, name string) core.ShardResource {
+		return core.ShardResource{Kind: kind, Tenant: tenant, Bucket: "c", Name: name}
+	}
+	var ids []string
+	for _, r := range []core.ShardResource{ir("t1", "a"), ir("t2", "b")} {
+		rv, err := s.Reserve(ctx, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Confirm(ctx, rv.ID, r); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, rv.ID)
+	}
+	// Pending reservations are not allocations.
+	if _, err := s.Reserve(ctx, ir("t1", "pending")); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.Allocations(ctx, kind, "", 0, "", 10)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("Allocations = %v, %v", all, err)
+	}
+	if all[0].Shard.Key != "w1" || all[0].ResourceID == "" || all[0].Tenant == "" {
+		t.Errorf("allocation = %+v", all[0])
+	}
+	t1, _ := s.Allocations(ctx, kind, "t1", 0, "", 10)
+	if len(t1) != 1 || t1[0].ResourceID != ir("t1", "a").ID() {
+		t.Errorf("Allocations(t1) = %v", t1)
+	}
+	rest, _ := s.Allocations(ctx, kind, "", 0, all[0].ReservationID, 10)
+	if len(rest) != 1 || rest[0].ReservationID != all[1].ReservationID {
+		t.Errorf("Allocations(after) = %v", rest)
+	}
+	if none, _ := s.Allocations(ctx, kind, "", all[0].Shard.ID+1, "", 10); len(none) != 0 {
+		t.Errorf("Allocations(other shard) = %v", none)
+	}
+
+	// A kept slot stays, a freed one goes, and a gone one is not found.
+	keep := func(context.Context, core.ShardAllocation) (bool, error) { return false, nil }
+	free := func(context.Context, core.ShardAllocation) (bool, error) { return true, nil }
+	if found, err := s.Reclaim(ctx, kind, ids[0], keep); err != nil || !found {
+		t.Errorf("Reclaim(keep) = %v, %v", found, err)
+	}
+	if found, err := s.Reclaim(ctx, kind, ids[0], free); err != nil || !found {
+		t.Errorf("Reclaim(free) = %v, %v", found, err)
+	}
+	if sh, _ := s.Find(ctx, ir("t1", "a")); sh != nil {
+		t.Error("reclaimed resource still found")
+	}
+	if found, err := s.Reclaim(ctx, kind, ids[0], free); err != nil || found {
+		t.Errorf("Reclaim(gone) = %v, %v", found, err)
+	}
+	boom := errors.New("boom")
+	if _, err := s.Reclaim(ctx, kind, ids[1], func(context.Context, core.ShardAllocation) (bool, error) { return true, boom }); !errors.Is(err, boom) {
+		t.Errorf("Reclaim(error) = %v", err)
+	}
+	if sh, _ := s.Find(ctx, ir("t2", "b")); sh == nil {
+		t.Error("failed check freed the slot")
 	}
 }

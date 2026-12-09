@@ -30,3 +30,25 @@ func NewUUID() string {
 	hex.Encode(s[24:], b[10:])
 	return string(s[:])
 }
+
+// IsUUID reports whether s is a UUID in its canonical hyphenated form, in
+// either case.
+func IsUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+				return false
+			}
+		}
+	}
+	return true
+}
