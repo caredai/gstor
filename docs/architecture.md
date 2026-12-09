@@ -114,7 +114,7 @@ apps/server ──► storage ──► core ──► pure libraries
 - `storage` holds the use cases. It depends on `core` interfaces, never on `store` or `backend` directly.
 - `store`, `backend`, `jobs` and `webhooks` are infrastructure. They import `core` and pure libraries.
 - Only `apps/server` wires implementations together.
-- `dockertest` is imported by tests and `libs/store/pgtest` only.
+- `dockertest` is imported by tests, `libs/store/pgtest` and `libs/backend/s3test` only.
 
 depguard in `.golangci.yml` enforces these rules.
 

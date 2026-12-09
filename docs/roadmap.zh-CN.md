@@ -53,7 +53,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | :--- | :--- |
 | store：模式、RLS 作用域、试探、版本化写入、列举、分片上传、任务发件箱、迁移 | logic done |
 | store：租户注册表、连接池、控制数据库 | 计划中 |
-| backend | 计划中 |
+| backend：S3、文件 | logic done |
 | jobs | 计划中 |
 | webhooks | 计划中 |
 | proto | 计划中 |

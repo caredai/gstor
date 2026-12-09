@@ -151,9 +151,10 @@ linters:
             - "!$test"
             - "!**/libs/dockertest/**"
             - "!**/libs/store/pgtest/**"
+            - "!**/libs/backend/s3test/**"
           deny:
             - pkg: github.com/caredai/gstor/libs/dockertest
-              desc: "dockertest starts test containers: only tests and libs/store/pgtest use it"
+              desc: "dockertest starts test containers: only tests, libs/store/pgtest and libs/backend/s3test use it"
         otel-sdk:
           files: ["**/libs/**", "!$test"]
           deny:

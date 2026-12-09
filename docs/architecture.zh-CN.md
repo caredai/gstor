@@ -114,7 +114,7 @@ apps/server ──► storage ──► core ──► 纯库
 - `storage` 承载用例。它依赖 `core` 的接口，从不直接依赖 `store` 或 `backend`。
 - `store`、`backend`、`jobs` 和 `webhooks` 属于基础设施，导入 `core` 和纯库。
 - 只有 `apps/server` 负责把实现组装起来。
-- `dockertest` 只被测试和 `libs/store/pgtest` 导入。
+- `dockertest` 只被测试、`libs/store/pgtest` 和 `libs/backend/s3test` 导入。
 
 `.golangci.yml` 中的 depguard 强制执行这些规则。
 
