@@ -10,4 +10,5 @@ use (
 	./libs/sigv4
 	./libs/token
 	./libs/transform
+	./libs/tusproto
 )

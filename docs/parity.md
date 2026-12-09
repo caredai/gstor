@@ -173,7 +173,8 @@
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | OPTIONS, POST (creation, creation-with-upload), HEAD, PATCH, DELETE | `src/http/routes/tus/` | apps/server, libs/tusproto | planned | |
-| Upload ID encoding, metadata (`bucketName`, `objectName`, `contentType`, `cacheControl`, `metadata`) | same | libs/tusproto | planned | |
+| Upload ID encoding, metadata (`bucketName`, `objectName`, `contentType`, `cacheControl`, `metadata`) | same | libs/tusproto | logic done | Upload IDs use the path separator only |
+| Protocol headers, CORS headers, protocol errors | `@tus/server` 2.4.7 | libs/tusproto | logic done | |
 | Upload URL expiry, part size, max concurrent uploads | `src/config.ts` | apps/server | planned | |
 | Locking with PostgreSQL advisory locks | `src/http/routes/tus/` | libs/store | planned | No S3 locker (§3) |
 | Signed TUS uploads | same | libs/storage | planned | |
@@ -318,6 +319,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Row IDs | `gen_random_uuid()` | UUIDv7 |
 | Schema | 82 incremental migrations | One baseline per database |
 | Opaque content-encoding protocol | `sb-encoding-protocol` and `sb-content-encoding` headers shared with the Supabase API gateway | `Gstor-Encoding-Protocol` and `Gstor-Content-Encoding` |
+| TUS object headers | `Supabase-Object-Id`, `Supabase-Object-Version-Id` | `Gstor-Object-Id`, `Gstor-Object-Version-Id` |
 
 ## 4. Upstream Bugs Not Reproduced
 

@@ -173,7 +173,8 @@
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | OPTIONS、POST（creation、creation-with-upload）、HEAD、PATCH、DELETE | `src/http/routes/tus/` | apps/server、libs/tusproto | planned | |
-| 上传 ID 编码，元数据（`bucketName`、`objectName`、`contentType`、`cacheControl`、`metadata`） | 同上 | libs/tusproto | planned | |
+| 上传 ID 编码，元数据（`bucketName`、`objectName`、`contentType`、`cacheControl`、`metadata`） | 同上 | libs/tusproto | logic done | 上传 ID 只使用路径分隔符 |
+| 协议头、CORS 头、协议错误 | `@tus/server` 2.4.7 | libs/tusproto | logic done | |
 | 上传 URL 过期、分片大小、最大并发上传数 | `src/config.ts` | apps/server | planned | |
 | 使用 PostgreSQL 咨询锁加锁 | `src/http/routes/tus/` | libs/store | planned | 没有 S3 锁（见 §3） |
 | 签名 TUS 上传 | 同上 | libs/storage | planned | |
@@ -318,6 +319,7 @@
 | 行 ID | `gen_random_uuid()` | UUIDv7 |
 | 模式 | 82 个增量迁移 | 每个数据库一个基线 |
 | 不透明内容编码协议 | 与 Supabase API 网关共用的 `sb-encoding-protocol`、`sb-content-encoding` 头 | `Gstor-Encoding-Protocol`、`Gstor-Content-Encoding` |
+| TUS 对象响应头 | `Supabase-Object-Id`、`Supabase-Object-Version-Id` | `Gstor-Object-Id`、`Gstor-Object-Version-Id` |
 
 ## 4. 不复现的上游缺陷
 
