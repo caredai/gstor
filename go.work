@@ -1,6 +1,7 @@
 go 1.27.1
 
 use (
+	./libs/delivery
 	./libs/dockertest
 	./libs/lifecycle
 	./libs/media

@@ -112,7 +112,8 @@
 | 上传：原始请求体与 multipart 表单，upsert | `src/http/routes/object/createObject.ts`、`updateObject.ts`、`src/storage/uploader.ts` | libs/storage | planned | |
 | 上传时附带用户元数据 | 同上 | libs/storage | planned | |
 | 下载：认证、公开、签名 | `getObject.ts`、`getPublicObject.ts`、`getSignedObject.ts` | libs/storage | planned | |
-| Range、条件请求、`?download=` | `src/http/routes/object/`、`src/storage/renderer/` | libs/delivery | planned | |
+| Range、条件请求、`?download=` | `src/http/routes/object/`、`src/storage/renderer/` | libs/delivery | logic done | |
+| 下载响应头：Cache-Control 指令（s-maxage、stale-while-revalidate、stale-if-error）、X-Robots-Tag、HTML 以纯文本返回 | `src/storage/renderer/renderer.ts`、`head.ts`、`cache-control.ts` | libs/delivery | logic done | |
 | 信息 / HEAD（认证与公开） | `getObjectInfo.ts` | libs/storage | planned | |
 | 复制（可覆盖元数据，可跨存储桶） | `copyObject.ts` | libs/storage | planned | |
 | 移动 | `moveObject.ts` | libs/storage | planned | |
@@ -126,9 +127,9 @@
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 按前缀、搜索、排序、数量、偏移列举 | `listObjects.ts`、`storage.search` | libs/storage、libs/store | planned | |
-| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | planned | |
+| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | planned | 令牌、折叠与分页已在 libs/listing 中完成 |
 | 按名称、`updated_at`、`created_at` 排序 | `search_by_timestamp` | libs/store | planned | |
-| 版本与删除标记过滤，由游标锁定 | `src/storage/object.ts` | libs/listing | planned | |
+| 版本与删除标记过滤，由游标锁定 | `src/storage/object.ts` | libs/listing | logic done | |
 
 ### 1.8 版本控制
 
@@ -298,6 +299,7 @@
 | 旧的 `bucketid_objname` 索引及重名保护 | 旧的唯一约束 |
 | 无作用域的签名 URL 令牌（按声明的形状判断用途） | 作用域出现之前签发的令牌 |
 | URL 签名密钥的旧式 `<kind>_<id>` 密钥 ID | 旧的 kid 格式 |
+| 携带 `o:asc` 的 S3 续传令牌 | 旧版本签发的令牌 |
 
 ## 3. 重新设计的行为
 
@@ -314,6 +316,7 @@
 | 日志 | pino、Logflare 传输 | `log/slog`、OpenTelemetry |
 | 行 ID | `gen_random_uuid()` | UUIDv7 |
 | 模式 | 82 个增量迁移 | 每个数据库一个基线 |
+| 不透明内容编码协议 | 与 Supabase API 网关共用的 `sb-encoding-protocol`、`sb-content-encoding` 头 | `Gstor-Encoding-Protocol`、`Gstor-Content-Encoding` |
 
 ## 4. 不复现的上游缺陷
 

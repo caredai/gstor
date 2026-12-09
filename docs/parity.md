@@ -112,7 +112,8 @@
 | Upload: raw body and multipart form, upsert | `src/http/routes/object/createObject.ts`, `updateObject.ts`, `src/storage/uploader.ts` | libs/storage | planned | |
 | User metadata on upload | same | libs/storage | planned | |
 | Download: authenticated, public, signed | `getObject.ts`, `getPublicObject.ts`, `getSignedObject.ts` | libs/storage | planned | |
-| Range, conditional requests, `?download=` | `src/http/routes/object/`, `src/storage/renderer/` | libs/delivery | planned | |
+| Range, conditional requests, `?download=` | `src/http/routes/object/`, `src/storage/renderer/` | libs/delivery | logic done | |
+| Download headers: Cache-Control directives (s-maxage, stale-while-revalidate, stale-if-error), X-Robots-Tag, HTML served as text | `src/storage/renderer/renderer.ts`, `head.ts`, `cache-control.ts` | libs/delivery | logic done | |
 | Info / HEAD (authenticated and public) | `getObjectInfo.ts` | libs/storage | planned | |
 | Copy (with metadata override, cross-bucket) | `copyObject.ts` | libs/storage | planned | |
 | Move | `moveObject.ts` | libs/storage | planned | |
@@ -126,9 +127,9 @@
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | List with prefix, search, sort, limit, offset | `listObjects.ts`, `storage.search` | libs/storage, libs/store | planned | |
-| Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | planned | |
+| Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | planned | Tokens, folding and paging are done in libs/listing |
 | Sort by name, `updated_at`, `created_at` | `search_by_timestamp` | libs/store | planned | |
-| Version and delete-marker filters, cursor-locked | `src/storage/object.ts` | libs/listing | planned | |
+| Version and delete-marker filters, cursor-locked | `src/storage/object.ts` | libs/listing | logic done | |
 
 ### 1.8 Versioning
 
@@ -298,6 +299,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Legacy `bucketid_objname` index and duplicate-name guards | Old unique constraint |
 | Unscoped signed URL tokens, accepted by the shape of their claims | Tokens issued before scopes existed |
 | Legacy `<kind>_<id>` key IDs on URL-signing keys | Old kid format |
+| S3 continuation tokens carrying `o:asc` | Tokens issued by older releases |
 
 ## 3. Redesigned Behavior
 
@@ -314,6 +316,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Logging | pino, Logflare transport | `log/slog`, OpenTelemetry |
 | Row IDs | `gen_random_uuid()` | UUIDv7 |
 | Schema | 82 incremental migrations | One baseline per database |
+| Opaque content-encoding protocol | `sb-encoding-protocol` and `sb-content-encoding` headers shared with the Supabase API gateway | `Gstor-Encoding-Protocol` and `Gstor-Content-Encoding` |
 
 ## 4. Upstream Bugs Not Reproduced
 

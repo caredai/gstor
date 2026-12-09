@@ -25,8 +25,8 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | sigv4 | 已完成 |
 | naming | 已完成 |
 | media | 已完成 |
-| delivery | 计划中 |
-| listing | 计划中 |
+| delivery | 已完成 |
+| listing | 已完成 |
 | lifecycle | 已完成 |
 | transform | 计划中 |
 | tusproto | 计划中 |

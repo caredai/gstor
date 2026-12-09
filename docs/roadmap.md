@@ -25,8 +25,8 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | sigv4 | done |
 | naming | done |
 | media | done |
-| delivery | planned |
-| listing | planned |
+| delivery | done |
+| listing | done |
 | lifecycle | done |
 | transform | planned |
 | tusproto | planned |
