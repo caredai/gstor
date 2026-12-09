@@ -125,8 +125,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		deps.Purger = p
 		a.purger = p
 	}
+	if cfg.LifecycleEnabled {
+		deps.Lifecycle = &lifecycleRunner{
+			tenants: a.tenants, list: a.listTenants, backend: a.backend, storage: a.env.Storage, now: now,
+			cfg: storage.LifecycleConfig{Interval: cfg.LifecycleRunInterval},
+		}
+	}
 	a.queue, err = jobs.New(a.queuePool, deps, jobs.Config{
 		Workers: cfg.JobsWorkers, PollInterval: cfg.JobsPollInterval, Insert: !opts.Workers, Logger: logger,
+		LifecycleScanInterval: cfg.LifecycleScanInterval,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("app: %w", err)
@@ -299,6 +306,71 @@ func (j jobTenants) Open(ctx context.Context, id string) (core.Tenant, core.Stor
 		return core.Tenant{}, nil, err
 	}
 	return t.Tenant, t.Service(), nil
+}
+
+// listTenants lists every tenant: the one tenant, or the registry's.
+func (a *App) listTenants(ctx context.Context) ([]string, error) {
+	if a.registry == nil {
+		return []string{a.cfg.TenancyTenantID}, nil
+	}
+	var ids []string
+	after := ""
+	for {
+		page, err := a.registry.ListTenants(ctx, after, 500)
+		if err != nil {
+			return nil, fmt.Errorf("list tenants: %w", err)
+		}
+		for _, t := range page {
+			ids = append(ids, t.ID)
+		}
+		if len(page) < 500 {
+			return ids, nil
+		}
+		after = page[len(page)-1].ID
+	}
+}
+
+// lifecycleRunner runs bucket lifecycles for the job workers.
+type lifecycleRunner struct {
+	tenants tenancy.Resolver
+	list    func(context.Context) ([]string, error)
+	backend core.Backend
+	storage storage.Config
+	cfg     storage.LifecycleConfig
+	now     func() time.Time
+}
+
+func (l *lifecycleRunner) service(ctx context.Context, tenantID string) (*storage.Service, error) {
+	t, err := l.tenants.Tenant(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return storage.New(t.Service(), l.backend, t.Tenant, l.storage, storage.WithClock(l.now)), nil
+}
+
+func (l *lifecycleRunner) Tenants(ctx context.Context) ([]string, error) { return l.list(ctx) }
+
+func (l *lifecycleRunner) DueBuckets(ctx context.Context, tenantID string, limit int) ([]string, time.Time, error) {
+	svc, err := l.service(ctx, tenantID)
+	if core.CodeOf(err) == core.CodeTenantNotFound {
+		return nil, time.Time{}, nil
+	}
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return svc.DueLifecycleBuckets(ctx, limit)
+}
+
+func (l *lifecycleRunner) RunBucket(ctx context.Context, tenantID, bucketID string) (bool, time.Time, error) {
+	svc, err := l.service(ctx, tenantID)
+	if core.CodeOf(err) == core.CodeTenantNotFound {
+		return false, time.Time{}, nil
+	}
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	run, err := svc.RunLifecycle(ctx, bucketID, l.cfg)
+	return run.Again, run.NextRunAt, err
 }
 
 // Env returns the request environment of the HTTP surfaces.

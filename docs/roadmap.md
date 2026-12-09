@@ -73,5 +73,5 @@ Integration tests run against PostgreSQL and RustFS containers.
 | TUS, with signed uploads | done |
 | Render and rate limiting | done |
 | CDN purge routes | done |
-| Lifecycle scheduler and executor | planned |
+| Lifecycle scheduler and executor | done |
 | Telemetry: metrics and tracing | planned |

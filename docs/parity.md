@@ -148,11 +148,11 @@
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | Rule model and validation, deterministic rule IDs | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | done | |
-| S3 XML normalization and error categories | same | libs/lifecycle | logic done | |
-| Get / put / delete configuration (REST and S3), generation | `src/http/routes/bucket/lifecycle.ts`, S3 handlers | libs/storage | logic done | |
-| Cutoff, rule domination, delete batches, run continuation | `src/storage/lifecycle/` | libs/lifecycle | logic done | Eligibility queries belong to libs/store |
-| Executor: claim, continuation, batches, abandoned artifacts | `src/storage/lifecycle/executor.ts`, `src/storage/database/lifecycle.ts` | libs/storage, libs/store | planned | |
-| Scheduler and tenant dispatch | `src/storage/events/lifecycle-rules/` | libs/jobs | planned | |
+| S3 XML normalization and error categories | same | libs/lifecycle | done | |
+| Get / put / delete configuration (REST and S3), generation | `src/http/routes/bucket/lifecycle.ts`, S3 handlers | libs/storage | done | |
+| Cutoff, rule domination, delete batches, run continuation | `src/storage/lifecycle/` | libs/lifecycle | done | Eligibility queries belong to libs/store |
+| Executor: claim, continuation, batches | `src/storage/lifecycle/executor.ts`, `src/storage/database/lifecycle.ts` | libs/storage, libs/store | done | |
+| Scheduler and tenant dispatch | `src/storage/events/lifecycle-rules/` | libs/jobs | done | |
 
 ### 1.10 S3 Protocol
 

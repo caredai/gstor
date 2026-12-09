@@ -123,8 +123,14 @@ Rule {
   - The cutoff is midnight UTC, `noncurrent_days` days before the run's snapshot day.
   - A noncurrent version or delete marker is eligible when `archived_at` is before the cutoff, and, when `newer_noncurrent_versions` is set, when at least that many newer noncurrent versions of the key exist.
   - When several rules apply, rules dominated by another rule are pruned.
-- **Bucket lifecycle state**: next run time, claim (ID and lease), continuation (run ID, generation, snapshot, cursor, counters, in-flight batch), last result, failure count, last error.
-- Run outcomes: `COMPLETED`, `PARTIAL`, `PAUSED`, `NOT_CLAIMED`, `LOST_CLAIM`, `INELIGIBLE`.
+- **Bucket lifecycle state**: next run time, claim (ID and lease), continuation (run ID, generation, snapshot, cursor, counters), last completion and result, failure count, last error.
+- A run ends in one of these ways:
+  - **completed**: the next run is due one interval later;
+  - **yielded** at its time budget: it resumes a few seconds later;
+  - **paused** while the tenant lacks the lifecycle feature;
+  - **idle** when the bucket has no enabled rules or no versioning: the bucket is unscheduled until its rules or versioning change;
+  - **failed**: it retries with backoff from 5 minutes to 6 hours, keeping its progress;
+  - **lost** its claim to another run, or found the bucket not due.
 - Lifecycle deletions send no webhooks and no CDN purges.
 
 ## 6. Naming and Path Rules

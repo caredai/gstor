@@ -201,7 +201,7 @@ Tenant policies can use the SQL helpers `storage.foldername`, `storage.filename`
 The `storage` schema holds:
 - `buckets`, `objects`, `s3_multipart_uploads` and `s3_multipart_uploads_parts`;
 - `job_outbox`, the transactional outbox of §9;
-- `bucket_lifecycle_states` and `lifecycle_abandoned_artifacts`;
+- `bucket_lifecycle_states`, the lifecycle schedule and progress of each bucket (§8);
 - the analytics and vector tables (phase 5).
 
 [domain.md](domain.md) describes each table. Protective triggers stay in the database:
@@ -254,12 +254,14 @@ type Backend interface {
 ## 8. Versioning and Lifecycle
 - Versioning follows S3 semantics on top of the `objects` table ([domain §4](domain.md#4-versioning)).
 - **Lifecycle execution**:
-  - Each bucket's state row is claimed with a lease. A run walks noncurrent versions oldest-first in bounded pages, deletes metadata through `storage.delete_lifecycle_objects`, then deletes the backend bytes.
-  - Byte deletions that fail are recorded as abandoned artifacts and retried later.
-  - A run that hits its time budget stores a continuation and resumes in the next job.
-- A scheduler runs every minute:
-  - In single-tenant mode it enqueues one tenant run.
-  - In multi-tenant mode it claims due tenants from the control database and enqueues tenant runs. Each tenant run fans out to bucket runs.
+  - A trigger makes a bucket due whenever its rules or its versioning status change.
+  - A run claims the bucket's state row with a lease. It walks the noncurrent versions in archive order, in bounded pages, as of its snapshot time.
+  - Each delete batch removes its rows, queues `ObjectDelete` jobs for their bytes through the outbox, and saves the continuation, all in one transaction. A crashed run therefore loses nothing: its claim expires and the next run resumes from the saved cursor.
+  - A run that hits its time budget yields and is resumed by a new job a few seconds later. A run whose rules changed starts over.
+- Scheduling runs on the `lifecycle` queue:
+  - `LifecycleTenantWake` starts a `LifecycleBucketRun` for each due bucket of a tenant, and schedules a wake for the tenant's next due bucket. Lifecycle changes enqueue a wake through the outbox.
+  - A completed bucket run schedules the wake of its next run.
+  - A periodic `LifecycleScan` wakes every tenant (`lifecycle_scan_interval`, an hour by default), so a lost wake delays a run by one scan at most.
 
 ## 9. Jobs and Events
 
@@ -268,7 +270,7 @@ type Backend interface {
 | `webhooks` | `Webhook` | POST object events to the configured URL with exponential retry |
 | `object-delete` | `ObjectDelete`, `ObjectDeleteAllBefore` | delete backend bytes after metadata changes |
 | `backup-object` | `BackupObject` | copy a replaced version before an overwrite when required |
-| `lifecycle` | `LifecycleTenantRun`, `LifecycleBucketRun` | §8 |
+| `lifecycle` | `LifecycleScan`, `LifecycleTenantWake`, `LifecycleBucketRun` | §8 |
 | `cdn-purge` | `PurgeCdnCache` | call the CDN purge endpoint |
 | `tenant-migrations` | `MigrateTenant`, `ResetTenantMigrations` | §6.3 |
 | `jwks` | `CreateSigningKey`, `RollSigningKey` | URL-signing key management |

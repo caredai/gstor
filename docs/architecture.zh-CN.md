@@ -201,7 +201,7 @@ apps/server ──► storage ──► core ──► 纯库
 `storage` 模式包含：
 - `buckets`、`objects`、`s3_multipart_uploads` 和 `s3_multipart_uploads_parts`；
 - `job_outbox`，即 §9 的事务性发件箱；
-- `bucket_lifecycle_states` 和 `lifecycle_abandoned_artifacts`；
+- `bucket_lifecycle_states`，即每个存储桶的生命周期调度与进度（§8）；
 - 分析与向量相关的表（第 5 阶段）。
 
 [domain.zh-CN.md](domain.zh-CN.md) 描述了每张表。保护性触发器保留在数据库中：
@@ -254,12 +254,14 @@ type Backend interface {
 ## 8. 版本控制与生命周期
 - 版本控制在 `objects` 表之上遵循 S3 语义（见[领域模型 §4](domain.zh-CN.md#4-版本控制)）。
 - **生命周期执行**：
-  - 每个存储桶的状态行通过租约认领。一次运行按从旧到新的顺序、以有界分页遍历非当前版本，通过 `storage.delete_lifecycle_objects` 删除元数据，再删除后端字节。
-  - 删除失败的字节记录为遗弃产物，稍后重试。
-  - 运行耗尽时间预算时，会保存续传状态，并在下一个任务中继续。
-- 调度器每分钟运行一次：
-  - 单租户模式下，它把一次租户运行入队。
-  - 多租户模式下，它从控制数据库认领到期的租户，并把租户运行入队。每次租户运行再扇出为若干存储桶运行。
+  - 存储桶的规则或版本控制状态一旦改变，触发器就让它到期。
+  - 一次运行通过租约认领存储桶的状态行，按归档顺序、以有界分页、依据其快照时间遍历非当前版本。
+  - 每个删除批次在同一个事务中删除其行、经由发件箱为其字节排入 `ObjectDelete` 任务，并保存续传状态。因此崩溃的运行不会丢失任何东西：其认领过期后，下一次运行从保存的游标继续。
+  - 运行达到时间预算时让出，几秒后由新任务继续。规则已改变的运行从头开始。
+- 调度在 `lifecycle` 队列上进行：
+  - `LifecycleTenantWake` 为租户的每个到期存储桶启动一个 `LifecycleBucketRun`，并为租户下一个到期的存储桶安排一次唤醒。生命周期变更通过发件箱排入唤醒。
+  - 完成的存储桶运行会为其下次运行安排唤醒。
+  - 周期性的 `LifecycleScan` 唤醒所有租户（`lifecycle_scan_interval`，默认一小时），因此丢失的唤醒最多把运行推迟一次扫描。
 
 ## 9. 任务与事件
 
@@ -268,7 +270,7 @@ type Backend interface {
 | `webhooks` | `Webhook` | 把对象事件 POST 到配置的 URL，按指数退避重试 |
 | `object-delete` | `ObjectDelete`、`ObjectDeleteAllBefore` | 元数据变更后删除后端字节 |
 | `backup-object` | `BackupObject` | 必要时在覆盖前复制被替换的版本 |
-| `lifecycle` | `LifecycleTenantRun`、`LifecycleBucketRun` | 见 §8 |
+| `lifecycle` | `LifecycleScan`、`LifecycleTenantWake`、`LifecycleBucketRun` | 见 §8 |
 | `cdn-purge` | `PurgeCdnCache` | 调用 CDN 清除端点 |
 | `tenant-migrations` | `MigrateTenant`、`ResetTenantMigrations` | 见 §6.3 |
 | `jwks` | `CreateSigningKey`、`RollSigningKey` | URL 签名密钥管理 |

@@ -151,9 +151,13 @@ type Config struct {
 	FeatureDeleteObjectsLimit  int      `koanf:"feature_delete_objects_limit"`
 	FeatureMaxResolution       float64  `koanf:"feature_max_resolution"`
 
-	// Lifecycle.
-	LifecycleEnabled  bool          `koanf:"lifecycle_enabled"`
-	LifecycleInterval time.Duration `koanf:"lifecycle_interval"`
+	// Lifecycle. LifecycleEnabled runs noncurrent version expiration;
+	// each bucket runs every LifecycleRunInterval, plus a stable jitter of
+	// up to a tenth of it, and every tenant's schedule is checked every
+	// LifecycleScanInterval in case a wake was lost.
+	LifecycleEnabled      bool          `koanf:"lifecycle_enabled"`
+	LifecycleRunInterval  time.Duration `koanf:"lifecycle_run_interval"`
+	LifecycleScanInterval time.Duration `koanf:"lifecycle_scan_interval"`
 
 	// Jobs.
 	JobsEnabled      bool          `koanf:"jobs_enabled"`
@@ -217,7 +221,8 @@ func Defaults() Config {
 		FeatureS3Protocol:             true,
 		FeatureDeleteObjectsLimit:     1000,
 		LifecycleEnabled:              true,
-		LifecycleInterval:             time.Minute,
+		LifecycleRunInterval:          24 * time.Hour,
+		LifecycleScanInterval:         time.Hour,
 		JobsEnabled:                   true,
 		JobsWorkers:                   10,
 		JobsPollInterval:              time.Second,
@@ -348,6 +353,8 @@ func (c *Config) Validate() error {
 	check(strings.HasPrefix(c.TUSPath, "/") && !strings.HasSuffix(c.TUSPath, "/"),
 		"tus_path %q must start and not end with /", c.TUSPath)
 	check(c.TransformRequestTimeout > 0, "transform_request_timeout must be positive")
+	check(c.LifecycleRunInterval >= time.Hour, "lifecycle_run_interval must be at least an hour")
+	check(c.LifecycleScanInterval >= time.Minute, "lifecycle_scan_interval must be at least a minute")
 	check(c.TransformLimitMinSize >= 1 && c.TransformLimitMaxSize >= c.TransformLimitMinSize,
 		"transform_limit_min_size must be at least 1 and at most transform_limit_max_size")
 	check(c.RateLimitRenderPerSecond >= 0 && c.RateLimitRenderBurst >= 0, "ratelimit_render settings must not be negative")
