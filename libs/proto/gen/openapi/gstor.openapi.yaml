@@ -612,7 +612,10 @@ paths:
                 transformations:
                   type: string
                   title: transformations
-                  description: Image transformations the downloads apply, such as width=200.
+                  description: |-
+                    Image transformations the downloads apply, comma-separated name:value
+                     pairs such as "width:200,height:100,resize:contain". The signed URLs
+                     then point at the render route.
               title: SignDownloadURLsRequest
               additionalProperties: false
               description: SignDownloadURLsRequest is the request of SignDownloadURLs.
@@ -2303,7 +2306,10 @@ components:
         transformations:
           type: string
           title: transformations
-          description: Image transformations the downloads apply, such as width=200.
+          description: |-
+            Image transformations the downloads apply, comma-separated name:value
+             pairs such as "width:200,height:100,resize:contain". The signed URLs
+             then point at the render route.
       title: SignDownloadURLsRequest
       required:
         - bucket_id

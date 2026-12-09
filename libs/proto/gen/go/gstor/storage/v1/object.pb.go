@@ -2470,7 +2470,9 @@ type SignDownloadURLsRequest_builder struct {
 	Objects []*ObjectTarget
 	// The lifetime of the URLs in seconds.
 	ExpiresIn *int64
-	// Image transformations the downloads apply, such as width=200.
+	// Image transformations the downloads apply, comma-separated name:value
+	// pairs such as "width:200,height:100,resize:contain". The signed URLs
+	// then point at the render route.
 	Transformations *string
 }
 
