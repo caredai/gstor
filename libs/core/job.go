@@ -8,6 +8,14 @@ type Job interface {
 	Kind() string
 }
 
+// OutboxEntry is a job as it sits in a tenant's outbox: its kind and its
+// JSON encoding.
+type OutboxEntry struct {
+	ID      int64
+	Kind    string
+	Payload []byte
+}
+
 // Job kinds.
 const (
 	JobWebhook               = "webhook"

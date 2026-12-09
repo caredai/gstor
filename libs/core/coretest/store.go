@@ -733,6 +733,21 @@ func (t *tx) HasObjectsBefore(_ context.Context, bucketID string, before time.Ti
 	return false, nil
 }
 
+func (t *tx) DeleteObjectsBefore(_ context.Context, bucketID string, before time.Time, limit int) ([]core.Object, error) {
+	var out []core.Object
+	for _, o := range t.state().objects {
+		if o.BucketID == bucketID && o.CreatedAt.Before(before) {
+			out = append(out, o)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b core.Object) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	out = out[:min(len(out), limit)]
+	t.state().objects = slices.DeleteFunc(t.state().objects, func(o core.Object) bool {
+		return slices.ContainsFunc(out, func(d core.Object) bool { return d.ID == o.ID })
+	})
+	return out, nil
+}
+
 // Multipart uploads.
 
 func (t *tx) CreateMultipartUpload(_ context.Context, u core.MultipartUpload) (core.MultipartUpload, error) {

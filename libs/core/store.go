@@ -147,6 +147,10 @@ type Tx interface {
 	ListObjects(ctx context.Context, bucketID string, q listing.Query) ([]Object, error)
 	// HasObjectsBefore reports whether the bucket has a row created before t.
 	HasObjectsBefore(ctx context.Context, bucketID string, before time.Time) (bool, error)
+	// DeleteObjectsBefore hard-deletes up to limit rows of the bucket
+	// created before t, oldest first, without promoting versions, and
+	// returns them. Rows another transaction has locked are skipped.
+	DeleteObjectsBefore(ctx context.Context, bucketID string, before time.Time, limit int) ([]Object, error)
 
 	// Multipart uploads.
 

@@ -479,3 +479,21 @@ func (v *view) HasObjectsBefore(ctx context.Context, bucketID string, before tim
 	}
 	return ok, nil
 }
+
+func (v *view) DeleteObjectsBefore(ctx context.Context, bucketID string, before time.Time, limit int) ([]core.Object, error) {
+	rows, err := collect[objectRow](ctx, v, `DELETE FROM storage.objects WHERE id IN (
+			SELECT id FROM storage.objects WHERE bucket_id = $1 AND created_at < $2
+			ORDER BY created_at, id LIMIT $3 FOR UPDATE SKIP LOCKED)
+		RETURNING `+objectColumns, bucketID, before, limit)
+	if err != nil {
+		return nil, mapError(fmt.Errorf("delete objects before: %w", err))
+	}
+	out, err := objects(rows)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(out, func(a, b core.Object) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
