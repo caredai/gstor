@@ -76,8 +76,7 @@ Rules:
   - its bucket, key and version;
   - the owner;
   - the user and system metadata;
-  - the bytes received so far (`in_progress_size`), checked against the size limit at each part;
-  - a signature that binds the upload to its creator.
+  - the bytes received so far (`in_progress_size`), checked against the size limit at each part.
 - Each part records its number, size and ETag.
 - Completing an upload creates the object through the normal versioned write.
 
