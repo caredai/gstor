@@ -7,6 +7,12 @@ info:
     TenantService manages tenants, their S3 credentials, their URL-signing
      keys and their database migrations.
 
+    ## gstor.admin.v1.MaintenanceService
+
+    MaintenanceService inspects the job queues, replays dead letters and
+     schedules lifecycle runs and tenant migrations. Unlike TenantService, it
+     is served by single-tenant servers too.
+
     ## gstor.storage.v1.ObjectService
 
     ObjectService reads and changes object metadata and signs URLs of the
@@ -824,6 +830,91 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/gstor.storage.v1.GetBucketSizesResponse'
+  /v1/lifecycle:run:
+    post:
+      tags:
+        - MaintenanceService
+      summary: RunLifecycle
+      description: |-
+        Wakes the lifecycle schedule of tenants, so that their due buckets
+         run now. Fails when lifecycle runs are disabled on the server, when no
+         tenant has lifecycle rules enabled (FAILED_PRECONDITION) or when none
+         exists (NOT_FOUND).
+      operationId: gstor.admin.v1.MaintenanceService.RunLifecycle
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/gstor.admin.v1.RunLifecycleRequest'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.RunLifecycleResponse'
+  /v1/queues:
+    get:
+      tags:
+        - MaintenanceService
+      summary: GetQueueStats
+      description: |-
+        Returns how many jobs of each queue wait, run, wait for a retry or
+         were discarded after their last attempt (the dead letters).
+      operationId: gstor.admin.v1.MaintenanceService.GetQueueStats
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.GetQueueStatsResponse'
+  /v1/queues/{queue}:replay:
+    post:
+      tags:
+        - MaintenanceService
+      summary: ReplayDeadLetters
+      description: |-
+        Makes up to limit dead letters of a queue, oldest first, available
+         again. A dead letter whose unique job is already queued again stays
+         discarded and counts as a conflict.
+      operationId: gstor.admin.v1.MaintenanceService.ReplayDeadLetters
+      parameters:
+        - name: queue
+          in: path
+          description: The queue whose dead letters are replayed.
+          required: true
+          schema:
+            type: string
+            title: queue
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                limit:
+                  type: integer
+                  title: limit
+                  maximum: 10000
+                  minimum: 1
+                  format: int32
+                  description: The most dead letters replayed.
+              title: ReplayDeadLettersRequest
+              required:
+                - limit
+              additionalProperties: false
+              description: The request of ReplayDeadLetters.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.ReplayDeadLettersResponse'
   /v1/tenants:
     get:
       tags:
@@ -1126,6 +1217,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/gstor.admin.v1.MigrateTenantResponse'
+  /v1/tenants:migrate:
+    post:
+      tags:
+        - MaintenanceService
+      summary: MigrateTenants
+      description: |-
+        Queues the migration of every tenant database whose schema is out of
+         date or whose last migration failed. The tenant-migrations queue in
+         GetQueueStats shows the progress. Multi-tenant servers only.
+      operationId: gstor.admin.v1.MaintenanceService.MigrateTenants
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/gstor.admin.v1.MigrateTenantsRequest'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.MigrateTenantsResponse'
 components:
   schemas:
     google.protobuf.FieldMask:
@@ -1311,6 +1425,23 @@ components:
       title: Features
       additionalProperties: false
       description: Features are a tenant's feature switches and limits.
+    gstor.admin.v1.GetQueueStatsRequest:
+      type: object
+      title: GetQueueStatsRequest
+      additionalProperties: false
+      description: The request of GetQueueStats.
+    gstor.admin.v1.GetQueueStatsResponse:
+      type: object
+      properties:
+        queues:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.admin.v1.QueueStats'
+          title: queues
+          description: Every queue, in name order.
+      title: GetQueueStatsResponse
+      additionalProperties: false
+      description: The response of GetQueueStats.
     gstor.admin.v1.GetTenantRequest:
       type: object
       properties:
@@ -1480,6 +1611,22 @@ components:
       title: MigrateTenantResponse
       additionalProperties: false
       description: MigrateTenantResponse is the response of MigrateTenant.
+    gstor.admin.v1.MigrateTenantsRequest:
+      type: object
+      title: MigrateTenantsRequest
+      additionalProperties: false
+      description: The request of MigrateTenants.
+    gstor.admin.v1.MigrateTenantsResponse:
+      type: object
+      properties:
+        scheduled:
+          type: integer
+          title: scheduled
+          format: int32
+          description: How many tenant migrations were queued.
+      title: MigrateTenantsResponse
+      additionalProperties: false
+      description: The response of MigrateTenants.
     gstor.admin.v1.MigrationStatus:
       type: string
       title: MigrationStatus
@@ -1513,6 +1660,78 @@ components:
       title: PutTenantResponse
       additionalProperties: false
       description: PutTenantResponse is the response of PutTenant.
+    gstor.admin.v1.QueueStats:
+      type: object
+      properties:
+        queue:
+          type: string
+          title: queue
+          description: The queue name.
+        available:
+          type: string
+          title: available
+          format: int64
+          description: Jobs waiting to run now.
+        scheduled:
+          type: string
+          title: scheduled
+          format: int64
+          description: Jobs waiting for a later time.
+        running:
+          type: string
+          title: running
+          format: int64
+          description: Jobs running.
+        retryable:
+          type: string
+          title: retryable
+          format: int64
+          description: Jobs waiting for a retry after a failed attempt.
+        discarded:
+          type: string
+          title: discarded
+          format: int64
+          description: 'Dead letters: jobs discarded after their last attempt.'
+      title: QueueStats
+      additionalProperties: false
+      description: The job counts of a queue.
+    gstor.admin.v1.ReplayDeadLettersRequest:
+      type: object
+      properties:
+        queue:
+          type: string
+          title: queue
+          minLength: 1
+          description: The queue whose dead letters are replayed.
+        limit:
+          type: integer
+          title: limit
+          maximum: 10000
+          minimum: 1
+          format: int32
+          description: The most dead letters replayed.
+      title: ReplayDeadLettersRequest
+      required:
+        - queue
+        - limit
+      additionalProperties: false
+      description: The request of ReplayDeadLetters.
+    gstor.admin.v1.ReplayDeadLettersResponse:
+      type: object
+      properties:
+        replayed:
+          type: integer
+          title: replayed
+          format: int32
+          description: The dead letters made available again.
+        conflicts:
+          type: integer
+          title: conflicts
+          format: int32
+          description: The dead letters left discarded because their job is queued again.
+      title: ReplayDeadLettersResponse
+      additionalProperties: false
+      description: The response of ReplayDeadLetters.
     gstor.admin.v1.RollSigningKeyRequest:
       type: object
       properties:
@@ -1545,6 +1764,47 @@ components:
       title: RollSigningKeyResponse
       additionalProperties: false
       description: RollSigningKeyResponse is the response of RollSigningKey.
+    gstor.admin.v1.RunLifecycleRequest:
+      type: object
+      properties:
+        tenant_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          title: tenant_ids
+          maxItems: 1000
+          minItems: 1
+          description: The tenants to wake; duplicates are ignored.
+      title: RunLifecycleRequest
+      required:
+        - tenant_ids
+      additionalProperties: false
+      description: The request of RunLifecycle.
+    gstor.admin.v1.RunLifecycleResponse:
+      type: object
+      properties:
+        scheduled_tenant_ids:
+          type: array
+          items:
+            type: string
+          title: scheduled_tenant_ids
+          description: The tenants whose schedule was woken.
+        disabled_tenant_ids:
+          type: array
+          items:
+            type: string
+          title: disabled_tenant_ids
+          description: The tenants without the lifecycle feature.
+        missing_tenant_ids:
+          type: array
+          items:
+            type: string
+          title: missing_tenant_ids
+          description: The tenants that do not exist.
+      title: RunLifecycleResponse
+      additionalProperties: false
+      description: The response of RunLifecycle.
     gstor.admin.v1.S3Credential:
       type: object
       properties:
@@ -2701,6 +2961,11 @@ tags:
     description: |-
       TenantService manages tenants, their S3 credentials, their URL-signing
        keys and their database migrations.
+  - name: MaintenanceService
+    description: |-
+      MaintenanceService inspects the job queues, replays dead letters and
+       schedules lifecycle runs and tenant migrations. Unlike TenantService, it
+       is served by single-tenant servers too.
   - name: ObjectService
     description: |-
       ObjectService reads and changes object metadata and signs URLs of the

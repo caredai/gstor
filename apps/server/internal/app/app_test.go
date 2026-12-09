@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -468,6 +469,39 @@ func TestMultiTenant(t *testing.T) {
 	if resp, _ := svc.do("GET", "/v1/objects/b/k.txt", nil, map[string]string{"X-Forwarded-Host": "other.storage.example"}); resp.StatusCode < 400 {
 		t.Errorf("download from an unknown tenant = %d, want an error", resp.StatusCode)
 	}
+	// Maintenance: lifecycle wakes, fleet migrations and queue stats.
+	var run struct {
+		Scheduled []string `json:"scheduled_tenant_ids"`
+		Missing   []string `json:"missing_tenant_ids"`
+	}
+	if code := adm.json("POST", "/v1/lifecycle:run", map[string]any{"tenant_ids": []string{"acme", "none", "acme"}}, &run); code != http.StatusOK ||
+		!slices.Equal(run.Scheduled, []string{"acme"}) || !slices.Equal(run.Missing, []string{"none"}) {
+		t.Errorf("run lifecycle = %d %+v", code, run)
+	}
+	if code := adm.json("POST", "/v1/lifecycle:run", map[string]any{"tenant_ids": []string{"none"}}, nil); code != http.StatusNotFound {
+		t.Errorf("run lifecycle of unknown tenants = %d, want 404", code)
+	}
+	var migrate struct {
+		Scheduled int `json:"scheduled"`
+	}
+	if code := adm.json("POST", "/v1/tenants:migrate", map[string]any{}, &migrate); code != http.StatusOK || migrate.Scheduled != 0 {
+		t.Errorf("migrate tenants = %d %+v, want none outdated", code, migrate)
+	}
+	type queueStats struct {
+		Queue     string `json:"queue"`
+		Available string `json:"available"` // int64 is a JSON string
+	}
+	var stats struct {
+		Queues []queueStats `json:"queues"`
+	}
+	if code := adm.json("GET", "/v1/queues", nil, &stats); code != http.StatusOK ||
+		!slices.Contains(stats.Queues, queueStats{Queue: "lifecycle", Available: "1"}) {
+		t.Errorf("queue stats = %d %+v", code, stats)
+	}
+	if code := adm.json("POST", "/v1/queues/nope:replay", map[string]any{"limit": 1}, nil); code != http.StatusNotFound {
+		t.Errorf("replay of an unknown queue = %d, want 404", code)
+	}
+
 	if code := adm.json("POST", "/gstor.admin.v1.TenantService/DeleteTenant", map[string]any{"tenant_id": "acme"}, nil); code != http.StatusOK {
 		t.Errorf("delete tenant = %d", code)
 	}

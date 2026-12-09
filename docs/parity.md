@@ -240,7 +240,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | done | |
 | Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
 | Back up orphan bytes before deleting them | same | libs/jobs | done | Upstream uses the backup event only for the orphan scan; the copy goes to the `__internal` tenant |
-| Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | planned | River's discarded jobs plus an admin retry |
+| Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | done | Dead letters are River's discarded jobs; a replay resets their attempts and skips those whose unique job is queued again |
 | Synchronous fallback when the queue is disabled | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
 
 ### 1.16 CDN Purge
@@ -257,9 +257,9 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | JWKS management | `src/http/routes/admin/jwks.ts` | apps/server | done | |
 | S3 credentials CRUD (max 50) | `src/http/routes/admin/s3.ts` | apps/server | done | |
 | Orphan object scan and delete | `src/http/routes/admin/objects.ts`, `src/storage/scanner/` | libs/storage, apps/server | done | One merge of the version stream and the backend listing in key order instead of upstream's two passes; NDJSON with `done` and `error` events |
-| Lifecycle status and control | `src/http/routes/admin/lifecycle.ts` | apps/server | planned | |
-| Migrations: run, reset, status | `src/http/routes/admin/migrations.ts` | apps/server | planned | |
-| Queue inspection and dead-letter replay | `src/http/routes/admin/queue.ts` | apps/server | planned | |
+| Lifecycle status and control | `src/http/routes/admin/lifecycle.ts` | apps/server | done | `MaintenanceService.RunLifecycle` wakes up to 1000 tenants; also on single-tenant servers. Bucket run state is in `GetBucketLifecycle` |
+| Migrations: run, reset, status | `src/http/routes/admin/migrations.ts` | apps/server | done | `MigrateTenants` queues outdated tenants on `tenant-migrations`; progress is that queue's stats. Reset is dropped (§2) |
+| Queue inspection and dead-letter replay | `src/http/routes/admin/queue.ts` | apps/server | done | `GetQueueStats` and `ReplayDeadLetters`; a replay moves up to 10 000 jobs at once instead of upstream's throttled rounds, since River's per-queue workers bound the load |
 | pprof | `src/http/routes/admin/pprof.ts` | apps/server | done | `net/http/pprof` |
 
 ### 1.18 Iceberg Catalog (phase 5)
@@ -307,6 +307,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Unscoped signed URL tokens, accepted by the shape of their claims | Tokens issued before scopes existed |
 | Legacy `<kind>_<id>` key IDs on URL-signing keys | Old kid format |
 | S3 continuation tokens carrying `o:asc` | Tokens issued by older releases |
+| Resetting tenant migrations to a named migration (`/migrations/reset/fleet`) | gstor has one schema version per release; nothing to roll back to |
 
 ## 3. Redesigned Behavior
 

@@ -2,8 +2,8 @@
 //
 // Source: gstor/admin/v1/admin.proto
 
-// Package gstor.admin.v1 is the admin API of a multi-tenant deployment,
-// served on the admin port and authorized by the admin API key.
+// Package gstor.admin.v1 is the admin API, served on the admin port and
+// authorized by the admin API key.
 package adminv1connect
 
 import (

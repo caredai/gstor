@@ -167,6 +167,11 @@ One server process serves several surfaces on the public port, plus an admin sur
 ### 4.6 Admin
 - The admin port requires one of the admin API keys, as an `apikey` header or a Bearer token.
 - The tenant service (tenants, S3 credentials, signing keys, migrations) is Connect with REST through Vanguard, on multi-tenant servers only.
+- The maintenance service serves every server:
+  - `GetQueueStats` counts each queue's available, scheduled, running and retryable jobs, and its dead letters (discarded jobs);
+  - `ReplayDeadLetters` makes up to 10 000 dead letters of a queue available again with their attempts reset, leaving those whose unique job is queued again;
+  - `RunLifecycle` wakes the lifecycle schedule of up to 1000 tenants;
+  - `MigrateTenants` queues a `TenantMigrate` job per outdated tenant (multi-tenant only).
 - The orphan scan is a plain `net/http` handler, since it streams:
   - `GET /v1/tenants/{tenant}/buckets/{bucket}/orphan-objects?before=` reports orphans;
   - `DELETE` on the same path, with the body `{"rows", "bytes", "before"}`, removes them.
@@ -241,6 +246,7 @@ Changes to tenants, credentials and keys emit `NOTIFY`, and every server invalid
   - `progressive`: enqueue tenants as they are seen;
   - `full_fleet`: also sweep every tenant in the background.
 - The tenant row records the migration version and status.
+- The admin `MigrateTenants` call queues the outdated tenants on `tenant-migrations` instead, so that the workers of every instance share them.
 
 ### 6.4 Listing
 - Listing derives common prefixes on the fly, using a skip-scan over `(bucket_id, name COLLATE "C")`. There is no prefixes table.
@@ -283,7 +289,7 @@ type Backend interface {
 | `object-delete` | `ObjectDelete`, `ObjectDeleteAllBefore`, `ObjectBackup` | delete backend bytes after metadata changes; back up orphan bytes to `__internal/<tenant>/<bucket>/<key>/<version>` before deleting them (§4.6) |
 | `lifecycle` | `LifecycleScan`, `LifecycleTenantWake`, `LifecycleBucketRun` | §8 |
 | `cdn-purge` | `PurgeCdnCache` | call the CDN purge endpoint |
-| `tenant-migrations` | `MigrateTenant`, `ResetTenantMigrations` | §6.3 |
+| `tenant-migrations` | `TenantMigrate` | migrate a tenant database (§6.3, §4.6) |
 | `jwks` | `CreateSigningKey`, `RollSigningKey` | URL-signing key management |
 | `iceberg`, `vector` | reconcile, delete, reclaim shard slots | phase 5 |
 

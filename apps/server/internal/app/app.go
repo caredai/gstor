@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/caredai/gstor/apps/server/internal/admin"
 	"github.com/caredai/gstor/apps/server/internal/api"
 	"github.com/caredai/gstor/apps/server/internal/cdn"
 	"github.com/caredai/gstor/apps/server/internal/config"
@@ -122,6 +123,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		return nil, err
 	}
 	deps := jobs.Deps{Tenants: jobTenants{a.tenants}, Backend: a.backend}
+	if a.pools != nil {
+		deps.Migrator = poolMigrator{a.pools}
+	}
 	if cfg.WebhookURL != "" {
 		s, err := webhooks.New(webhooks.Config{URL: cfg.WebhookURL, APIKey: cfg.WebhookAPIKey, Region: cfg.ServerRegion, Now: now})
 		if err != nil {
@@ -488,4 +492,35 @@ func (a *App) serviceStorage(ctx context.Context, tenantID string) (*storage.Ser
 		return nil, err
 	}
 	return storage.New(t.Service(), a.backend, t.Tenant, a.env.Storage, storage.WithClock(a.env.Now)), nil
+}
+
+// poolMigrator migrates tenant databases for the workers.
+type poolMigrator struct{ p *control.Pools }
+
+// Migrate migrates a tenant database; a deleted tenant needs none.
+func (m poolMigrator) Migrate(ctx context.Context, tenantID string) error {
+	_, err := m.p.Migrate(ctx, tenantID)
+	if core.HasCode(err, core.CodeTenantNotFound) {
+		return nil
+	}
+	return err
+}
+
+// maintenance returns the maintenance service of the admin port.
+func (a *App) maintenance() *admin.Maintenance {
+	m := &admin.Maintenance{
+		Queue:     a.queue,
+		Lifecycle: a.cfg.LifecycleEnabled,
+		Tenant: func(ctx context.Context, id string) (core.Tenant, error) {
+			t, err := a.tenants.Tenant(ctx, id)
+			if err != nil {
+				return core.Tenant{}, err
+			}
+			return t.Tenant, nil
+		},
+	}
+	if a.pools != nil {
+		m.Outdated = a.pools.Outdated
+	}
+	return m
 }

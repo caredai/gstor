@@ -69,15 +69,16 @@ func (a *App) PublicHandler() (http.Handler, error) {
 // and the health check and the Prometheus metrics.
 func (a *App) AdminHandler() (http.Handler, error) {
 	mux := http.NewServeMux()
+	server, err := rpc.NewServer(admin.NotFound())
+	if err != nil {
+		return nil, err
+	}
 	if a.registry != nil {
-		server, err := rpc.NewServer(admin.NotFound())
-		if err != nil {
-			return nil, err
-		}
 		adminv1connect.RegisterTenantServiceHandler(server, admin.NewTenants(a.registry, a.pools))
-		if err := rpc.Mount(mux, server, RESTPrefix); err != nil {
-			return nil, fmt.Errorf("app: admin: %w", err)
-		}
+	}
+	adminv1connect.RegisterMaintenanceServiceHandler(server, a.maintenance())
+	if err := rpc.Mount(mux, server, RESTPrefix); err != nil {
+		return nil, fmt.Errorf("app: admin: %w", err)
 	}
 	orphans := &admin.Orphans{Open: a.serviceStorage, Logger: a.logger, Now: time.Now}
 	orphans.Register(mux)

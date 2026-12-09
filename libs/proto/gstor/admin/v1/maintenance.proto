@@ -1,0 +1,137 @@
+edition = "2023";
+
+package gstor.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+// MaintenanceService inspects the job queues, replays dead letters and
+// schedules lifecycle runs and tenant migrations. Unlike TenantService, it
+// is served by single-tenant servers too.
+service MaintenanceService {
+  // Returns how many jobs of each queue wait, run, wait for a retry or
+  // were discarded after their last attempt (the dead letters).
+  rpc GetQueueStats(GetQueueStatsRequest) returns (GetQueueStatsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/queues"};
+  }
+
+  // Makes up to limit dead letters of a queue, oldest first, available
+  // again. A dead letter whose unique job is already queued again stays
+  // discarded and counts as a conflict.
+  rpc ReplayDeadLetters(ReplayDeadLettersRequest) returns (ReplayDeadLettersResponse) {
+    option (google.api.http) = {
+      post: "/v1/queues/{queue}:replay"
+      body: "*"
+    };
+  }
+
+  // Wakes the lifecycle schedule of tenants, so that their due buckets
+  // run now. Fails when lifecycle runs are disabled on the server, when no
+  // tenant has lifecycle rules enabled (FAILED_PRECONDITION) or when none
+  // exists (NOT_FOUND).
+  rpc RunLifecycle(RunLifecycleRequest) returns (RunLifecycleResponse) {
+    option (google.api.http) = {
+      post: "/v1/lifecycle:run"
+      body: "*"
+    };
+  }
+
+  // Queues the migration of every tenant database whose schema is out of
+  // date or whose last migration failed. The tenant-migrations queue in
+  // GetQueueStats shows the progress. Multi-tenant servers only.
+  rpc MigrateTenants(MigrateTenantsRequest) returns (MigrateTenantsResponse) {
+    option (google.api.http) = {
+      post: "/v1/tenants:migrate"
+      body: "*"
+    };
+  }
+}
+
+// The job counts of a queue.
+message QueueStats {
+  // The queue name.
+  string queue = 1;
+  // Jobs waiting to run now.
+  int64 available = 2;
+  // Jobs waiting for a later time.
+  int64 scheduled = 3;
+  // Jobs running.
+  int64 running = 4;
+  // Jobs waiting for a retry after a failed attempt.
+  int64 retryable = 5;
+  // Dead letters: jobs discarded after their last attempt.
+  int64 discarded = 6;
+}
+
+// The request of GetQueueStats.
+message GetQueueStatsRequest {}
+
+// The response of GetQueueStats.
+message GetQueueStatsResponse {
+  // Every queue, in name order.
+  repeated QueueStats queues = 1;
+}
+
+// The request of ReplayDeadLetters.
+message ReplayDeadLettersRequest {
+  // The queue whose dead letters are replayed.
+  string queue = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The most dead letters replayed.
+  int32 limit = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 10000
+    }
+  ];
+}
+
+// The response of ReplayDeadLetters.
+message ReplayDeadLettersResponse {
+  // The dead letters made available again.
+  int32 replayed = 1;
+  // The dead letters left discarded because their job is queued again.
+  int32 conflicts = 2;
+}
+
+// The request of RunLifecycle.
+message RunLifecycleRequest {
+  // The tenants to wake; duplicates are ignored.
+  repeated string tenant_ids = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 1000
+      items: {
+        string: {min_len: 1}
+      }
+    }
+  ];
+}
+
+// The response of RunLifecycle.
+message RunLifecycleResponse {
+  // The tenants whose schedule was woken.
+  repeated string scheduled_tenant_ids = 1;
+  // The tenants without the lifecycle feature.
+  repeated string disabled_tenant_ids = 2;
+  // The tenants that do not exist.
+  repeated string missing_tenant_ids = 3;
+}
+
+// The request of MigrateTenants.
+message MigrateTenantsRequest {}
+
+// The response of MigrateTenants.
+message MigrateTenantsResponse {
+  // How many tenant migrations were queued.
+  int32 scheduled = 1;
+}

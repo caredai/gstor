@@ -240,7 +240,7 @@
 | Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | done | |
 | 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
 | 删除孤儿字节前先备份 | 同上 | libs/jobs | done | 上游只在孤儿扫描中使用备份事件；副本写入 `__internal` 租户 |
-| 死信处理与重放 | `src/internal/queue/` | libs/jobs | planned | River 的丢弃任务加上管理端重试 |
+| 死信处理与重放 | `src/internal/queue/` | libs/jobs | done | 死信即 River 的丢弃任务；重放会重置其尝试次数，并跳过其唯一任务已再次排队的死信 |
 | 队列禁用时的同步回退 | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
 
 ### 1.16 CDN 清除
@@ -257,9 +257,9 @@
 | JWKS 管理 | `src/http/routes/admin/jwks.ts` | apps/server | done | |
 | S3 凭证增删改查（最多 50 个） | `src/http/routes/admin/s3.ts` | apps/server | done | |
 | 孤儿对象扫描与删除 | `src/http/routes/admin/objects.ts`、`src/storage/scanner/` | libs/storage、apps/server | done | 按键顺序一次合并版本流与后端列举，取代上游的两遍扫描；NDJSON 带 `done` 与 `error` 事件 |
-| 生命周期状态与控制 | `src/http/routes/admin/lifecycle.ts` | apps/server | planned | |
-| 迁移：运行、重置、状态 | `src/http/routes/admin/migrations.ts` | apps/server | planned | |
-| 队列检查与死信重放 | `src/http/routes/admin/queue.ts` | apps/server | planned | |
+| 生命周期状态与控制 | `src/http/routes/admin/lifecycle.ts` | apps/server | done | `MaintenanceService.RunLifecycle` 最多唤醒 1000 个租户；单租户服务器同样提供。存储桶运行状态见 `GetBucketLifecycle` |
+| 迁移：运行、重置、状态 | `src/http/routes/admin/migrations.ts` | apps/server | done | `MigrateTenants` 把过期租户排入 `tenant-migrations` 队列；进度即该队列的统计。重置已舍弃（见 §2） |
+| 队列检查与死信重放 | `src/http/routes/admin/queue.ts` | apps/server | done | `GetQueueStats` 与 `ReplayDeadLetters`；一次重放最多移动 10 000 个任务，而非上游的节流轮次，因为 River 的每队列工作者数量已限制负载 |
 | pprof | `src/http/routes/admin/pprof.ts` | apps/server | done | `net/http/pprof` |
 
 ### 1.18 Iceberg 目录（第 5 阶段）
@@ -307,6 +307,7 @@
 | 无作用域的签名 URL 令牌（按声明的形状判断用途） | 作用域出现之前签发的令牌 |
 | URL 签名密钥的旧式 `<kind>_<id>` 密钥 ID | 旧的 kid 格式 |
 | 携带 `o:asc` 的 S3 续传令牌 | 旧版本签发的令牌 |
+| 把租户迁移重置到指定迁移（`/migrations/reset/fleet`） | gstor 每个版本只有一个模式版本，没有可回退的目标 |
 
 ## 3. 重新设计的行为
 

@@ -167,6 +167,11 @@ apps/server ──► storage ──► core ──► 纯库
 ### 4.6 管理后台
 - 管理端口要求提供某个管理 API 密钥，可放在 `apikey` 头或 Bearer 令牌中。
 - 租户服务（租户、S3 凭证、签名密钥、迁移）是 Connect，并经 Vanguard 提供 REST，仅在多租户服务器上提供。
+- 维护服务在所有服务器上提供：
+  - `GetQueueStats` 统计每个队列的可运行、已调度、运行中、待重试任务数及其死信（被丢弃的任务）数；
+  - `ReplayDeadLetters` 把某队列最多 10 000 条死信重新置为可运行并重置尝试次数，其唯一任务已再次排队的死信保持不变；
+  - `RunLifecycle` 唤醒最多 1000 个租户的生命周期调度；
+  - `MigrateTenants` 为每个过期租户排入一个 `TenantMigrate` 任务（仅多租户）。
 - 孤儿扫描是普通的 `net/http` 处理器，因为它以流式输出：
   - `GET /v1/tenants/{tenant}/buckets/{bucket}/orphan-objects?before=` 报告孤儿；
   - 对同一路径的 `DELETE`，请求体为 `{"rows", "bytes", "before"}`，用于删除孤儿。
@@ -241,6 +246,7 @@ apps/server ──► storage ──► core ──► 纯库
   - `progressive`：见到租户时将其入队；
   - `full_fleet`：此外还在后台遍历所有租户。
 - 租户行记录迁移版本和状态。
+- 管理端的 `MigrateTenants` 调用则把过期租户排入 `tenant-migrations` 队列，由所有实例的工作者共同处理。
 
 ### 6.4 列举
 - 列举在 `(bucket_id, name COLLATE "C")` 上做跳跃扫描，即时推导公共前缀，没有前缀表。
@@ -283,7 +289,7 @@ type Backend interface {
 | `object-delete` | `ObjectDelete`、`ObjectDeleteAllBefore`、`ObjectBackup` | 元数据变更后删除后端字节；删除孤儿字节前先把它们备份到 `__internal/<tenant>/<bucket>/<key>/<version>`（见 §4.6） |
 | `lifecycle` | `LifecycleScan`、`LifecycleTenantWake`、`LifecycleBucketRun` | 见 §8 |
 | `cdn-purge` | `PurgeCdnCache` | 调用 CDN 清除端点 |
-| `tenant-migrations` | `MigrateTenant`、`ResetTenantMigrations` | 见 §6.3 |
+| `tenant-migrations` | `TenantMigrate` | 迁移租户数据库（见 §6.3、§4.6） |
 | `jwks` | `CreateSigningKey`、`RollSigningKey` | URL 签名密钥管理 |
 | `iceberg`、`vector` | 对账、删除、回收分片槽位 | 第 5 阶段 |
 
