@@ -56,6 +56,11 @@ type App struct {
 	pools       *control.Pools
 	outdated    chan string
 
+	// vectorEngine keeps vectors outside the tenant databases; nil with
+	// pgvector. vectorSharder places indexes on its buckets.
+	vectorEngine  core.VectorEngine
+	vectorSharder core.Sharder
+
 	// purger purges the CDN; nil without a purge endpoint.
 	purger *cdn.Purger
 
@@ -104,6 +109,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		err = a.wireSingle(ctx)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := a.wireVectors(ctx, now); err != nil {
 		return nil, err
 	}
 	a.env = &api.Env{
@@ -209,7 +217,7 @@ func openPool(ctx context.Context, url string, maxConns int, tracer pgx.QueryTra
 }
 
 // migrateSingle migrates the single tenant's database over its direct URL.
-func migrateSingle(ctx context.Context, url string) error {
+func migrateSingle(ctx context.Context, url string, vectors bool) error {
 	pool, err := openPool(ctx, url, 2, nil)
 	if err != nil {
 		return err
@@ -218,12 +226,17 @@ func migrateSingle(ctx context.Context, url string) error {
 	if err := store.Migrate(ctx, pool); err != nil {
 		return fmt.Errorf("app: migrate: %w", err)
 	}
+	if vectors {
+		if err := store.MigrateVectors(ctx, pool); err != nil {
+			return fmt.Errorf("app: migrate vectors: %w", err)
+		}
+	}
 	return nil
 }
 
 func (a *App) wireSingle(ctx context.Context) error {
 	cfg := a.cfg
-	if err := migrateSingle(ctx, cfg.DatabaseURL); err != nil {
+	if err := migrateSingle(ctx, cfg.DatabaseURL, cfg.VectorEnabled && cfg.VectorProvider == config.VectorPGVector); err != nil {
 		return err
 	}
 	pool, err := a.openPool(ctx, "tenant", cmp.Or(cfg.DatabasePoolURL, cfg.DatabaseURL), cfg.DatabaseMaxConnections)
@@ -265,6 +278,7 @@ func singleTenant(cfg config.Config) core.Tenant {
 		PurgeCache: cfg.FeaturePurgeCache, ObjectVersioning: cfg.FeatureObjectVersioning,
 		LifecycleAPIAvailable: cfg.FeatureObjectVersioning, DeleteObjectsLimit: cfg.FeatureDeleteObjectsLimit,
 		FileSizeLimit: cfg.UploadFileSizeLimit, DisabledEvents: cfg.FeatureDisabledEvents,
+		VectorBuckets: cfg.VectorEnabled,
 	}
 	if cfg.FeatureMaxResolution > 0 {
 		r := cfg.FeatureMaxResolution
@@ -317,6 +331,38 @@ func (a *App) wireMulti(ctx context.Context) error {
 	a.tenants = tenancy.NewMulti(a.cache, a.pools, tenancy.MultiConfig{
 		HostPattern: pattern, Store: a.storeConfig(), TenantBoundIssuers: cfg.AuthTenantBoundIssuers,
 	})
+	return nil
+}
+
+// wireVectors builds the vector engine of the s3 provider and its shards:
+// the first bucket for a single tenant, all of them, seeded into the
+// control database's catalog, for many.
+func (a *App) wireVectors(ctx context.Context, now func() time.Time) error {
+	cfg := a.cfg
+	if cfg.VectorProvider != config.VectorS3 || !cfg.VectorEnabled && !cfg.TenancyMultiTenant {
+		return nil
+	}
+	keyID, secret := cfg.VectorS3AccessKeyID, cfg.VectorS3SecretAccessKey
+	if keyID == "" {
+		keyID, secret = cfg.BackendS3AccessKeyID, cfg.BackendS3SecretAccessKey
+	}
+	e, err := backend.NewS3Vectors(backend.S3VectorsConfig{
+		Region: cmp.Or(cfg.VectorS3Region, cfg.BackendS3Region), Endpoint: cfg.VectorS3Endpoint,
+		AccessKeyID: keyID, SecretAccessKey: secret, Now: now,
+	})
+	if err != nil {
+		return fmt.Errorf("app: vectors: %w", err)
+	}
+	a.vectorEngine = e
+	if !cfg.TenancyMultiTenant {
+		a.vectorSharder = storage.FixedShard{Key: cfg.VectorS3Buckets[0]}
+		return nil
+	}
+	shards := control.NewShards(a.controlPool)
+	if err := shards.Seed(ctx, core.ShardVector, cfg.VectorS3Buckets); err != nil {
+		return fmt.Errorf("app: %w", err)
+	}
+	a.vectorSharder = shards
 	return nil
 }
 

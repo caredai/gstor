@@ -278,7 +278,7 @@ func writeXML(w http.ResponseWriter, status int, v any) error {
 // writeError writes err as an S3 error document.
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	if se, ok := errors.AsType[*sigv4.Error](err); ok {
-		err = fromSigV4(se)
+		err = api.FromSigV4(se)
 	}
 	ce := api.AsCoreError(err)
 	id := ""
@@ -303,23 +303,4 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		return
 	}
 	_ = writeXML(w, ce.Status, doc)
-}
-
-// fromSigV4 converts a signature error.
-func fromSigV4(e *sigv4.Error) error {
-	switch e.Code {
-	case sigv4.CodeInvalidSignature:
-		return core.InvalidSignature(e.Message).Wrap(e)
-	case sigv4.CodeSignatureDoesNotMatch:
-		return core.SignatureDoesNotMatch(e.Message).Wrap(e)
-	case sigv4.CodeRequestTimeTooSkewed:
-		return core.RequestTimeTooSkewed().Wrap(e)
-	case sigv4.CodeExpiredToken:
-		return core.ExpiredToken().Wrap(e)
-	case sigv4.CodeAccessDenied:
-		return core.AccessDenied(e.Message).Wrap(e)
-	case sigv4.CodeEntityTooLarge:
-		return &core.Error{Code: core.CodeEntityTooLarge, Status: http.StatusRequestEntityTooLarge, Message: e.Message, Err: e}
-	}
-	return core.InvalidRequest(e.Message).Wrap(e)
 }

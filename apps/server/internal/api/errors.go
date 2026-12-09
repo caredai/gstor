@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/caredai/gstor/libs/core"
+	"github.com/caredai/gstor/libs/sigv4"
 )
 
 // ErrorBody is the JSON body of a data plane error.
@@ -59,4 +60,23 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// FromSigV4 converts a signature error into a core error.
+func FromSigV4(e *sigv4.Error) error {
+	switch e.Code {
+	case sigv4.CodeInvalidSignature:
+		return core.InvalidSignature(e.Message).Wrap(e)
+	case sigv4.CodeSignatureDoesNotMatch:
+		return core.SignatureDoesNotMatch(e.Message).Wrap(e)
+	case sigv4.CodeRequestTimeTooSkewed:
+		return core.RequestTimeTooSkewed().Wrap(e)
+	case sigv4.CodeExpiredToken:
+		return core.ExpiredToken().Wrap(e)
+	case sigv4.CodeAccessDenied:
+		return core.AccessDenied(e.Message).Wrap(e)
+	case sigv4.CodeEntityTooLarge:
+		return &core.Error{Code: core.CodeEntityTooLarge, Status: http.StatusRequestEntityTooLarge, Message: e.Message, Err: e}
+	}
+	return core.InvalidRequest(e.Message).Wrap(e)
 }

@@ -33,6 +33,10 @@ type Tenant struct {
 	ServiceKey string
 	// S3Credentials looks up the tenant's S3 credentials.
 	S3Credentials S3Credentials
+	// VectorMaxBuckets and VectorMaxIndexes are the tenant's vector
+	// quotas; zero takes the server's.
+	VectorMaxBuckets int
+	VectorMaxIndexes int
 }
 
 // S3Credential is the secret of an S3 access key and the JWT claims the
@@ -247,7 +251,12 @@ func (m *Multi) load(ctx context.Context, id string, pool *pgxpool.Pool) (*Tenan
 			a.ActiveKey = &k.JWK
 		}
 	}
-	return build(core.Tenant{ID: id, Features: rec.Features}, store.New(pool, id, m.cfg.Store), a)
+	t, err := build(core.Tenant{ID: id, Features: rec.Features}, store.New(pool, id, m.cfg.Store), a)
+	if err != nil {
+		return nil, err
+	}
+	t.VectorMaxBuckets, t.VectorMaxIndexes = rec.VectorMaxBuckets, rec.VectorMaxIndexes
+	return t, nil
 }
 
 // Pools returns the tenant pools.

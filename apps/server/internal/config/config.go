@@ -151,6 +151,23 @@ type Config struct {
 	FeatureDeleteObjectsLimit  int      `koanf:"feature_delete_objects_limit"`
 	FeatureMaxResolution       float64  `koanf:"feature_max_resolution"`
 
+	// Vector buckets. VectorEnabled serves /vector/ for the single tenant;
+	// a multi-tenant server serves it to tenants with the feature. The
+	// provider keeps the vectors: pgvector in each tenant database, or s3
+	// in Amazon S3 Vectors buckets, the shards, which must exist. Without
+	// its own credentials and region S3 Vectors takes the backend's.
+	VectorEnabled           bool     `koanf:"vector_enabled"`
+	VectorProvider          string   `koanf:"vector_provider"`
+	VectorS3Buckets         []string `koanf:"vector_s3_buckets"`
+	VectorS3Region          string   `koanf:"vector_s3_region"`
+	VectorS3Endpoint        string   `koanf:"vector_s3_endpoint"`
+	VectorS3AccessKeyID     string   `koanf:"vector_s3_access_key_id"`
+	VectorS3SecretAccessKey string   `koanf:"vector_s3_secret_access_key"`
+	// VectorMaxBuckets and VectorMaxIndexes are the quotas of a tenant
+	// without its own: vector buckets, and indexes per bucket.
+	VectorMaxBuckets int `koanf:"vector_max_buckets"`
+	VectorMaxIndexes int `koanf:"vector_max_indexes"`
+
 	// Lifecycle. LifecycleEnabled runs noncurrent version expiration;
 	// each bucket runs every LifecycleRunInterval, plus a stable jitter of
 	// up to a tenth of it, and every tenant's schedule is checked every
@@ -193,6 +210,12 @@ type Config struct {
 	LogFormat string `koanf:"log_format"`
 }
 
+// Vector providers.
+const (
+	VectorPGVector = "pgvector"
+	VectorS3       = "s3"
+)
+
 // Defaults returns the settings used when nothing overrides them.
 func Defaults() Config {
 	return Config{
@@ -219,6 +242,9 @@ func Defaults() Config {
 		TUSURLExpiry:                  time.Hour,
 		S3Enabled:                     true,
 		S3Prefix:                      "/s3",
+		VectorProvider:                VectorPGVector,
+		VectorMaxBuckets:              10,
+		VectorMaxIndexes:              20,
 		BackendType:                   "file",
 		BackendFilePath:               "./data",
 		BackendS3PartSize:             16 << 20,
@@ -354,6 +380,14 @@ func (c *Config) Validate() error {
 	}
 	check(c.S3Prefix == "" || strings.HasPrefix(c.S3Prefix, "/") && !strings.HasSuffix(c.S3Prefix, "/"),
 		"s3_prefix %q must start and not end with /", c.S3Prefix)
+	switch c.VectorProvider {
+	case VectorPGVector:
+	case VectorS3:
+		check(len(c.VectorS3Buckets) > 0, "vector_s3_buckets is required for the s3 vector provider")
+	default:
+		check(false, "vector_provider %q: want pgvector or s3", c.VectorProvider)
+	}
+	check(c.VectorMaxBuckets > 0 && c.VectorMaxIndexes > 0, "vector_max_buckets and vector_max_indexes must be positive")
 	check(c.TUSPartSize >= 5<<20, "tus_part_size must be at least 5 MiB")
 	check(c.TUSURLExpiry > 0, "tus_url_expiry must be positive")
 	check(strings.HasPrefix(c.TUSPath, "/") && !strings.HasSuffix(c.TUSPath, "/"),

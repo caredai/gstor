@@ -15,6 +15,7 @@ import (
 	"github.com/caredai/gstor/apps/server/internal/rpc"
 	"github.com/caredai/gstor/apps/server/internal/s3"
 	"github.com/caredai/gstor/apps/server/internal/tus"
+	"github.com/caredai/gstor/apps/server/internal/vectors"
 	"github.com/caredai/gstor/libs/delivery"
 	"github.com/caredai/gstor/libs/proto/gen/go/gstor/admin/v1/adminv1connect"
 	"github.com/caredai/gstor/libs/proto/gen/go/gstor/storage/v1/storagev1connect"
@@ -57,6 +58,13 @@ func (a *App) PublicHandler() (http.Handler, error) {
 	tus.New(a.env, tus.Config{Path: a.cfg.TUSPath, PublicURL: a.cfg.ServerPublicURL, Expiry: a.cfg.TUSURLExpiry}).Register(mux)
 	if a.cfg.S3Enabled {
 		s3.New(a.env, a.s3Config()).Register(mux)
+	}
+	if a.cfg.VectorEnabled || a.cfg.TenancyMultiTenant {
+		vectors.New(a.env, vectors.Config{
+			MultiTenant: a.cfg.TenancyMultiTenant, Engine: a.vectorEngine, Sharder: a.vectorSharder,
+			Region: a.cfg.ServerRegion, EnforceRegion: a.cfg.S3EnforceRegion,
+			MaxBuckets: a.cfg.VectorMaxBuckets, MaxIndexes: a.cfg.VectorMaxIndexes, Logger: a.logger,
+		}).Register(mux)
 	}
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", Healthz)
