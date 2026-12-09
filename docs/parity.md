@@ -166,7 +166,10 @@
 | CopyObject (conditions, metadata directive) | same | libs/storage | planned | |
 | DeleteObject, DeleteObjects | same | libs/storage | planned | |
 | Multipart: Create, UploadPart, UploadPartCopy, Complete, Abort, ListParts, ListMultipartUploads | same | libs/storage | planned | |
-| XML error rendering | `src/storage/protocols/s3/` | libs/s3xml | planned | |
+| XML error rendering | `src/http/routes/s3/error-handler.ts` | libs/s3xml | logic done | |
+| XML response documents, namespace, `EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`, `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
+| XML request parsing: DOCTYPE, entities, character references, nesting depth, single root | `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
+| PutBucketVersioning and CompleteMultipartUpload body checks | `src/storage/protocols/s3/s3-handler.ts` | libs/s3xml | logic done | |
 
 ### 1.11 TUS
 
@@ -319,6 +322,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Row IDs | `gen_random_uuid()` | UUIDv7 |
 | Schema | 82 incremental migrations | One baseline per database |
 | Opaque content-encoding protocol | `sb-encoding-protocol` and `sb-content-encoding` headers shared with the Supabase API gateway | `Gstor-Encoding-Protocol` and `Gstor-Content-Encoding` |
+| S3 response format | XML, or JSON when the Accept header excludes XML | Always XML, as the S3 protocol defines |
 | TUS object headers | `Supabase-Object-Id`, `Supabase-Object-Version-Id` | `Gstor-Object-Id`, `Gstor-Object-Version-Id` |
 
 ## 4. Upstream Bugs Not Reproduced

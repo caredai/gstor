@@ -7,6 +7,7 @@ use (
 	./libs/listing
 	./libs/media
 	./libs/naming
+	./libs/s3xml
 	./libs/sigv4
 	./libs/token
 	./libs/transform

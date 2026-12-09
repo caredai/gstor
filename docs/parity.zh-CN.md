@@ -166,7 +166,10 @@
 | CopyObject（条件、元数据指令） | 同上 | libs/storage | planned | |
 | DeleteObject、DeleteObjects | 同上 | libs/storage | planned | |
 | 分片：Create、UploadPart、UploadPartCopy、Complete、Abort、ListParts、ListMultipartUploads | 同上 | libs/storage | planned | |
-| XML 错误渲染 | `src/storage/protocols/s3/` | libs/s3xml | planned | |
+| XML 错误渲染 | `src/http/routes/s3/error-handler.ts` | libs/s3xml | logic done | |
+| XML 响应文档、命名空间、`EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`、`src/http/plugins/xml.ts` | libs/s3xml | logic done | |
+| XML 请求解析：DOCTYPE、实体、字符引用、嵌套深度、单一根元素 | `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
+| PutBucketVersioning 与 CompleteMultipartUpload 请求体校验 | `src/storage/protocols/s3/s3-handler.ts` | libs/s3xml | logic done | |
 
 ### 1.11 TUS
 
@@ -319,6 +322,7 @@
 | 行 ID | `gen_random_uuid()` | UUIDv7 |
 | 模式 | 82 个增量迁移 | 每个数据库一个基线 |
 | 不透明内容编码协议 | 与 Supabase API 网关共用的 `sb-encoding-protocol`、`sb-content-encoding` 头 | `Gstor-Encoding-Protocol`、`Gstor-Content-Encoding` |
+| S3 响应格式 | XML；Accept 头排除 XML 时为 JSON | 始终为 XML，与 S3 协议一致 |
 | TUS 对象响应头 | `Supabase-Object-Id`、`Supabase-Object-Version-Id` | `Gstor-Object-Id`、`Gstor-Object-Version-Id` |
 
 ## 4. 不复现的上游缺陷

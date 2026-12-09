@@ -11,7 +11,7 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | Phase | Scope | Status |
 | :--- | :--- | :--- |
 | 0. Foundations | Monorepo, Nx plugin, mise, CI, lint rules, `libs/dockertest`, documents | done |
-| 1. Pure libraries | `sigv4`, `naming`, `media`, `delivery`, `listing`, `lifecycle`, `transform`, `tusproto`, `s3xml`, `token` | in progress |
+| 1. Pure libraries | `sigv4`, `naming`, `media`, `delivery`, `listing`, `lifecycle`, `transform`, `tusproto`, `s3xml`, `token` | done |
 | 2. Domain core | `core` entities, errors and interfaces; `storage` services against fakes | planned |
 | 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | planned |
 | 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | planned |
@@ -30,5 +30,5 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | lifecycle | done |
 | transform | done |
 | tusproto | done |
-| s3xml | planned |
+| s3xml | done |
 | token | done |
