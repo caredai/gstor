@@ -65,7 +65,7 @@
 | Content-Encoding 校验与归一化 | `src/storage/validators/content-encoding.ts` | libs/media | logic done | |
 | X-Robots-Tag 校验 | `src/storage/validators/x-robots-tag.ts` | libs/media | logic done | `unavailable_after` 只接受一组固定的日期格式，而非 JavaScript `Date` 解析器能解析的所有格式 |
 | 用户元数据：base64 编码的 JSON 请求头，上限 1 MiB | `src/storage/uploader.ts` | libs/media | logic done | |
-| 批量删除上限（默认 1000，可按租户设置） | `src/storage/limits.ts` | libs/core | planned | |
+| 批量删除上限（默认 1000，可按租户设置） | `src/storage/limits.ts` | libs/core | logic done | |
 
 ### 1.3 租户
 
@@ -74,7 +74,7 @@
 | 由配置构建的单租户模式 | `src/config.ts`、`src/internal/database/tenant.ts` | apps/server | planned | |
 | 从转发主机名解析多租户 | `src/http/plugins/tenant-id.ts` | apps/server | planned | |
 | 带加密密钥的租户注册表 | `src/internal/database/tenant.ts` | libs/store | planned | 用 AES-GCM 替代上游的加密方式（见 §3） |
-| 租户功能开关与限制 | 同上 | libs/core | planned | |
+| 租户功能开关与限制 | 同上 | libs/core | logic done | |
 | 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | planned | |
 | 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | planned | |
 | 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | planned | |
@@ -86,7 +86,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | JWT 校验：HS256/384/512、RS*、ES*、EdDSA，按 `kid` 选择 JWKS | `src/internal/auth/jwt.ts` | libs/token | logic done | 拒绝 Ed448 密钥：Go 标准库不支持 Ed448 |
 | 与租户绑定的共享签发方（Vercel OIDC 的主体必须是该租户） | `src/internal/auth/jwt.ts` | libs/token | logic done | 签发方前缀通过配置给出，而非硬编码 |
-| 从声明取得角色，拒绝 `none`，拒绝超级用户 | `src/internal/database/pg-connection.ts` | libs/core | planned | |
+| 从声明取得角色，拒绝 `none`，拒绝超级用户 | `src/internal/database/pg-connection.ts` | libs/core | logic done | |
 | RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | planned | |
 | 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | planned | 用保存点代替抛错回滚 |
 | 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | logic done | 使用类型化的声明，而非任意签名元数据 |
@@ -324,6 +324,8 @@
 | 不透明内容编码协议 | 与 Supabase API 网关共用的 `sb-encoding-protocol`、`sb-content-encoding` 头 | `Gstor-Encoding-Protocol`、`Gstor-Content-Encoding` |
 | S3 响应格式 | XML；Accept 头排除 XML 时为 JSON | 始终为 XML，与 S3 协议一致 |
 | TUS 对象响应头 | `Supabase-Object-Id`、`Supabase-Object-Version-Id` | `Gstor-Object-Id`、`Gstor-Object-Version-Id` |
+| 错误状态码 | 数据库超时使用非标准的 `544`；`FeatureNotEnabled` 与 `NotSupported` 同为 409 | `DatabaseTimeout` 返回 `504`；其余错误保持上游的代码与状态码（libs/core） |
+| JWT 角色 | 任意角色字符串都传给 `SET ROLE` | 角色必须是小写 SQL 标识符；拒绝超级用户、`pg_*` 与 `none` 角色 |
 
 ## 4. 不复现的上游缺陷
 

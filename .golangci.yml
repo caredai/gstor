@@ -66,6 +66,47 @@ linters:
             - github.com/caredai/gstor/libs/tusproto
             - github.com/caredai/gstor/libs/s3xml
             - github.com/caredai/gstor/libs/token
+        # core: the domain; pure libraries only.
+        core:
+          list-mode: lax
+          files: ["**/libs/core/**"]
+          deny:
+            - pkg: github.com/caredai/gstor
+              desc: "core depends only on pure libraries"
+          allow:
+            - "$gostd"
+            - github.com/caredai/gstor/libs/core
+            - github.com/caredai/gstor/libs/naming
+            - github.com/caredai/gstor/libs/media
+            - github.com/caredai/gstor/libs/delivery
+            - github.com/caredai/gstor/libs/lifecycle
+            - github.com/caredai/gstor/libs/listing
+            - github.com/caredai/gstor/libs/transform
+            - github.com/caredai/gstor/libs/tusproto
+            - github.com/caredai/gstor/libs/s3xml
+            - github.com/caredai/gstor/libs/token
+            - github.com/caredai/gstor/libs/sigv4
+        # storage: the services; core and pure libraries.
+        storage:
+          list-mode: lax
+          files: ["**/libs/storage/**"]
+          deny:
+            - pkg: github.com/caredai/gstor
+              desc: "storage depends only on core and pure libraries"
+          allow:
+            - "$gostd"
+            - github.com/caredai/gstor/libs/storage
+            - github.com/caredai/gstor/libs/core
+            - github.com/caredai/gstor/libs/naming
+            - github.com/caredai/gstor/libs/media
+            - github.com/caredai/gstor/libs/delivery
+            - github.com/caredai/gstor/libs/lifecycle
+            - github.com/caredai/gstor/libs/listing
+            - github.com/caredai/gstor/libs/transform
+            - github.com/caredai/gstor/libs/tusproto
+            - github.com/caredai/gstor/libs/s3xml
+            - github.com/caredai/gstor/libs/token
+            - github.com/caredai/gstor/libs/sigv4
         dockertest:
           list-mode: lax
           files: ["**/libs/dockertest/**"]

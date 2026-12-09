@@ -65,7 +65,7 @@
 | Content-Encoding validation and normalization | `src/storage/validators/content-encoding.ts` | libs/media | logic done | |
 | X-Robots-Tag validation | `src/storage/validators/x-robots-tag.ts` | libs/media | logic done | `unavailable_after` accepts a fixed set of date layouts instead of JavaScript's `Date` parser |
 | User metadata: base64 JSON header, 1 MiB cap | `src/storage/uploader.ts` | libs/media | logic done | |
-| Delete-many limit (default 1000, per tenant) | `src/storage/limits.ts` | libs/core | planned | |
+| Delete-many limit (default 1000, per tenant) | `src/storage/limits.ts` | libs/core | logic done | |
 
 ### 1.3 Tenancy
 
@@ -74,7 +74,7 @@
 | Single-tenant mode from configuration | `src/config.ts`, `src/internal/database/tenant.ts` | apps/server | planned | |
 | Multi-tenant resolution from the forwarded host | `src/http/plugins/tenant-id.ts` | apps/server | planned | |
 | Tenant registry with encrypted secrets | `src/internal/database/tenant.ts` | libs/store | planned | AES-GCM instead of upstream's cipher (§3) |
-| Tenant feature switches and limits | same | libs/core | planned | |
+| Tenant feature switches and limits | same | libs/core | logic done | |
 | Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | planned | |
 | Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | planned | |
 | Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | planned | |
@@ -86,7 +86,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | JWT verification: HS256/384/512, RS*, ES*, EdDSA, JWKS by `kid` | `src/internal/auth/jwt.ts` | libs/token | logic done | Ed448 keys are rejected: the Go standard library has no Ed448 |
 | Tenant-bound shared issuers (Vercel OIDC subject must be the tenant) | `src/internal/auth/jwt.ts` | libs/token | logic done | Issuer prefixes are configured, not hard-coded |
-| Role from claims, `none` rejected, super-user rejection | `src/internal/database/pg-connection.ts` | libs/core | planned | |
+| Role from claims, `none` rejected, super-user rejection | `src/internal/database/pg-connection.ts` | libs/core | logic done | |
 | RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | planned | |
 | Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | planned | Savepoint instead of a thrown rollback |
 | Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | logic done | Typed claims instead of arbitrary signed metadata |
@@ -324,6 +324,8 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Opaque content-encoding protocol | `sb-encoding-protocol` and `sb-content-encoding` headers shared with the Supabase API gateway | `Gstor-Encoding-Protocol` and `Gstor-Content-Encoding` |
 | S3 response format | XML, or JSON when the Accept header excludes XML | Always XML, as the S3 protocol defines |
 | TUS object headers | `Supabase-Object-Id`, `Supabase-Object-Version-Id` | `Gstor-Object-Id`, `Gstor-Object-Version-Id` |
+| Error statuses | Non-standard `544` for database timeouts; `FeatureNotEnabled` and `NotSupported` share 409 | `DatabaseTimeout` answers `504`; the rest of the catalog keeps upstream codes and statuses (libs/core) |
+| JWT roles | Any role string is passed to `SET ROLE` | Roles must be lowercase SQL identifiers; superuser, `pg_*` and `none` roles are refused |
 
 ## 4. Upstream Bugs Not Reproduced
 
