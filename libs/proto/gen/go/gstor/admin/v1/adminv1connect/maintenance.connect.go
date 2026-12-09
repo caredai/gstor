@@ -36,6 +36,9 @@ const (
 	// MaintenanceServiceMigrateTenantsProcedure is the procedure name of the MaintenanceService's
 	// MigrateTenants RPC.
 	MaintenanceServiceMigrateTenantsProcedure = "/gstor.admin.v1.MaintenanceService/MigrateTenants"
+	// MaintenanceServiceReclaimIcebergShardSlotsProcedure is the procedure name of the
+	// MaintenanceService's ReclaimIcebergShardSlots RPC.
+	MaintenanceServiceReclaimIcebergShardSlotsProcedure = "/gstor.admin.v1.MaintenanceService/ReclaimIcebergShardSlots"
 )
 
 var (
@@ -68,6 +71,13 @@ var (
 			Procedure:  MaintenanceServiceMigrateTenantsProcedure,
 		}
 	})
+	maintenanceServiceReclaimIcebergShardSlotsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_gstor_admin_v1_maintenance_proto.Services().ByName("MaintenanceService").Methods().ByName("ReclaimIcebergShardSlots"),
+			Procedure:  MaintenanceServiceReclaimIcebergShardSlotsProcedure,
+		}
+	})
 )
 
 // MaintenanceServiceClient is a client for the gstor.admin.v1.MaintenanceService service.
@@ -88,6 +98,12 @@ type MaintenanceServiceClient interface {
 	// date or whose last migration failed. The tenant-migrations queue in
 	// GetQueueStats shows the progress. Multi-tenant servers only.
 	MigrateTenants(context.Context, *v1.MigrateTenantsRequest) (*v1.MigrateTenantsResponse, error)
+	// Queues a run that frees the warehouse slots of Iceberg tables that
+	// exist neither in their tenant database nor in the upstream catalog,
+	// one batch of allocations per job. A dry run only counts them; the run
+	// ID correlates its log lines. Multi-tenant servers with an Iceberg
+	// catalog only (FAILED_PRECONDITION).
+	ReclaimIcebergShardSlots(context.Context, *v1.ReclaimIcebergShardSlotsRequest) (*v1.ReclaimIcebergShardSlotsResponse, error)
 }
 
 // NewMaintenanceServiceClient constructs a client for the gstor.admin.v1.MaintenanceService
@@ -114,6 +130,12 @@ type MaintenanceServiceHandler interface {
 	// date or whose last migration failed. The tenant-migrations queue in
 	// GetQueueStats shows the progress. Multi-tenant servers only.
 	MigrateTenants(context.Context, *v1.MigrateTenantsRequest) (*v1.MigrateTenantsResponse, error)
+	// Queues a run that frees the warehouse slots of Iceberg tables that
+	// exist neither in their tenant database nor in the upstream catalog,
+	// one batch of allocations per job. A dry run only counts them; the run
+	// ID correlates its log lines. Multi-tenant servers with an Iceberg
+	// catalog only (FAILED_PRECONDITION).
+	ReclaimIcebergShardSlots(context.Context, *v1.ReclaimIcebergShardSlotsRequest) (*v1.ReclaimIcebergShardSlotsResponse, error)
 }
 
 // RegisterMaintenanceServiceHandler registers svc as the gstor.admin.v1.MaintenanceService
@@ -125,6 +147,7 @@ func RegisterMaintenanceServiceHandler(server *connect.Server, svc MaintenanceSe
 		connect.Method{Spec: maintenanceServiceReplayDeadLettersSpec(), Handler: adapter.replayDeadLetters},
 		connect.Method{Spec: maintenanceServiceRunLifecycleSpec(), Handler: adapter.runLifecycle},
 		connect.Method{Spec: maintenanceServiceMigrateTenantsSpec(), Handler: adapter.migrateTenants},
+		connect.Method{Spec: maintenanceServiceReclaimIcebergShardSlotsSpec(), Handler: adapter.reclaimIcebergShardSlots},
 	)
 }
 
@@ -145,6 +168,10 @@ func (UnimplementedMaintenanceServiceHandler) RunLifecycle(context.Context, *v1.
 
 func (UnimplementedMaintenanceServiceHandler) MigrateTenants(context.Context, *v1.MigrateTenantsRequest) (*v1.MigrateTenantsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.admin.v1.MaintenanceService.MigrateTenants is not implemented")
+}
+
+func (UnimplementedMaintenanceServiceHandler) ReclaimIcebergShardSlots(context.Context, *v1.ReclaimIcebergShardSlotsRequest) (*v1.ReclaimIcebergShardSlotsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.admin.v1.MaintenanceService.ReclaimIcebergShardSlots is not implemented")
 }
 
 type maintenanceServiceClient struct {
@@ -178,6 +205,14 @@ func (c *maintenanceServiceClient) RunLifecycle(ctx context.Context, req *v1.Run
 func (c *maintenanceServiceClient) MigrateTenants(ctx context.Context, req *v1.MigrateTenantsRequest) (*v1.MigrateTenantsResponse, error) {
 	var res v1.MigrateTenantsResponse
 	if err := c.client.CallUnary(ctx, maintenanceServiceMigrateTenantsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *maintenanceServiceClient) ReclaimIcebergShardSlots(ctx context.Context, req *v1.ReclaimIcebergShardSlotsRequest) (*v1.ReclaimIcebergShardSlotsResponse, error) {
+	var res v1.ReclaimIcebergShardSlotsResponse
+	if err := c.client.CallUnary(ctx, maintenanceServiceReclaimIcebergShardSlotsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -227,6 +262,18 @@ func (h maintenanceServiceHandler) migrateTenants(ctx context.Context, _ connect
 		return err
 	}
 	res, err := h.svc.MigrateTenants(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h maintenanceServiceHandler) reclaimIcebergShardSlots(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReclaimIcebergShardSlotsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReclaimIcebergShardSlots(ctx, &req)
 	if err != nil {
 		return err
 	}

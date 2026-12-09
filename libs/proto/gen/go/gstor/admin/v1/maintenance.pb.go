@@ -850,6 +850,293 @@ func (b0 MigrateTenantsResponse_builder) Build() *MigrateTenantsResponse {
 	return m0
 }
 
+// The request of ReclaimIcebergShardSlots.
+type ReclaimIcebergShardSlotsRequest struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DryRun             bool                   `protobuf:"varint,1,opt,name=dry_run,json=dryRun"`
+	xxx_hidden_TenantId           *string                `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId"`
+	xxx_hidden_ShardId            int64                  `protobuf:"varint,3,opt,name=shard_id,json=shardId"`
+	xxx_hidden_AfterReservationId *string                `protobuf:"bytes,4,opt,name=after_reservation_id,json=afterReservationId"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) Reset() {
+	*x = ReclaimIcebergShardSlotsRequest{}
+	mi := &file_gstor_admin_v1_maintenance_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReclaimIcebergShardSlotsRequest) ProtoMessage() {}
+
+func (x *ReclaimIcebergShardSlotsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_admin_v1_maintenance_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) GetDryRun() bool {
+	if x != nil {
+		return x.xxx_hidden_DryRun
+	}
+	return false
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) GetTenantId() string {
+	if x != nil {
+		if x.xxx_hidden_TenantId != nil {
+			return *x.xxx_hidden_TenantId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) GetShardId() int64 {
+	if x != nil {
+		return x.xxx_hidden_ShardId
+	}
+	return 0
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) GetAfterReservationId() string {
+	if x != nil {
+		if x.xxx_hidden_AfterReservationId != nil {
+			return *x.xxx_hidden_AfterReservationId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) SetDryRun(v bool) {
+	x.xxx_hidden_DryRun = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) SetTenantId(v string) {
+	x.xxx_hidden_TenantId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) SetShardId(v int64) {
+	x.xxx_hidden_ShardId = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) SetAfterReservationId(v string) {
+	x.xxx_hidden_AfterReservationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) HasDryRun() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) HasTenantId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) HasShardId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) HasAfterReservationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) ClearDryRun() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DryRun = false
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) ClearTenantId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_TenantId = nil
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) ClearShardId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ShardId = 0
+}
+
+func (x *ReclaimIcebergShardSlotsRequest) ClearAfterReservationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AfterReservationId = nil
+}
+
+type ReclaimIcebergShardSlotsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Whether to only count the reclaimable slots; true when unset.
+	DryRun *bool
+	// Narrows the run to a tenant.
+	TenantId *string
+	// Narrows the run to a shard.
+	ShardId *int64
+	// Starts the run after this reservation ID.
+	AfterReservationId *string
+}
+
+func (b0 ReclaimIcebergShardSlotsRequest_builder) Build() *ReclaimIcebergShardSlotsRequest {
+	m0 := &ReclaimIcebergShardSlotsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DryRun != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_DryRun = *b.DryRun
+	}
+	if b.TenantId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_TenantId = b.TenantId
+	}
+	if b.ShardId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ShardId = *b.ShardId
+	}
+	if b.AfterReservationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_AfterReservationId = b.AfterReservationId
+	}
+	return m0
+}
+
+// The response of ReclaimIcebergShardSlots.
+type ReclaimIcebergShardSlotsResponse struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RunId       *string                `protobuf:"bytes,1,opt,name=run_id,json=runId"`
+	xxx_hidden_DryRun      bool                   `protobuf:"varint,2,opt,name=dry_run,json=dryRun"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) Reset() {
+	*x = ReclaimIcebergShardSlotsResponse{}
+	mi := &file_gstor_admin_v1_maintenance_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReclaimIcebergShardSlotsResponse) ProtoMessage() {}
+
+func (x *ReclaimIcebergShardSlotsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_admin_v1_maintenance_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) GetRunId() string {
+	if x != nil {
+		if x.xxx_hidden_RunId != nil {
+			return *x.xxx_hidden_RunId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) GetDryRun() bool {
+	if x != nil {
+		return x.xxx_hidden_DryRun
+	}
+	return false
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) SetRunId(v string) {
+	x.xxx_hidden_RunId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) SetDryRun(v bool) {
+	x.xxx_hidden_DryRun = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) HasRunId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) HasDryRun() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) ClearRunId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_RunId = nil
+}
+
+func (x *ReclaimIcebergShardSlotsResponse) ClearDryRun() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DryRun = false
+}
+
+type ReclaimIcebergShardSlotsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The run ID.
+	RunId *string
+	// Whether the run only counts.
+	DryRun *bool
+}
+
+func (b0 ReclaimIcebergShardSlotsResponse_builder) Build() *ReclaimIcebergShardSlotsResponse {
+	m0 := &ReclaimIcebergShardSlotsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.RunId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_RunId = b.RunId
+	}
+	if b.DryRun != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DryRun = *b.DryRun
+	}
+	return m0
+}
+
 var File_gstor_admin_v1_maintenance_proto protoreflect.FileDescriptor
 
 const file_gstor_admin_v1_maintenance_proto_rawDesc = "" +
@@ -882,42 +1169,56 @@ const file_gstor_admin_v1_maintenance_proto_rawDesc = "" +
 	"\x12missing_tenant_ids\x18\x03 \x03(\tR\x10missingTenantIds\"\x17\n" +
 	"\x15MigrateTenantsRequest\"6\n" +
 	"\x16MigrateTenantsResponse\x12\x1c\n" +
-	"\tscheduled\x18\x01 \x01(\x05R\tscheduled2\x94\x04\n" +
+	"\tscheduled\x18\x01 \x01(\x05R\tscheduled\"\xc3\x01\n" +
+	"\x1fReclaimIcebergShardSlotsRequest\x12\x17\n" +
+	"\adry_run\x18\x01 \x01(\bR\x06dryRun\x12'\n" +
+	"\ttenant_id\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xff\x01R\btenantId\x12\"\n" +
+	"\bshard_id\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\ashardId\x12:\n" +
+	"\x14after_reservation_id\x18\x04 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x12afterReservationId\"R\n" +
+	" ReclaimIcebergShardSlotsResponse\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x17\n" +
+	"\adry_run\x18\x02 \x01(\bR\x06dryRun2\xbe\x05\n" +
 	"\x12MaintenanceService\x12s\n" +
 	"\rGetQueueStats\x12$.gstor.admin.v1.GetQueueStatsRequest\x1a%.gstor.admin.v1.GetQueueStatsResponse\"\x15\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/v1/queues\x90\x02\x01\x12\x8e\x01\n" +
 	"\x11ReplayDeadLetters\x12(.gstor.admin.v1.ReplayDeadLettersRequest\x1a).gstor.admin.v1.ReplayDeadLettersResponse\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/queues/{queue}:replay\x12w\n" +
 	"\fRunLifecycle\x12#.gstor.admin.v1.RunLifecycleRequest\x1a$.gstor.admin.v1.RunLifecycleResponse\"\x1c\x82\xd3\xe4\x93\x02\x16:\x01*\"\x11/v1/lifecycle:run\x12\x7f\n" +
-	"\x0eMigrateTenants\x12%.gstor.admin.v1.MigrateTenantsRequest\x1a&.gstor.admin.v1.MigrateTenantsResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/v1/tenants:migrateB\xc3\x01\n" +
+	"\x0eMigrateTenants\x12%.gstor.admin.v1.MigrateTenantsRequest\x1a&.gstor.admin.v1.MigrateTenantsResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/v1/tenants:migrate\x12\xa7\x01\n" +
+	"\x18ReclaimIcebergShardSlots\x12/.gstor.admin.v1.ReclaimIcebergShardSlotsRequest\x1a0.gstor.admin.v1.ReclaimIcebergShardSlotsResponse\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/iceberg:reclaimShardSlotsB\xc3\x01\n" +
 	"\x12com.gstor.admin.v1B\x10MaintenanceProtoP\x01ZAgithub.com/caredai/gstor/libs/proto/gen/go/gstor/admin/v1;adminv1\xa2\x02\x03GAX\xaa\x02\x0eGstor.Admin.V1\xca\x02\x0eGstor\\Admin\\V1\xe2\x02\x1aGstor\\Admin\\V1\\GPBMetadata\xea\x02\x10Gstor::Admin::V1b\beditionsp\xe8\a"
 
-var file_gstor_admin_v1_maintenance_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_gstor_admin_v1_maintenance_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_gstor_admin_v1_maintenance_proto_goTypes = []any{
-	(*QueueStats)(nil),                // 0: gstor.admin.v1.QueueStats
-	(*GetQueueStatsRequest)(nil),      // 1: gstor.admin.v1.GetQueueStatsRequest
-	(*GetQueueStatsResponse)(nil),     // 2: gstor.admin.v1.GetQueueStatsResponse
-	(*ReplayDeadLettersRequest)(nil),  // 3: gstor.admin.v1.ReplayDeadLettersRequest
-	(*ReplayDeadLettersResponse)(nil), // 4: gstor.admin.v1.ReplayDeadLettersResponse
-	(*RunLifecycleRequest)(nil),       // 5: gstor.admin.v1.RunLifecycleRequest
-	(*RunLifecycleResponse)(nil),      // 6: gstor.admin.v1.RunLifecycleResponse
-	(*MigrateTenantsRequest)(nil),     // 7: gstor.admin.v1.MigrateTenantsRequest
-	(*MigrateTenantsResponse)(nil),    // 8: gstor.admin.v1.MigrateTenantsResponse
+	(*QueueStats)(nil),                       // 0: gstor.admin.v1.QueueStats
+	(*GetQueueStatsRequest)(nil),             // 1: gstor.admin.v1.GetQueueStatsRequest
+	(*GetQueueStatsResponse)(nil),            // 2: gstor.admin.v1.GetQueueStatsResponse
+	(*ReplayDeadLettersRequest)(nil),         // 3: gstor.admin.v1.ReplayDeadLettersRequest
+	(*ReplayDeadLettersResponse)(nil),        // 4: gstor.admin.v1.ReplayDeadLettersResponse
+	(*RunLifecycleRequest)(nil),              // 5: gstor.admin.v1.RunLifecycleRequest
+	(*RunLifecycleResponse)(nil),             // 6: gstor.admin.v1.RunLifecycleResponse
+	(*MigrateTenantsRequest)(nil),            // 7: gstor.admin.v1.MigrateTenantsRequest
+	(*MigrateTenantsResponse)(nil),           // 8: gstor.admin.v1.MigrateTenantsResponse
+	(*ReclaimIcebergShardSlotsRequest)(nil),  // 9: gstor.admin.v1.ReclaimIcebergShardSlotsRequest
+	(*ReclaimIcebergShardSlotsResponse)(nil), // 10: gstor.admin.v1.ReclaimIcebergShardSlotsResponse
 }
 var file_gstor_admin_v1_maintenance_proto_depIdxs = []int32{
-	0, // 0: gstor.admin.v1.GetQueueStatsResponse.queues:type_name -> gstor.admin.v1.QueueStats
-	1, // 1: gstor.admin.v1.MaintenanceService.GetQueueStats:input_type -> gstor.admin.v1.GetQueueStatsRequest
-	3, // 2: gstor.admin.v1.MaintenanceService.ReplayDeadLetters:input_type -> gstor.admin.v1.ReplayDeadLettersRequest
-	5, // 3: gstor.admin.v1.MaintenanceService.RunLifecycle:input_type -> gstor.admin.v1.RunLifecycleRequest
-	7, // 4: gstor.admin.v1.MaintenanceService.MigrateTenants:input_type -> gstor.admin.v1.MigrateTenantsRequest
-	2, // 5: gstor.admin.v1.MaintenanceService.GetQueueStats:output_type -> gstor.admin.v1.GetQueueStatsResponse
-	4, // 6: gstor.admin.v1.MaintenanceService.ReplayDeadLetters:output_type -> gstor.admin.v1.ReplayDeadLettersResponse
-	6, // 7: gstor.admin.v1.MaintenanceService.RunLifecycle:output_type -> gstor.admin.v1.RunLifecycleResponse
-	8, // 8: gstor.admin.v1.MaintenanceService.MigrateTenants:output_type -> gstor.admin.v1.MigrateTenantsResponse
-	5, // [5:9] is the sub-list for method output_type
-	1, // [1:5] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	0,  // 0: gstor.admin.v1.GetQueueStatsResponse.queues:type_name -> gstor.admin.v1.QueueStats
+	1,  // 1: gstor.admin.v1.MaintenanceService.GetQueueStats:input_type -> gstor.admin.v1.GetQueueStatsRequest
+	3,  // 2: gstor.admin.v1.MaintenanceService.ReplayDeadLetters:input_type -> gstor.admin.v1.ReplayDeadLettersRequest
+	5,  // 3: gstor.admin.v1.MaintenanceService.RunLifecycle:input_type -> gstor.admin.v1.RunLifecycleRequest
+	7,  // 4: gstor.admin.v1.MaintenanceService.MigrateTenants:input_type -> gstor.admin.v1.MigrateTenantsRequest
+	9,  // 5: gstor.admin.v1.MaintenanceService.ReclaimIcebergShardSlots:input_type -> gstor.admin.v1.ReclaimIcebergShardSlotsRequest
+	2,  // 6: gstor.admin.v1.MaintenanceService.GetQueueStats:output_type -> gstor.admin.v1.GetQueueStatsResponse
+	4,  // 7: gstor.admin.v1.MaintenanceService.ReplayDeadLetters:output_type -> gstor.admin.v1.ReplayDeadLettersResponse
+	6,  // 8: gstor.admin.v1.MaintenanceService.RunLifecycle:output_type -> gstor.admin.v1.RunLifecycleResponse
+	8,  // 9: gstor.admin.v1.MaintenanceService.MigrateTenants:output_type -> gstor.admin.v1.MigrateTenantsResponse
+	10, // 10: gstor.admin.v1.MaintenanceService.ReclaimIcebergShardSlots:output_type -> gstor.admin.v1.ReclaimIcebergShardSlotsResponse
+	6,  // [6:11] is the sub-list for method output_type
+	1,  // [1:6] is the sub-list for method input_type
+	1,  // [1:1] is the sub-list for extension type_name
+	1,  // [1:1] is the sub-list for extension extendee
+	0,  // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_gstor_admin_v1_maintenance_proto_init() }
@@ -931,7 +1232,7 @@ func file_gstor_admin_v1_maintenance_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gstor_admin_v1_maintenance_proto_rawDesc), len(file_gstor_admin_v1_maintenance_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

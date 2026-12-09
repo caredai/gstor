@@ -830,6 +830,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/gstor.storage.v1.GetBucketSizesResponse'
+  /v1/iceberg:reclaimShardSlots:
+    post:
+      tags:
+        - MaintenanceService
+      summary: ReclaimIcebergShardSlots
+      description: |-
+        Queues a run that frees the warehouse slots of Iceberg tables that
+         exist neither in their tenant database nor in the upstream catalog,
+         one batch of allocations per job. A dry run only counts them; the run
+         ID correlates its log lines. Multi-tenant servers with an Iceberg
+         catalog only (FAILED_PRECONDITION).
+      operationId: gstor.admin.v1.MaintenanceService.ReclaimIcebergShardSlots
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/gstor.admin.v1.ReclaimIcebergShardSlotsRequest'
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.ReclaimIcebergShardSlotsResponse'
   /v1/lifecycle:run:
     post:
       tags:
@@ -1695,6 +1720,47 @@ components:
       title: QueueStats
       additionalProperties: false
       description: The job counts of a queue.
+    gstor.admin.v1.ReclaimIcebergShardSlotsRequest:
+      type: object
+      properties:
+        dry_run:
+          type: boolean
+          title: dry_run
+          description: Whether to only count the reclaimable slots; true when unset.
+        tenant_id:
+          type: string
+          title: tenant_id
+          maxLength: 255
+          minLength: 1
+          description: Narrows the run to a tenant.
+        shard_id:
+          exclusiveMinimum: 0
+          type: string
+          title: shard_id
+          format: int64
+          description: Narrows the run to a shard.
+        after_reservation_id:
+          type: string
+          title: after_reservation_id
+          format: uuid
+          description: Starts the run after this reservation ID.
+      title: ReclaimIcebergShardSlotsRequest
+      additionalProperties: false
+      description: The request of ReclaimIcebergShardSlots.
+    gstor.admin.v1.ReclaimIcebergShardSlotsResponse:
+      type: object
+      properties:
+        run_id:
+          type: string
+          title: run_id
+          description: The run ID.
+        dry_run:
+          type: boolean
+          title: dry_run
+          description: Whether the run only counts.
+      title: ReclaimIcebergShardSlotsResponse
+      additionalProperties: false
+      description: The response of ReclaimIcebergShardSlots.
     gstor.admin.v1.ReplayDeadLettersRequest:
       type: object
       properties:

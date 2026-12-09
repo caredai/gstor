@@ -47,6 +47,18 @@ service MaintenanceService {
       body: "*"
     };
   }
+
+  // Queues a run that frees the warehouse slots of Iceberg tables that
+  // exist neither in their tenant database nor in the upstream catalog,
+  // one batch of allocations per job. A dry run only counts them; the run
+  // ID correlates its log lines. Multi-tenant servers with an Iceberg
+  // catalog only (FAILED_PRECONDITION).
+  rpc ReclaimIcebergShardSlots(ReclaimIcebergShardSlotsRequest) returns (ReclaimIcebergShardSlotsResponse) {
+    option (google.api.http) = {
+      post: "/v1/iceberg:reclaimShardSlots"
+      body: "*"
+    };
+  }
 }
 
 // The job counts of a queue.
@@ -134,4 +146,27 @@ message MigrateTenantsRequest {}
 message MigrateTenantsResponse {
   // How many tenant migrations were queued.
   int32 scheduled = 1;
+}
+
+// The request of ReclaimIcebergShardSlots.
+message ReclaimIcebergShardSlotsRequest {
+  // Whether to only count the reclaimable slots; true when unset.
+  bool dry_run = 1;
+  // Narrows the run to a tenant.
+  string tenant_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  // Narrows the run to a shard.
+  int64 shard_id = 3 [(buf.validate.field).int64.gt = 0];
+  // Starts the run after this reservation ID.
+  string after_reservation_id = 4 [(buf.validate.field).string.uuid = true];
+}
+
+// The response of ReclaimIcebergShardSlots.
+message ReclaimIcebergShardSlotsResponse {
+  // The run ID.
+  string run_id = 1;
+  // Whether the run only counts.
+  bool dry_run = 2;
 }

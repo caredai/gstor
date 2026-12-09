@@ -4,6 +4,7 @@ import (
 	"context"
 	"iter"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 
@@ -31,6 +32,9 @@ type Maintenance struct {
 	// Outdated yields the tenants to migrate; nil on a single-tenant
 	// server.
 	Outdated func(ctx context.Context) iter.Seq2[string, error]
+	// IcebergReclaim reports whether the server reclaims Iceberg shard
+	// slots: a multi-tenant server with an Iceberg catalog.
+	IcebergReclaim bool
 }
 
 var _ adminv1connect.MaintenanceServiceHandler = (*Maintenance)(nil)
@@ -147,4 +151,19 @@ func (m *Maintenance) MigrateTenants(ctx context.Context, _ *adminv1.MigrateTena
 		return nil, err
 	}
 	return adminv1.MigrateTenantsResponse_builder{Scheduled: i32(n)}.Build(), nil
+}
+
+// ReclaimIcebergShardSlots implements MaintenanceService.
+func (m *Maintenance) ReclaimIcebergShardSlots(ctx context.Context, req *adminv1.ReclaimIcebergShardSlotsRequest) (*adminv1.ReclaimIcebergShardSlotsResponse, error) {
+	if !m.IcebergReclaim {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "only a multi-tenant server with an Iceberg catalog reclaims shard slots")
+	}
+	job := core.IcebergReclaimJob{
+		RunID: core.NewUUID(), DryRun: !req.HasDryRun() || req.GetDryRun(),
+		Tenant: req.GetTenantId(), Shard: req.GetShardId(), After: strings.ToLower(req.GetAfterReservationId()),
+	}
+	if err := m.Queue.Insert(ctx, job); err != nil {
+		return nil, err
+	}
+	return adminv1.ReclaimIcebergShardSlotsResponse_builder{RunId: &job.RunID, DryRun: &job.DryRun}.Build(), nil
 }
