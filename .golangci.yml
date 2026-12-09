@@ -67,6 +67,7 @@ linters:
             - github.com/caredai/gstor/libs/tusproto
             - github.com/caredai/gstor/libs/s3xml
             - github.com/caredai/gstor/libs/token
+            - github.com/caredai/gstor/libs/vector
         # core: the domain; pure libraries only.
         core:
           list-mode: lax
@@ -86,6 +87,7 @@ linters:
             - github.com/caredai/gstor/libs/tusproto
             - github.com/caredai/gstor/libs/s3xml
             - github.com/caredai/gstor/libs/token
+            - github.com/caredai/gstor/libs/vector
             - github.com/caredai/gstor/libs/sigv4
         # storage: the services; core and pure libraries.
         storage:
@@ -107,6 +109,7 @@ linters:
             - github.com/caredai/gstor/libs/tusproto
             - github.com/caredai/gstor/libs/s3xml
             - github.com/caredai/gstor/libs/token
+            - github.com/caredai/gstor/libs/vector
             - github.com/caredai/gstor/libs/sigv4
         # Infrastructure: core and pure libraries; dockertest only from
         # libs/store/pgtest (see dockertest-tests-only).
@@ -137,6 +140,7 @@ linters:
             - github.com/caredai/gstor/libs/tusproto
             - github.com/caredai/gstor/libs/s3xml
             - github.com/caredai/gstor/libs/token
+            - github.com/caredai/gstor/libs/vector
             - github.com/caredai/gstor/libs/sigv4
         dockertest:
           list-mode: lax
