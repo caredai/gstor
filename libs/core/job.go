@@ -21,6 +21,7 @@ const (
 	JobWebhook               = "webhook"
 	JobObjectDelete          = "object_delete"
 	JobObjectDeleteAllBefore = "object_delete_all_before"
+	JobObjectBackup          = "object_backup"
 	JobPurgeCache            = "purge_cdn_cache"
 	JobLifecycleTenantWake   = "lifecycle_tenant_wake"
 	JobLifecycleBucketRun    = "lifecycle_bucket_run"
@@ -132,3 +133,17 @@ type LifecycleBucketRunJob struct {
 
 // Kind implements Job.
 func (LifecycleBucketRunJob) Kind() string { return JobLifecycleBucketRun }
+
+// ObjectBackupJob copies the bytes of an object version no row references
+// to its backup location, naming.Location.Backup, and with DeleteOriginal
+// then deletes them.
+type ObjectBackupJob struct {
+	Tenant         string
+	BucketID       string
+	Name           string
+	Version        string
+	DeleteOriginal bool
+}
+
+// Kind implements Job.
+func (ObjectBackupJob) Kind() string { return JobObjectBackup }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -129,6 +130,27 @@ func (c *scoped) Caller(ctx context.Context, fn func(context.Context, core.Tx) e
 
 func (c *scoped) Service(ctx context.Context, fn func(context.Context, core.Tx) error) error {
 	return c.run(ctx, true, fn)
+}
+
+func (c *scoped) ScanVersions(_ context.Context, bucketID string) iter.Seq2[core.VersionKey, error] {
+	c.s.mu.Lock()
+	var out []core.VersionKey
+	for _, o := range c.s.st.objects {
+		if o.BucketID == bucketID && !o.IsDeleteMarker {
+			out = append(out, core.VersionKey{Name: o.Name, Version: o.Version, Size: o.Size(), CreatedAt: o.CreatedAt})
+		}
+	}
+	c.s.mu.Unlock()
+	slices.SortFunc(out, func(a, b core.VersionKey) int {
+		return strings.Compare(a.Name+"/"+a.Version, b.Name+"/"+b.Version)
+	})
+	return func(yield func(core.VersionKey, error) bool) {
+		for _, k := range out {
+			if !yield(k, nil) {
+				return
+			}
+		}
+	}
 }
 
 func (c *scoped) run(ctx context.Context, service bool, fn func(context.Context, core.Tx) error) error {

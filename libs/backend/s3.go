@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"net/url"
 	"slices"
@@ -457,6 +458,26 @@ func (b *S3) DeletePrefix(ctx context.Context, prefix string) error {
 		}
 	}
 	return nil
+}
+
+// List implements core.Backend.
+func (b *S3) List(ctx context.Context, prefix string) iter.Seq2[core.BackendObject, error] {
+	return func(yield func(core.BackendObject, error) bool) {
+		p := s3.NewListObjectsV2Paginator(b.client, &s3.ListObjectsV2Input{Bucket: aws.String(b.cfg.Bucket), Prefix: aws.String(prefix)})
+		for p.HasMorePages() {
+			page, err := p.NextPage(ctx)
+			if err != nil {
+				yield(core.BackendObject{}, fmt.Errorf("backend: list %s: %w", prefix, err))
+				return
+			}
+			for _, o := range page.Contents {
+				obj := core.BackendObject{Key: aws.ToString(o.Key), Size: aws.ToInt64(o.Size), LastModified: aws.ToTime(o.LastModified).UTC()}
+				if !yield(obj, nil) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // CreateMultipart implements core.Backend.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -71,6 +72,47 @@ func (s *scoped) Caller(ctx context.Context, fn func(context.Context, core.Tx) e
 
 func (s *scoped) Service(ctx context.Context, fn func(context.Context, core.Tx) error) error {
 	return s.run(ctx, core.RoleService, fn)
+}
+
+// errStopScan ends a scan its consumer stopped.
+var errStopScan = errors.New("scan stopped")
+
+func (s *scoped) ScanVersions(ctx context.Context, bucketID string) iter.Seq2[core.VersionKey, error] {
+	return func(yield func(core.VersionKey, error) bool) {
+		opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+		err := pgx.BeginTxFunc(ctx, s.db.pool, opts, func(tx pgx.Tx) error {
+			c := &conn{q: tx, scope: s.scope, tenant: s.db.tenant}
+			if err := c.setup(ctx, core.RoleService, 0); err != nil {
+				return err
+			}
+			// A scan reads the whole bucket.
+			if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 0`); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx, `SELECT name, version, coalesce((metadata ->> 'size')::bigint, 0), created_at
+				FROM storage.objects
+				WHERE bucket_id = $1 AND NOT is_delete_marker
+				ORDER BY (name || '/' || version) COLLATE "C"`, bucketID)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var k core.VersionKey
+				if err := rows.Scan(&k.Name, &k.Version, &k.Size, &k.CreatedAt); err != nil {
+					return err
+				}
+				k.CreatedAt = k.CreatedAt.UTC()
+				if !yield(k, nil) {
+					return errStopScan
+				}
+			}
+			return rows.Err()
+		})
+		if err != nil && !errors.Is(err, errStopScan) {
+			yield(core.VersionKey{}, mapError(err))
+		}
+	}
 }
 
 func (s *scoped) run(ctx context.Context, role string, fn func(context.Context, core.Tx) error) error {

@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"iter"
 	"time"
 
 	"github.com/caredai/gstor/libs/delivery"
@@ -55,6 +56,14 @@ type DeleteResult struct {
 	Err error
 }
 
+// BackendObject is a key a backend holds.
+type BackendObject struct {
+	// Key is the backend key, as naming.Location.BackendKey spells it.
+	Key          string
+	Size         int64
+	LastModified time.Time
+}
+
 // Backend stores object bytes. Every key is a naming.Location; the backend
 // never sees bucket rows or versioning rules.
 type Backend interface {
@@ -66,6 +75,9 @@ type Backend interface {
 	Delete(ctx context.Context, locs ...naming.Location) ([]DeleteResult, error)
 	// DeletePrefix removes every key that starts with prefix.
 	DeletePrefix(ctx context.Context, prefix string) error
+	// List yields the keys that start with prefix, in byte order. In-flight
+	// multipart uploads are not keys.
+	List(ctx context.Context, prefix string) iter.Seq2[BackendObject, error]
 
 	CreateMultipart(ctx context.Context, loc naming.Location, opts PutOptions) (uploadID string, err error)
 	UploadPart(ctx context.Context, loc naming.Location, uploadID string, part int, body io.Reader, size int64) (eTag string, err error)

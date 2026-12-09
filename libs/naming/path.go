@@ -62,6 +62,16 @@ func (l Location) Prefix() string {
 	return l.Tenant + "/" + l.Bucket + "/"
 }
 
+// Backup returns the location the bytes of l are backed up to before an
+// orphan scan deletes them: the backend key __internal/<backend key>,
+// outside every tenant, since tenant IDs never start with '_'.
+func (l Location) Backup() Location {
+	return Location{Tenant: BackupTenant, Bucket: l.Tenant, Key: l.Bucket + "/" + l.Key, Version: l.Version}
+}
+
+// BackupTenant is the first segment of every backup key.
+const BackupTenant = "__internal"
+
 // ParseBackendKey splits a backend key of a versioned object back into its
 // location. Tenant and bucket names contain no '/', and the version is the
 // last segment, so the split is unambiguous.

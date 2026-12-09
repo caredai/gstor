@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -119,5 +120,42 @@ func TestBucketSizes(t *testing.T) {
 			}
 			return nil
 		})
+	}
+}
+
+func TestScanVersions(t *testing.T) {
+	e := newEnv(t)
+	e.bucket(t, "v", core.VersioningEnabled)
+	e.must(t, func(ctx context.Context, tx core.Tx) error {
+		for _, n := range []string{"a", "a!b", "a", "z"} {
+			w := write("v", n, "")
+			w.Version = n + "-" + strconv.Itoa(len(n))
+			if n == "a" {
+				w.Version = core.NewUUID()
+			}
+			if _, err := tx.WriteObject(ctx, w, core.VersioningEnabled); err != nil {
+				return err
+			}
+		}
+		_, err := tx.DeleteCurrent(ctx, "v", []string{"z"}, core.DeleteOptions{Status: core.VersioningEnabled})
+		return err
+	})
+	var got []string
+	for k, err := range e.db.Scoped(core.Scope{}).ScanVersions(t.Context(), "v") {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if k.Size != 1 || k.CreatedAt.IsZero() {
+			t.Errorf("ScanVersions %s = %+v", k.Name, k)
+		}
+		got = append(got, k.Name)
+	}
+	// Backend key order: "a!b/…" before "a/…"; the delete marker of z is
+	// left out, its version is not.
+	if want := []string{"a!b", "a", "a", "z"}; !slices.Equal(got, want) {
+		t.Errorf("ScanVersions = %v, want = %v", got, want)
+	}
+	for range e.db.Scoped(core.Scope{}).ScanVersions(t.Context(), "v") {
+		break
 	}
 }

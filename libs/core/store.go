@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"iter"
 	"time"
 
 	"github.com/caredai/gstor/libs/lifecycle"
@@ -22,6 +23,20 @@ type Store interface {
 	Service(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
 	// TenantID returns the tenant the store belongs to.
 	TenantID() string
+	// ScanVersions yields, as the service role, the versions of a bucket
+	// that hold bytes, that is all rows but delete markers, in the byte
+	// order of name + "/" + version: the order of their backend keys. It
+	// reads one snapshot on a connection of its own, so the consumer may use
+	// the store meanwhile.
+	ScanVersions(ctx context.Context, bucketID string) iter.Seq2[VersionKey, error]
+}
+
+// VersionKey is an object version as a scan of its bytes sees it.
+type VersionKey struct {
+	Name      string
+	Version   string
+	Size      int64
+	CreatedAt time.Time
 }
 
 // Lock is a row lock taken by a read.

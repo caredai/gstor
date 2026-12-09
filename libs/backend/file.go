@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -358,6 +360,50 @@ func uploadDir(id string) (string, error) {
 }
 
 func partName(dir string, n int) string { return fmt.Sprintf("%s/part-%05d", dir, n) }
+
+// tempFile matches the names tempName makes.
+var tempFile = regexp.MustCompile(`^\.[0-9a-f]{16}\.tmp$`)
+
+// List implements core.Backend. It reads the whole listing before yielding,
+// since directory order is not key order.
+func (f *File) List(_ context.Context, prefix string) iter.Seq2[core.BackendObject, error] {
+	return func(yield func(core.BackendObject, error) bool) {
+		dir, _ := path.Split(prefix)
+		top := path.Clean(dataDir + "/" + dir)
+		var out []core.BackendObject
+		err := fs.WalkDir(f.root.FS(), top, func(name string, d fs.DirEntry, err error) error {
+			if errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll
+			}
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || tempFile.MatchString(d.Name()) {
+				return nil
+			}
+			key := strings.TrimPrefix(name, dataDir+"/")
+			if !strings.HasPrefix(key, prefix) {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			out = append(out, core.BackendObject{Key: key, Size: info.Size(), LastModified: info.ModTime().UTC()})
+			return nil
+		})
+		if err != nil {
+			yield(core.BackendObject{}, fmt.Errorf("backend: list %s: %w", prefix, err))
+			return
+		}
+		slices.SortFunc(out, func(a, b core.BackendObject) int { return strings.Compare(a.Key, b.Key) })
+		for _, o := range out {
+			if !yield(o, nil) {
+				return
+			}
+		}
+	}
+}
 
 // CreateMultipart implements core.Backend.
 func (f *File) CreateMultipart(_ context.Context, _ naming.Location, opts core.PutOptions) (string, error) {

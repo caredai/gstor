@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -323,4 +324,39 @@ func TestFileKeys(t *testing.T) {
 			t.Errorf("Put of key %q succeeded, want an error", key)
 		}
 	}
+}
+
+func TestList(t *testing.T) {
+	each(t, func(t *testing.T, b core.Backend) {
+		ctx := t.Context()
+		// "a!b/1" sorts before "a/1" in byte order, though the directory
+		// a sorts before a!b.
+		for _, l := range []naming.Location{loc("a", "1"), loc("a!b", "1"), loc("a/c", "2"), loc("z", "1")} {
+			put(t, b, l, "xy")
+		}
+		put(t, b, naming.Location{Tenant: "t", Bucket: "bb", Key: "a", Version: "1"}, "x")
+		if _, err := b.CreateMultipart(ctx, loc("m", "1"), core.PutOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for o, err := range b.List(ctx, "t/b/") {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.Size != 2 || o.LastModified.IsZero() {
+				t.Errorf("List %s = %+v", o.Key, o)
+			}
+			got = append(got, o.Key)
+		}
+		want := []string{"t/b/a!b/1", "t/b/a/1", "t/b/a/c/2", "t/b/z/1"}
+		if !slices.Equal(got, want) {
+			t.Errorf("List = %v, want = %v", got, want)
+		}
+		for range b.List(ctx, "t/b/") {
+			break // stopping early is allowed
+		}
+		for o, err := range b.List(ctx, "t/none/") {
+			t.Errorf("List of an empty prefix = %+v, %v", o, err)
+		}
+	})
 }

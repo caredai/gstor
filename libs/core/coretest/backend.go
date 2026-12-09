@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"iter"
 	"maps"
 	"net/http"
 	"slices"
@@ -176,6 +177,29 @@ func (b *Backend) DeletePrefix(_ context.Context, prefix string) error {
 		}
 	}
 	return nil
+}
+
+// List implements core.Backend.
+func (b *Backend) List(_ context.Context, prefix string) iter.Seq2[core.BackendObject, error] {
+	b.mu.Lock()
+	var out []core.BackendObject
+	for _, k := range slices.Sorted(maps.Keys(b.blobs)) {
+		if strings.HasPrefix(k, prefix) {
+			o := core.BackendObject{Key: k, Size: int64(len(b.blobs[k].data))}
+			if lm := b.blobs[k].md.LastModified; lm != nil {
+				o.LastModified = *lm
+			}
+			out = append(out, o)
+		}
+	}
+	b.mu.Unlock()
+	return func(yield func(core.BackendObject, error) bool) {
+		for _, o := range out {
+			if !yield(o, nil) {
+				return
+			}
+		}
+	}
 }
 
 // CreateMultipart implements core.Backend.
