@@ -83,3 +83,50 @@ CREATE TRIGGER s3_credentials_notify AFTER INSERT OR UPDATE OR DELETE ON control
     FOR EACH ROW EXECUTE FUNCTION control.notify_tenant_change();
 CREATE TRIGGER signing_keys_notify AFTER INSERT OR UPDATE OR DELETE ON control.signing_keys
     FOR EACH ROW EXECUTE FUNCTION control.notify_tenant_change();
+
+-- Shards: the engine buckets and warehouses that host tenants' vector
+-- indexes and Iceberg tables. Each has capacity slots; a resource holds a
+-- slot through a reservation, pending until the resource exists and then
+-- confirmed. A pending reservation whose lease ran out holds nothing.
+CREATE TABLE control.shards (
+    id bigserial PRIMARY KEY,
+    kind text NOT NULL,
+    shard_key text NOT NULL,
+    capacity integer NOT NULL DEFAULT 10000,
+    next_slot integer NOT NULL DEFAULT 0,
+    status text NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'draining', 'disabled')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT shards_key UNIQUE (kind, shard_key),
+    CONSTRAINT shards_capacity CHECK (capacity >= next_slot)
+);
+
+CREATE TABLE control.shard_slots (
+    shard_id bigint NOT NULL REFERENCES control.shards (id) ON DELETE CASCADE,
+    slot_no integer NOT NULL,
+    tenant_id text,
+    -- Set once the slot's reservation is confirmed.
+    resource_id text,
+    PRIMARY KEY (shard_id, slot_no)
+);
+CREATE INDEX shard_slots_resource ON control.shard_slots (tenant_id, resource_id)
+    WHERE resource_id IS NOT NULL;
+CREATE INDEX shard_slots_free ON control.shard_slots (shard_id, slot_no)
+    WHERE resource_id IS NULL;
+
+CREATE TABLE control.shard_reservations (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    kind text NOT NULL,
+    tenant_id text NOT NULL,
+    resource_id text NOT NULL,
+    shard_id bigint NOT NULL,
+    slot_no integer NOT NULL,
+    status text NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+    lease_expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT shard_reservations_slot UNIQUE (shard_id, slot_no),
+    CONSTRAINT shard_reservations_resource UNIQUE (tenant_id, kind, resource_id),
+    FOREIGN KEY (shard_id, slot_no) REFERENCES control.shard_slots (shard_id, slot_no)
+        ON DELETE RESTRICT
+);
