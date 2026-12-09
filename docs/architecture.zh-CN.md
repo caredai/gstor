@@ -22,7 +22,7 @@
   - CDN 清除；
   - 管理操作；
   - 单租户与多租户部署；
-  - Iceberg 目录与向量存储桶（第 5 阶段）。
+  - Iceberg 目录与向量存储桶。
 - **PostgreSQL 行级安全（RLS）是授权模型。**
   - 存储桶与对象行存放在租户数据库中。
   - 请求以调用者的角色和 JWT 声明运行，由租户自己的 RLS 策略决定访问权限。
@@ -97,7 +97,7 @@ tools/
   nx-go/           推断 Go 项目的 Nx 插件
 ```
 
-`libs/vector`（纯库）校验向量请求，并把元数据过滤条件转换为 SQL。`storage.Vectors` 实现向量存储桶用例；pgvector 引擎在 `store` 中，S3 Vectors 引擎在 `backend` 中，分片目录在 `store/control` 中。后续阶段会加入 `libs/iceberg`（REST 目录代理）。
+`libs/vector`（纯库）校验向量请求，并把元数据过滤条件转换为 SQL。`storage.Vectors` 实现向量存储桶用例；pgvector 引擎在 `store` 中，S3 Vectors 引擎在 `backend` 中，分片目录在 `store/control` 中。`storage.Iceberg` 基于 `core.IcebergCatalog` 实现分析存储桶用例，`backend` 以 Iceberg REST 目录客户端实现该接口；仓库槽位与向量索引一样分片。
 
 ### 3.2 依赖方向
 
@@ -130,6 +130,8 @@ apps/server ──► storage ──► core ──► 纯库
 | 渲染 | `/v1/render/...` | 原始字节 | `net/http` |
 | S3 | `/s3/...`（前缀可配置） | S3 REST + XML，SigV4 | `net/http` |
 | TUS | `/upload/resumable/...` | TUS 1.0.0 | `net/http` |
+| 向量 | `/vector/<Operation>` | JSON，JWT 或 SigV4 | `net/http` |
+| Iceberg | `/iceberg/bucket`、`/iceberg/v1/{prefix}/...` | Iceberg REST 目录 JSON | `net/http` |
 | 管理后台 | 管理端口 | Connect + REST、NDJSON | Connect、`net/http`（见 §4.6） |
 | 健康检查与指标 | `/healthz`、`/metrics` | | `net/http` |
 
@@ -219,7 +221,7 @@ apps/server ──► storage ──► core ──► 纯库
 - `buckets`、`objects`、`s3_multipart_uploads` 和 `s3_multipart_uploads_parts`；
 - `job_outbox`，即 §9 的事务性发件箱；
 - `bucket_lifecycle_states`，即每个存储桶的生命周期调度与进度（§8）；
-- 分析与向量相关的表（第 5 阶段）。
+- 分析存储桶、Iceberg 命名空间与表、向量相关的表。
 
 [domain.zh-CN.md](domain.zh-CN.md) 描述了每张表。保护性触发器保留在数据库中：
 - 在 API 作用域之外，禁止对 buckets 或 objects 执行语句级 DELETE。
@@ -235,7 +237,7 @@ apps/server ──► storage ──► core ──► 纯库
 - 租户级 S3 凭证；
 - 租户级 JWKS；
 - 生命周期的租户调度；
-- Iceberg 目录注册表和分片表（第 5 阶段）；
+- Iceberg 仓库与向量索引的分片表；
 - River 任务表。
 
 租户、凭证和密钥的变更会发出 `NOTIFY`，所有服务器随之使其缓存失效。
@@ -292,7 +294,7 @@ type Backend interface {
 | `cdn-purge` | `PurgeCdnCache` | 调用 CDN 清除端点 |
 | `tenant-migrations` | `TenantMigrate` | 迁移租户数据库（见 §6.3、§4.6） |
 | `jwks` | `CreateSigningKey`、`RollSigningKey` | URL 签名密钥管理 |
-| `iceberg`、`vector` | 对账、删除、回收分片槽位 | 第 5 阶段 |
+| `iceberg` | `IcebergCatalogDelete`、`IcebergReclaimShardSlots` | 在上游删除已删除分析存储桶的表；回收表已不存在的仓库槽位，每个作业处理 100 条预留 |
 
 - 必须跟随元数据变更的任务，与该变更在同一事务中插入租户的 `storage.job_outbox`。一个中继把发件箱的行移入控制数据库中的 River 并删除它们，因此尽管两者位于不同数据库，任务存在当且仅当其变更已提交。投递至少一次：插入 River 之后失败的中继事务会再次交出这些行，因此每个工作者都是幂等的。
 - 租户可以禁用选定的事件类型（`disable_events`），从而屏蔽相应的 Webhook。
@@ -313,7 +315,7 @@ type Backend interface {
 
 ### 11.2 配置
 - 配置从 `GSTOR_*` 环境变量和可选的 YAML 文件读取。每个设置只有一个名字，没有备用别名。
-- 分组：服务器、租户、数据库、认证、上传、TUS、S3 协议、后端、图片变换、限流、CDN、生命周期、队列、Webhook、遥测。
+- 分组：服务器、租户、数据库、认证、上传、TUS、S3 协议、后端、图片变换、限流、CDN、生命周期、队列、Webhook、向量、Iceberg、遥测。
 - [功能对齐 §1.14](parity.zh-CN.md#114-配置) 给出了上游变量到 gstor 设置的映射。
 
 ## 12. 安全与可观测性

@@ -205,8 +205,8 @@
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`、`storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`、`storage.s3.upload`、`storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | done |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |
-| Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned（第 5 阶段） |
-| 向量 | `storage.vector.{bucket.*, index.*, vectors.*}` | planned（第 5 阶段） |
+| Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | done |
+| 向量 | `storage.vector.{bucket.*, index.*, vectors.*}` | done |
 
 ### 1.14 配置
 每个上游环境变量恰好对应一个 gstor 设置。上游的备用别名不会被读取（见 §2）。
@@ -230,7 +230,7 @@
 | 限流 | `RATE_LIMITER_*` | `GSTOR_RATELIMIT_*` |
 | CDN | `CDN_PURGE_ENDPOINT_URL`、`CDN_PURGE_ENDPOINT_KEY` | `GSTOR_CDN_*` |
 | 遥测 | `LOG_LEVEL`、`OTEL_*`、`PROMETHEUS_METRICS_ENABLED` | `GSTOR_LOG_*`、`GSTOR_TELEMETRY_*` |
-| Iceberg、向量 | `ICEBERG_*`、`VECTOR_*` | `GSTOR_ICEBERG_*`、`GSTOR_VECTOR_*`（第 5 阶段） |
+| Iceberg、向量 | `ICEBERG_*`、`VECTOR_*` | `GSTOR_ICEBERG_*`、`GSTOR_VECTOR_*` |
 
 ### 1.15 事件、任务与 Webhook
 
@@ -261,15 +261,17 @@
 | 迁移：运行、重置、状态 | `src/http/routes/admin/migrations.ts` | apps/server | done | `MigrateTenants` 把过期租户排入 `tenant-migrations` 队列；进度即该队列的统计。重置已舍弃（见 §2） |
 | 队列检查与死信重放 | `src/http/routes/admin/queue.ts` | apps/server | done | `GetQueueStats` 与 `ReplayDeadLetters`；一次重放最多移动 10 000 个任务，而非上游的节流轮次，因为 River 的每队列工作者数量已限制负载 |
 | pprof | `src/http/routes/admin/pprof.ts` | apps/server | done | `net/http/pprof` |
+| Iceberg 分片槽位回收 | `src/http/routes/admin/iceberg.ts` | apps/server, libs/jobs | done | `MaintenanceService.ReclaimIcebergShardSlots` 将一次运行加入队列，默认只演练；不再提供孤立目录相关路由，因为目录只存于租户数据库（§3） |
 
 ### 1.18 Iceberg 目录（第 5 阶段）
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 分析存储桶 | `src/storage/protocols/iceberg/` | libs/iceberg | planned | |
-| REST 目录代理（配置、命名空间、表、提交） | `src/http/routes/iceberg/` | libs/iceberg | planned | |
-| 配额（目录、命名空间、表） | 同上 | libs/iceberg | planned | |
-| 分片预留与槽位回收 | `src/internal/sharding/` | libs/iceberg | planned | |
+| 分析存储桶 | `src/storage/protocols/iceberg/` | libs/storage, libs/store | done | `storage.Iceberg`；目录、命名空间和表存于租户数据库；删除目录后由 `iceberg` 作业在上游删除其表 |
+| REST 目录代理（配置、命名空间、表、提交） | `src/http/routes/iceberg/` | libs/backend, apps/server | done | `/iceberg/bucket` 与 `/iceberg/v1/{prefix}/…`，仅限 service 角色；以 SigV4 或 bearer 令牌访问上游 REST 目录；表的请求与响应体原样透传 |
+| 配额（目录、命名空间、表） | 同上 | libs/storage | done | 按租户限制，零表示采用服务器的值（§3） |
+| 分片预留与槽位回收 | `src/internal/sharding/` | libs/store/control, libs/storage, libs/jobs | done | 多租户服务器上按填满优先分配仓库槽位，单租户使用一个固定仓库；回收在 `iceberg` 队列上每批 100 条运行 |
+| 经 S3 访问表数据（`--table-s3` 存储桶） | `src/http/plugins/iceberg.ts`、`src/storage/protocols/s3/` | apps/server | done | get、head、put、分片上传及（启用时的）delete 转到表所在的仓库存储桶；拒绝复制、版本控制与生命周期。需要 S3 后端 |
 
 ### 1.19 向量存储桶（第 5 阶段）
 
@@ -332,6 +334,10 @@
 | 错误状态码 | 数据库超时使用非标准的 `544`；`FeatureNotEnabled` 与 `NotSupported` 同为 409 | `DatabaseTimeout` 返回 `504`；其余错误保持上游的代码与状态码（libs/core） |
 | JWT 角色 | 任意角色字符串都传给 `SET ROLE` | 角色必须是小写 SQL 标识符；拒绝超级用户、`pg_*` 与 `none` 角色 |
 | 事件与字节清理 | 提交后发送 webhook 与 `ObjectAdminDelete`；发送失败只记日志 | 作业与元数据变更在同一事务中入队（River），不会丢失，也不会为回滚的变更发送 |
+| Iceberg 目录登记 | 多租户时目录存于控制数据库（`iceberg_catalogs`），并有孤立目录的管理路由 | 始终存于租户数据库；不存在孤立目录 |
+| Iceberg 配额 | 仅在多租户服务器上执行 | 两种模式都执行；租户限制为零时采用服务器的值 |
+| Iceberg 列表 | 偏移分页 | 按名称的键集分页，返回 `next-page-token` |
+| Iceberg 分片回收 | `POST /tenants/iceberg/reclaim-shard-slots`，一次同步扫描 | `ReclaimIcebergShardSlots` 将作业加入队列；每个作业检查 100 条预留并排入下一个 |
 | 分片上传进度 | `upload_signature` 保存加密的进度，用于检测篡改 | 分片上传表对租户角色不可写，不需要签名；进度在事务中累加并检查 |
 | pgvector 存储 | 独立的向量数据库（`VECTOR_DATABASE_URL`），支持 OrioleDB | 表位于每个租户数据库的 `storage_vectors` 模式中，在索引元数据的事务里创建；`vector_provider` 默认为 `pgvector` |
 | 向量存储桶名称 | 从不校验 | 3 到 63 个 `[a-z0-9-]` 字符，与索引名规则一致 |

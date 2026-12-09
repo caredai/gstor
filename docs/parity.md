@@ -205,8 +205,8 @@
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`, `storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`, `storage.s3.upload`, `storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | done |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |
-| Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned (phase 5) |
-| Vector | `storage.vector.{bucket.*, index.*, vectors.*}` | planned (phase 5) |
+| Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | done |
+| Vector | `storage.vector.{bucket.*, index.*, vectors.*}` | done |
 
 ### 1.14 Configuration
 Each upstream environment variable maps to exactly one gstor setting. Upstream's fallback aliases are not read (§2).
@@ -230,7 +230,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Rate limiting | `RATE_LIMITER_*` | `GSTOR_RATELIMIT_*` |
 | CDN | `CDN_PURGE_ENDPOINT_URL`, `CDN_PURGE_ENDPOINT_KEY` | `GSTOR_CDN_*` |
 | Telemetry | `LOG_LEVEL`, `OTEL_*`, `PROMETHEUS_METRICS_ENABLED` | `GSTOR_LOG_*`, `GSTOR_TELEMETRY_*` |
-| Iceberg, vector | `ICEBERG_*`, `VECTOR_*` | `GSTOR_ICEBERG_*`, `GSTOR_VECTOR_*` (phase 5) |
+| Iceberg, vector | `ICEBERG_*`, `VECTOR_*` | `GSTOR_ICEBERG_*`, `GSTOR_VECTOR_*` |
 
 ### 1.15 Events, Jobs and Webhooks
 
@@ -261,15 +261,17 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Migrations: run, reset, status | `src/http/routes/admin/migrations.ts` | apps/server | done | `MigrateTenants` queues outdated tenants on `tenant-migrations`; progress is that queue's stats. Reset is dropped (§2) |
 | Queue inspection and dead-letter replay | `src/http/routes/admin/queue.ts` | apps/server | done | `GetQueueStats` and `ReplayDeadLetters`; a replay moves up to 10 000 jobs at once instead of upstream's throttled rounds, since River's per-queue workers bound the load |
 | pprof | `src/http/routes/admin/pprof.ts` | apps/server | done | `net/http/pprof` |
+| Iceberg shard slot reclamation | `src/http/routes/admin/iceberg.ts` | apps/server, libs/jobs | done | `MaintenanceService.ReclaimIcebergShardSlots` queues a run, a dry run unless asked; the orphan-catalog routes are dropped, since catalogs live only in the tenant database (§3) |
 
 ### 1.18 Iceberg Catalog (phase 5)
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Analytics buckets | `src/storage/protocols/iceberg/` | libs/iceberg | planned | |
-| REST catalog proxy (config, namespaces, tables, commit) | `src/http/routes/iceberg/` | libs/iceberg | planned | |
-| Quotas (catalogs, namespaces, tables) | same | libs/iceberg | planned | |
-| Shard reservation and slot reclamation | `src/internal/sharding/` | libs/iceberg | planned | |
+| Analytics buckets | `src/storage/protocols/iceberg/` | libs/storage, libs/store | done | `storage.Iceberg`; catalogs, namespaces and tables in the tenant database; a deleted catalog's tables are dropped upstream by an `iceberg` job |
+| REST catalog proxy (config, namespaces, tables, commit) | `src/http/routes/iceberg/` | libs/backend, apps/server | done | `/iceberg/bucket` and `/iceberg/v1/{prefix}/…`, service role only; the upstream REST catalog is reached with SigV4 or a bearer token; table bodies pass through unparsed |
+| Quotas (catalogs, namespaces, tables) | same | libs/storage | done | Per-tenant limits, zero taking the server's (§3) |
+| Shard reservation and slot reclamation | `src/internal/sharding/` | libs/store/control, libs/storage, libs/jobs | done | Fill-first warehouse slots on a multi-tenant server, one fixed warehouse for a single tenant; reclamation runs as batches of 100 on the `iceberg` queue |
+| Table data over S3 (`--table-s3` buckets) | `src/http/plugins/iceberg.ts`, `src/storage/protocols/s3/` | apps/server | done | Get, head, put, multipart and (when enabled) delete go to the table's warehouse bucket; copy, versioning and lifecycle are refused. Needs the S3 backend |
 
 ### 1.19 Vector Buckets (phase 5)
 
@@ -338,6 +340,10 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Vector dimensions | Only the backend checks a vector's length | `PutVectors` and `QueryVectors` check it against the index, answering `400 InvalidParameter` |
 | Vector errors | Fastify body with `statusCode` and `error` | gstor's JSON error body, like the other non-S3 routes |
 | Shard reservations | An expired pending reservation is returned again | An expired reservation is replaced, and its slot is free |
+| Iceberg catalog registry | Multi-tenant catalogs in the control database (`iceberg_catalogs`), with orphan-catalog admin routes | Always in the tenant database; no orphan catalogs to find |
+| Iceberg quotas | Enforced only on a multi-tenant server | Enforced in both modes; a tenant limit of zero takes the server's |
+| Iceberg listings | Offset pages | Keyset pages by name, returning `next-page-token` |
+| Iceberg shard reclamation | `POST /tenants/iceberg/reclaim-shard-slots`, one synchronous scan | `ReclaimIcebergShardSlots` queues a job; each job checks 100 reservations and queues the next |
 | Multipart upload progress | `upload_signature` stores the encrypted progress to detect tampering | The multipart tables are not writable by tenant roles, so no signature; progress is added and checked in a transaction |
 
 ## 4. Upstream Bugs Not Reproduced

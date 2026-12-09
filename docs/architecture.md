@@ -22,7 +22,7 @@ This document describes the system design of gstor. It follows Supabase Storage 
   - CDN purge;
   - admin operations;
   - single- and multi-tenant deployment;
-  - Iceberg catalogs and vector buckets (phase 5).
+  - Iceberg catalogs and vector buckets.
 - **PostgreSQL Row Level Security is the authorization model.**
   - Bucket and object rows live in the tenant's database.
   - Requests run under the caller's role and JWT claims, so the tenant's own RLS policies decide access.
@@ -97,7 +97,7 @@ tools/
   nx-go/           Nx plugin that infers Go projects
 ```
 
-`libs/vector` (pure) validates vector requests and translates metadata filters to SQL. `storage.Vectors` runs the vector bucket use cases; the pgvector engine lives in `store`, the S3 Vectors engine in `backend`, and the shard catalog in `store/control`. A later phase adds `libs/iceberg` (the REST catalog proxy).
+`libs/vector` (pure) validates vector requests and translates metadata filters to SQL. `storage.Vectors` runs the vector bucket use cases; the pgvector engine lives in `store`, the S3 Vectors engine in `backend`, and the shard catalog in `store/control`. `storage.Iceberg` runs the analytics bucket use cases against a `core.IcebergCatalog`, which `backend` implements as a client of an Iceberg REST catalog; warehouse slots are sharded like vector indexes.
 
 ### 3.2 Dependency Direction
 
@@ -130,6 +130,8 @@ One server process serves several surfaces on the public port, plus an admin sur
 | Render | `/v1/render/...` | raw bytes | `net/http` |
 | S3 | `/s3/...` (configurable prefix) | S3 REST + XML, SigV4 | `net/http` |
 | TUS | `/upload/resumable/...` | TUS 1.0.0 | `net/http` |
+| Vectors | `/vector/<Operation>` | JSON, JWT or SigV4 | `net/http` |
+| Iceberg | `/iceberg/bucket`, `/iceberg/v1/{prefix}/...` | Iceberg REST catalog JSON | `net/http` |
 | Admin | admin port | Connect + REST, NDJSON | Connect, `net/http` (§4.6) |
 | Health and metrics | `/healthz`, `/metrics` | | `net/http` |
 
@@ -219,7 +221,7 @@ The `storage` schema holds:
 - `buckets`, `objects`, `s3_multipart_uploads` and `s3_multipart_uploads_parts`;
 - `job_outbox`, the transactional outbox of §9;
 - `bucket_lifecycle_states`, the lifecycle schedule and progress of each bucket (§8);
-- the analytics and vector tables (phase 5).
+- the analytics bucket, Iceberg namespace and table, and vector tables.
 
 [domain.md](domain.md) describes each table. Protective triggers stay in the database:
 - No statement-level DELETE on buckets or objects outside the API scope.
@@ -235,7 +237,7 @@ The control database holds:
 - per-tenant S3 credentials;
 - per-tenant JWKS;
 - the lifecycle tenant schedule;
-- the Iceberg catalog registry and shard tables (phase 5);
+- the shard tables of Iceberg warehouses and vector indexes;
 - the River job tables.
 
 Changes to tenants, credentials and keys emit `NOTIFY`, and every server invalidates its caches.
@@ -292,7 +294,7 @@ type Backend interface {
 | `cdn-purge` | `PurgeCdnCache` | call the CDN purge endpoint |
 | `tenant-migrations` | `TenantMigrate` | migrate a tenant database (§6.3, §4.6) |
 | `jwks` | `CreateSigningKey`, `RollSigningKey` | URL-signing key management |
-| `iceberg`, `vector` | reconcile, delete, reclaim shard slots | phase 5 |
+| `iceberg` | `IcebergCatalogDelete`, `IcebergReclaimShardSlots` | drop a deleted analytics bucket's tables upstream; reclaim warehouse slots whose tables are gone, 100 reservations per job |
 
 - Jobs that must follow a metadata change are inserted in the same transaction as the change, into the tenant's `storage.job_outbox`. A relay moves outbox rows to River in the control database and deletes them, so a job exists if and only if its change committed, even though the two databases differ. Delivery is at least once: a relay transaction that fails after the insert into River hands its rows out again, so every worker is idempotent.
 - A tenant can disable selected event types (`disable_events`), which suppresses the matching webhooks.
@@ -313,7 +315,7 @@ type Backend interface {
 
 ### 11.2 Configuration
 - Configuration is read from `GSTOR_*` environment variables and an optional YAML file. Each setting has one name; there are no fallback aliases.
-- Groups: server, tenancy, database, auth, upload, TUS, S3 protocol, backend, image transformation, rate limiting, CDN, lifecycle, queue, webhooks, telemetry.
+- Groups: server, tenancy, database, auth, upload, TUS, S3 protocol, backend, image transformation, rate limiting, CDN, lifecycle, queue, webhooks, vectors, Iceberg, telemetry.
 - [parity §1.14](parity.md#114-configuration) maps upstream variables to gstor settings.
 
 ## 12. Security and Observability
