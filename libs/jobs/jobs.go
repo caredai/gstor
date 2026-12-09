@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/caredai/gstor/libs/core"
 )
@@ -86,6 +87,8 @@ type Config struct {
 	// schedule is looked at, on top of the wakes that follow changes and
 	// runs; zero means an hour. It applies when Deps.Lifecycle is set.
 	LifecycleScanInterval time.Duration
+	// Middleware wraps job insertion and work, for telemetry.
+	Middleware []rivertype.Middleware
 	// Insert, when true, makes a client that only inserts jobs and runs
 	// none, for processes that relay outboxes without working.
 	Insert bool
@@ -120,6 +123,7 @@ func New(pool *pgxpool.Pool, deps Deps, cfg Config) (*Queue, error) {
 		Logger:            cfg.Logger,
 		FetchPollInterval: cfg.PollInterval,
 		Workers:           river.NewWorkers(),
+		Middleware:        cfg.Middleware,
 	}
 	if cfg.PollInterval > 0 {
 		// River refuses a cooldown longer than the poll interval.
