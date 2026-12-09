@@ -55,17 +55,17 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 对象键校验 | `src/storage/limits.ts` | libs/naming | logic done | |
-| 存储桶名称校验（≤ 100），保留的 Iceberg 后缀 | `src/storage/limits.ts` | libs/naming | logic done | |
-| 路径辅助函数 `foldername`、`filename`、`extension` | `migrations/tenant/0082-inline-path-helper-functions.sql` | libs/naming、libs/store | logic done | Go 与 SQL 实现共用测试用例 |
-| 后端键布局 `<tenant>/<bucket>/<key>/<version>` | `src/storage/backend/adapter.ts` | libs/naming | logic done | |
-| 文件大小字符串解析（`b`、`kb`、`mb`、`gb`） | `src/storage/limits.ts` | libs/media | logic done | |
-| 有效大小限制（存储桶、租户、全局） | `src/storage/limits.ts`、`src/storage/uploader.ts` | libs/media | logic done | |
-| 带通配符的 MIME 允许列表，RFC 9110 媒体类型解析 | `src/storage/validators/mime-type.ts` | libs/media | logic done | |
-| Content-Encoding 校验与归一化 | `src/storage/validators/content-encoding.ts` | libs/media | logic done | |
-| X-Robots-Tag 校验 | `src/storage/validators/x-robots-tag.ts` | libs/media | logic done | `unavailable_after` 只接受一组固定的日期格式，而非 JavaScript `Date` 解析器能解析的所有格式 |
-| 用户元数据：base64 编码的 JSON 请求头，上限 1 MiB | `src/storage/uploader.ts` | libs/media | logic done | |
-| 批量删除上限（默认 1000，可按租户设置） | `src/storage/limits.ts` | libs/core | logic done | |
+| 对象键校验 | `src/storage/limits.ts` | libs/naming | done | |
+| 存储桶名称校验（≤ 100），保留的 Iceberg 后缀 | `src/storage/limits.ts` | libs/naming | done | |
+| 路径辅助函数 `foldername`、`filename`、`extension` | `migrations/tenant/0082-inline-path-helper-functions.sql` | libs/naming、libs/store | done | Go 与 SQL 实现共用测试用例 |
+| 后端键布局 `<tenant>/<bucket>/<key>/<version>` | `src/storage/backend/adapter.ts` | libs/naming | done | |
+| 文件大小字符串解析（`b`、`kb`、`mb`、`gb`） | `src/storage/limits.ts` | libs/media | done | |
+| 有效大小限制（存储桶、租户、全局） | `src/storage/limits.ts`、`src/storage/uploader.ts` | libs/media | done | |
+| 带通配符的 MIME 允许列表，RFC 9110 媒体类型解析 | `src/storage/validators/mime-type.ts` | libs/media | done | |
+| Content-Encoding 校验与归一化 | `src/storage/validators/content-encoding.ts` | libs/media | done | |
+| X-Robots-Tag 校验 | `src/storage/validators/x-robots-tag.ts` | libs/media | done | `unavailable_after` 只接受一组固定的日期格式，而非 JavaScript `Date` 解析器能解析的所有格式 |
+| 用户元数据：base64 编码的 JSON 请求头，上限 1 MiB | `src/storage/uploader.ts` | libs/media | done | |
+| 批量删除上限（默认 1000，可按租户设置） | `src/storage/limits.ts` | libs/core | done | |
 
 ### 1.3 租户
 
@@ -73,24 +73,24 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 由配置构建的单租户模式 | `src/config.ts`、`src/internal/database/tenant.ts` | apps/server | done | |
 | 从转发主机名解析多租户 | `src/http/plugins/tenant-id.ts` | apps/server | done | |
-| 带加密密钥的租户注册表 | `src/internal/database/tenant.ts` | libs/store | logic done | AES-GCM 绑定租户与列；`libs/store/control` |
-| 租户功能开关与限制 | 同上 | libs/core | logic done | |
-| 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | logic done | 监听连接重连时整体丢弃 |
-| 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | logic done | 仅当连接设置改变时重新打开连接池 |
+| 带加密密钥的租户注册表 | `src/internal/database/tenant.ts` | libs/store | done | AES-GCM 绑定租户与列；`libs/store/control` |
+| 租户功能开关与限制 | 同上 | libs/core | done | |
+| 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | done | 监听连接重连时整体丢弃 |
+| 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | done | 仅当连接设置改变时重新打开连接池 |
 | 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | done | `progressive` 在请求发现租户版本落后后于后台迁移；`full_fleet` 在启动时与执行 `gstor migrate` 时迁移所有租户 |
-| 租户级 `disable_events` | `src/internal/queue/middleware.ts` | libs/jobs | logic done | 在 webhook 任务运行时按 `Webhook:<type>` 与 `Webhook:<type>:<bucket>/<name>` 检查 |
+| 租户级 `disable_events` | `src/internal/queue/middleware.ts` | libs/jobs | done | 在 webhook 任务运行时按 `Webhook:<type>` 与 `Webhook:<type>:<bucket>/<name>` 检查 |
 
 ### 1.4 认证与授权
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| JWT 校验：HS256/384/512、RS*、ES*、EdDSA，按 `kid` 选择 JWKS | `src/internal/auth/jwt.ts` | libs/token | logic done | 拒绝 Ed448 密钥：Go 标准库不支持 Ed448 |
-| 与租户绑定的共享签发方（Vercel OIDC 的主体必须是该租户） | `src/internal/auth/jwt.ts` | libs/token | logic done | 签发方前缀通过配置给出，而非硬编码 |
-| 从声明取得角色，拒绝 `none`，拒绝超级用户 | `src/internal/database/pg-connection.ts` | libs/core | logic done | |
-| RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | logic done | |
-| 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | logic done | 用保存点代替抛错回滚 |
-| 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | logic done | 使用类型化的声明，而非任意签名元数据 |
-| 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/store | logic done | 由 `libs/store/control` 同步轮换；退役密钥仍可验证 |
+| JWT 校验：HS256/384/512、RS*、ES*、EdDSA，按 `kid` 选择 JWKS | `src/internal/auth/jwt.ts` | libs/token | done | 拒绝 Ed448 密钥：Go 标准库不支持 Ed448 |
+| 与租户绑定的共享签发方（Vercel OIDC 的主体必须是该租户） | `src/internal/auth/jwt.ts` | libs/token | done | 签发方前缀通过配置给出，而非硬编码 |
+| 从声明取得角色，拒绝 `none`，拒绝超级用户 | `src/internal/database/pg-connection.ts` | libs/core | done | |
+| RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | done | |
+| 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | done | 用保存点代替抛错回滚 |
+| 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | done | 使用类型化的声明，而非任意签名元数据 |
+| 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/store | done | 由 `libs/store/control` 同步轮换；退役密钥仍可验证 |
 | S3 凭证：静态、带声明的租户级凭证、会话令牌 | `src/http/plugins/signature-v4.ts`、`src/storage/protocols/s3/credentials/` | apps/server、libs/store | done | |
 | 管理 API 密钥 | `src/http/plugins/apikey.ts` | apps/server | done | |
 
@@ -120,7 +120,7 @@
 | 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | done | |
 | S3 后端：5 GiB 以内用 PutObject，超出则流式分片上传；批量删除并逐键报告结果；条件读取；预签名读取 | `src/storage/backend/s3/adapter.ts` | libs/backend | done | 在 RustFS 上测试 |
 | 文件后端：原子写入、MD5 ETag、分片、防路径穿越 | `src/storage/backend/file.ts`、`secure-path.ts` | libs/backend | done | 响应头存于 JSON 旁路文件而非扩展属性；路径经由 `os.Root` |
-| 延迟删除后端字节 | `src/storage/events/` | libs/jobs | logic done | 若某行重新引用该版本则跳过 |
+| 延迟删除后端字节 | `src/storage/events/` | libs/jobs | done | 若某行重新引用该版本则跳过 |
 | 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | done | |
 | 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | done | |
 
@@ -137,11 +137,11 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 状态机 DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`、`src/storage/storage.ts` | libs/core、libs/store | logic done | |
-| 各状态下的版本化写入 | `src/storage/database/pg.ts` | libs/store | logic done | |
-| 删除标记 | 同上 | libs/store | logic done | |
-| 删除指定版本并提升 | 同上 | libs/store | logic done | |
-| 功能闸门（租户功能、标准存储桶） | `src/storage/versioning/guards.ts` | libs/storage | logic done | |
+| 状态机 DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`、`src/storage/storage.ts` | libs/core、libs/store | done | |
+| 各状态下的版本化写入 | `src/storage/database/pg.ts` | libs/store | done | |
+| 删除标记 | 同上 | libs/store | done | |
+| 删除指定版本并提升 | 同上 | libs/store | done | |
+| 功能闸门（租户功能、标准存储桶） | `src/storage/versioning/guards.ts` | libs/storage | done | |
 
 ### 1.9 生命周期
 
@@ -236,9 +236,9 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | logic done | `oldObject.metadata` 取被移动对象的元数据；不发送 `sbReqId` |
-| Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | logic done | |
-| 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | logic done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
+| Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` 取被移动对象的元数据；不发送 `sbReqId` |
+| Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | done | |
+| 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
 | 覆盖前备份对象 | 同上 | libs/jobs | planned | |
 | 死信处理与重放 | `src/internal/queue/` | libs/jobs | planned | River 的丢弃任务加上管理端重试 |
 | 队列禁用时的同步回退 | `src/internal/queue/middleware.ts` | libs/jobs | planned | |

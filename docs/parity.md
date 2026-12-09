@@ -55,17 +55,17 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Object key validation | `src/storage/limits.ts` | libs/naming | logic done | |
-| Bucket name validation (≤ 100), reserved Iceberg suffix | `src/storage/limits.ts` | libs/naming | logic done | |
-| Path helpers `foldername`, `filename`, `extension` | `migrations/tenant/0082-inline-path-helper-functions.sql` | libs/naming, libs/store | logic done | Go and SQL implementations share test cases |
-| Backend key layout `<tenant>/<bucket>/<key>/<version>` | `src/storage/backend/adapter.ts` | libs/naming | logic done | |
-| File-size string parsing (`b`, `kb`, `mb`, `gb`) | `src/storage/limits.ts` | libs/media | logic done | |
-| Effective size limit (bucket vs tenant vs global) | `src/storage/limits.ts`, `src/storage/uploader.ts` | libs/media | logic done | |
-| MIME allow-list with wildcards, RFC 9110 media-type parsing | `src/storage/validators/mime-type.ts` | libs/media | logic done | |
-| Content-Encoding validation and normalization | `src/storage/validators/content-encoding.ts` | libs/media | logic done | |
-| X-Robots-Tag validation | `src/storage/validators/x-robots-tag.ts` | libs/media | logic done | `unavailable_after` accepts a fixed set of date layouts instead of JavaScript's `Date` parser |
-| User metadata: base64 JSON header, 1 MiB cap | `src/storage/uploader.ts` | libs/media | logic done | |
-| Delete-many limit (default 1000, per tenant) | `src/storage/limits.ts` | libs/core | logic done | |
+| Object key validation | `src/storage/limits.ts` | libs/naming | done | |
+| Bucket name validation (≤ 100), reserved Iceberg suffix | `src/storage/limits.ts` | libs/naming | done | |
+| Path helpers `foldername`, `filename`, `extension` | `migrations/tenant/0082-inline-path-helper-functions.sql` | libs/naming, libs/store | done | Go and SQL implementations share test cases |
+| Backend key layout `<tenant>/<bucket>/<key>/<version>` | `src/storage/backend/adapter.ts` | libs/naming | done | |
+| File-size string parsing (`b`, `kb`, `mb`, `gb`) | `src/storage/limits.ts` | libs/media | done | |
+| Effective size limit (bucket vs tenant vs global) | `src/storage/limits.ts`, `src/storage/uploader.ts` | libs/media | done | |
+| MIME allow-list with wildcards, RFC 9110 media-type parsing | `src/storage/validators/mime-type.ts` | libs/media | done | |
+| Content-Encoding validation and normalization | `src/storage/validators/content-encoding.ts` | libs/media | done | |
+| X-Robots-Tag validation | `src/storage/validators/x-robots-tag.ts` | libs/media | done | `unavailable_after` accepts a fixed set of date layouts instead of JavaScript's `Date` parser |
+| User metadata: base64 JSON header, 1 MiB cap | `src/storage/uploader.ts` | libs/media | done | |
+| Delete-many limit (default 1000, per tenant) | `src/storage/limits.ts` | libs/core | done | |
 
 ### 1.3 Tenancy
 
@@ -73,24 +73,24 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Single-tenant mode from configuration | `src/config.ts`, `src/internal/database/tenant.ts` | apps/server | done | |
 | Multi-tenant resolution from the forwarded host | `src/http/plugins/tenant-id.ts` | apps/server | done | |
-| Tenant registry with encrypted secrets | `src/internal/database/tenant.ts` | libs/store | logic done | AES-GCM bound to tenant and column; `libs/store/control` |
-| Tenant feature switches and limits | same | libs/core | logic done | |
-| Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | logic done | Dropped whole when the listener reconnects |
-| Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | logic done | A pool reopens only when its connection settings change |
+| Tenant registry with encrypted secrets | `src/internal/database/tenant.ts` | libs/store | done | AES-GCM bound to tenant and column; `libs/store/control` |
+| Tenant feature switches and limits | same | libs/core | done | |
+| Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | done | Dropped whole when the listener reconnects |
+| Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | done | A pool reopens only when its connection settings change |
 | Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | done | `progressive` migrates in the background after a request finds a tenant outdated; `full_fleet` migrates every tenant at startup and on `gstor migrate` |
-| `disable_events` per tenant | `src/internal/queue/middleware.ts` | libs/jobs | logic done | Checked when the webhook job runs, against `Webhook:<type>` and `Webhook:<type>:<bucket>/<name>` |
+| `disable_events` per tenant | `src/internal/queue/middleware.ts` | libs/jobs | done | Checked when the webhook job runs, against `Webhook:<type>` and `Webhook:<type>:<bucket>/<name>` |
 
 ### 1.4 Authentication and Authorization
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| JWT verification: HS256/384/512, RS*, ES*, EdDSA, JWKS by `kid` | `src/internal/auth/jwt.ts` | libs/token | logic done | Ed448 keys are rejected: the Go standard library has no Ed448 |
-| Tenant-bound shared issuers (Vercel OIDC subject must be the tenant) | `src/internal/auth/jwt.ts` | libs/token | logic done | Issuer prefixes are configured, not hard-coded |
-| Role from claims, `none` rejected, super-user rejection | `src/internal/database/pg-connection.ts` | libs/core | logic done | |
-| RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | logic done | |
-| Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | logic done | Savepoint instead of a thrown rollback |
-| Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | logic done | Typed claims instead of arbitrary signed metadata |
-| Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/store | logic done | Rolled synchronously by `libs/store/control`; retired keys still verify |
+| JWT verification: HS256/384/512, RS*, ES*, EdDSA, JWKS by `kid` | `src/internal/auth/jwt.ts` | libs/token | done | Ed448 keys are rejected: the Go standard library has no Ed448 |
+| Tenant-bound shared issuers (Vercel OIDC subject must be the tenant) | `src/internal/auth/jwt.ts` | libs/token | done | Issuer prefixes are configured, not hard-coded |
+| Role from claims, `none` rejected, super-user rejection | `src/internal/database/pg-connection.ts` | libs/core | done | |
+| RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | done | |
+| Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | done | Savepoint instead of a thrown rollback |
+| Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | done | Typed claims instead of arbitrary signed metadata |
+| Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/store | done | Rolled synchronously by `libs/store/control`; retired keys still verify |
 | S3 credentials: static, per-tenant with claims, session token | `src/http/plugins/signature-v4.ts`, `src/storage/protocols/s3/credentials/` | apps/server, libs/store | done | |
 | Admin API keys | `src/http/plugins/apikey.ts` | apps/server | done | |
 
@@ -120,7 +120,7 @@
 | Delete, delete-many | `deleteObject.ts`, `deleteObjects.ts` | libs/storage | done | |
 | S3 backend: PutObject up to 5 GiB, streamed multipart beyond, batched deletes with per-key outcomes, conditional reads, presigned reads | `src/storage/backend/s3/adapter.ts` | libs/backend | done | Tested against RustFS |
 | File backend: atomic writes, MD5 ETags, multipart parts, traversal-safe paths | `src/storage/backend/file.ts`, `secure-path.ts` | libs/backend | done | Headers in a JSON sidecar instead of extended attributes; paths through `os.Root` |
-| Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | logic done | Skipped when a row references the version again |
+| Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | done | Skipped when a row references the version again |
 | Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | done | |
 | Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | done | |
 
@@ -137,11 +137,11 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Status machine DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`, `src/storage/storage.ts` | libs/core, libs/store | logic done | |
-| Versioned write for each status | `src/storage/database/pg.ts` | libs/store | logic done | |
-| Delete markers | same | libs/store | logic done | |
-| Version-specific delete with promotion | same | libs/store | logic done | |
-| Feature gate (tenant feature, standard buckets) | `src/storage/versioning/guards.ts` | libs/storage | logic done | |
+| Status machine DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`, `src/storage/storage.ts` | libs/core, libs/store | done | |
+| Versioned write for each status | `src/storage/database/pg.ts` | libs/store | done | |
+| Delete markers | same | libs/store | done | |
+| Version-specific delete with promotion | same | libs/store | done | |
+| Feature gate (tenant feature, standard buckets) | `src/storage/versioning/guards.ts` | libs/storage | done | |
 
 ### 1.9 Lifecycle
 
@@ -236,9 +236,9 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | logic done | `oldObject.metadata` is the moved object's metadata; `sbReqId` is not sent |
-| Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | logic done | |
-| Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | logic done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
+| Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` is the moved object's metadata; `sbReqId` is not sent |
+| Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | done | |
+| Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
 | Backup object before overwrite | same | libs/jobs | planned | |
 | Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | planned | River's discarded jobs plus an admin retry |
 | Synchronous fallback when the queue is disabled | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
