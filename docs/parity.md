@@ -165,7 +165,7 @@
 | PutObject, POST object (policy) | same | libs/storage | planned | |
 | CopyObject (conditions, metadata directive) | same | libs/storage | planned | |
 | DeleteObject, DeleteObjects | same | libs/storage | planned | |
-| Multipart: Create, UploadPart, UploadPartCopy, Complete, Abort, ListParts, ListMultipartUploads | same | libs/storage | planned | |
+| Multipart: Create, UploadPart, UploadPartCopy, Complete, Abort, ListParts, ListMultipartUploads | same | libs/storage | logic done | |
 | XML error rendering | `src/http/routes/s3/error-handler.ts` | libs/s3xml | logic done | |
 | XML response documents, namespace, `EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`, `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
 | XML request parsing: DOCTYPE, entities, character references, nesting depth, single root | `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
@@ -327,6 +327,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Error statuses | Non-standard `544` for database timeouts; `FeatureNotEnabled` and `NotSupported` share 409 | `DatabaseTimeout` answers `504`; the rest of the catalog keeps upstream codes and statuses (libs/core) |
 | JWT roles | Any role string is passed to `SET ROLE` | Roles must be lowercase SQL identifiers; superuser, `pg_*` and `none` roles are refused |
 | Events and byte cleanup | Webhooks and `ObjectAdminDelete` sent after commit; a failed send is only logged | Jobs are enqueued in the transaction of the metadata change (River), so none is lost or sent for a change that rolled back |
+| Multipart upload progress | `upload_signature` stores the encrypted progress to detect tampering | The multipart tables are not writable by tenant roles, so no signature; progress is added and checked in a transaction |
 
 ## 4. Upstream Bugs Not Reproduced
 

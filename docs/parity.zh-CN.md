@@ -165,7 +165,7 @@
 | PutObject、POST 对象（策略） | 同上 | libs/storage | planned | |
 | CopyObject（条件、元数据指令） | 同上 | libs/storage | planned | |
 | DeleteObject、DeleteObjects | 同上 | libs/storage | planned | |
-| 分片：Create、UploadPart、UploadPartCopy、Complete、Abort、ListParts、ListMultipartUploads | 同上 | libs/storage | planned | |
+| 分片：Create、UploadPart、UploadPartCopy、Complete、Abort、ListParts、ListMultipartUploads | 同上 | libs/storage | logic done | |
 | XML 错误渲染 | `src/http/routes/s3/error-handler.ts` | libs/s3xml | logic done | |
 | XML 响应文档、命名空间、`EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`、`src/http/plugins/xml.ts` | libs/s3xml | logic done | |
 | XML 请求解析：DOCTYPE、实体、字符引用、嵌套深度、单一根元素 | `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
@@ -327,6 +327,7 @@
 | 错误状态码 | 数据库超时使用非标准的 `544`；`FeatureNotEnabled` 与 `NotSupported` 同为 409 | `DatabaseTimeout` 返回 `504`；其余错误保持上游的代码与状态码（libs/core） |
 | JWT 角色 | 任意角色字符串都传给 `SET ROLE` | 角色必须是小写 SQL 标识符；拒绝超级用户、`pg_*` 与 `none` 角色 |
 | 事件与字节清理 | 提交后发送 webhook 与 `ObjectAdminDelete`；发送失败只记日志 | 作业与元数据变更在同一事务中入队（River），不会丢失，也不会为回滚的变更发送 |
+| 分片上传进度 | `upload_signature` 保存加密的进度，用于检测篡改 | 分片上传表对租户角色不可写，不需要签名；进度在事务中累加并检查 |
 
 ## 4. 不复现的上游缺陷
 

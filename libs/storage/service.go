@@ -80,8 +80,9 @@ func (s *Service) loc(bucketID, name, version string) naming.Location {
 	return naming.Location{Tenant: s.tenant.ID, Bucket: bucketID, Key: name, Version: version}
 }
 
-// fileSizeLimit returns the upload limit of a bucket.
-func (s *Service) fileSizeLimit(bucketLimit *int64) int64 {
+// objectSizeLimit returns the object size limit of a bucket: the tenant's
+// limit, lowered by the bucket's.
+func (s *Service) objectSizeLimit(bucketLimit *int64) int64 {
 	limit := s.tenant.Features.FileSizeLimit
 	if limit <= 0 {
 		limit = core.DefaultFileSizeLimit
@@ -89,6 +90,13 @@ func (s *Service) fileSizeLimit(bucketLimit *int64) int64 {
 	if bucketLimit != nil {
 		limit = min(limit, *bucketLimit)
 	}
+	return limit
+}
+
+// fileSizeLimit returns the limit of a single-request upload: the object
+// size limit, lowered by Config.UploadFileSizeLimit.
+func (s *Service) fileSizeLimit(bucketLimit *int64) int64 {
+	limit := s.objectSizeLimit(bucketLimit)
 	if s.cfg.UploadFileSizeLimit > 0 {
 		limit = min(limit, s.cfg.UploadFileSizeLimit)
 	}
