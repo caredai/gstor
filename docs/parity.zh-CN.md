@@ -87,8 +87,8 @@
 | JWT 校验：HS256/384/512、RS*、ES*、EdDSA，按 `kid` 选择 JWKS | `src/internal/auth/jwt.ts` | libs/token | logic done | 拒绝 Ed448 密钥：Go 标准库不支持 Ed448 |
 | 与租户绑定的共享签发方（Vercel OIDC 的主体必须是该租户） | `src/internal/auth/jwt.ts` | libs/token | logic done | 签发方前缀通过配置给出，而非硬编码 |
 | 从声明取得角色，拒绝 `none`，拒绝超级用户 | `src/internal/database/pg-connection.ts` | libs/core | logic done | |
-| RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | planned | |
-| 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | planned | 用保存点代替抛错回滚 |
+| RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | logic done | |
+| 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | logic done | 用保存点代替抛错回滚 |
 | 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | logic done | 使用类型化的声明，而非任意签名元数据 |
 | 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/jobs | planned | 密钥生成与公钥导出已在 libs/token 中完成 |
 | S3 凭证：静态、带声明的租户级凭证、会话令牌 | `src/http/plugins/signature-v4.ts`、`src/storage/protocols/s3/credentials/` | apps/server、libs/store | planned | |
@@ -127,18 +127,18 @@
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 按前缀、搜索、排序、数量、偏移列举 | `listObjects.ts`、`storage.search` | libs/storage、libs/store | planned | |
-| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | planned | 令牌、折叠与分页已在 libs/listing 中完成 |
-| 按名称、`updated_at`、`created_at` 排序 | `search_by_timestamp` | libs/store | planned | |
+| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | logic done | 令牌、折叠与分页已在 libs/listing 中完成 |
+| 按名称、`updated_at`、`created_at` 排序 | `search_by_timestamp` | libs/store | logic done | |
 | 版本与删除标记过滤，由游标锁定 | `src/storage/object.ts` | libs/listing | logic done | |
 
 ### 1.8 版本控制
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 状态机 DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`、`src/storage/storage.ts` | libs/core、libs/store | planned | |
-| 各状态下的版本化写入 | `src/storage/database/pg.ts` | libs/store | planned | |
-| 删除标记 | 同上 | libs/store | planned | |
-| 删除指定版本并提升 | 同上 | libs/store | planned | |
+| 状态机 DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`、`src/storage/storage.ts` | libs/core、libs/store | logic done | |
+| 各状态下的版本化写入 | `src/storage/database/pg.ts` | libs/store | logic done | |
+| 删除标记 | 同上 | libs/store | logic done | |
+| 删除指定版本并提升 | 同上 | libs/store | logic done | |
 | 功能闸门（租户功能、标准存储桶） | `src/storage/versioning/guards.ts` | libs/storage | logic done | |
 
 ### 1.9 生命周期

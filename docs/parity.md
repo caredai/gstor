@@ -87,8 +87,8 @@
 | JWT verification: HS256/384/512, RS*, ES*, EdDSA, JWKS by `kid` | `src/internal/auth/jwt.ts` | libs/token | logic done | Ed448 keys are rejected: the Go standard library has no Ed448 |
 | Tenant-bound shared issuers (Vercel OIDC subject must be the tenant) | `src/internal/auth/jwt.ts` | libs/token | logic done | Issuer prefixes are configured, not hard-coded |
 | Role from claims, `none` rejected, super-user rejection | `src/internal/database/pg-connection.ts` | libs/core | logic done | |
-| RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | planned | |
-| Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | planned | Savepoint instead of a thrown rollback |
+| RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | logic done | |
+| Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | logic done | Savepoint instead of a thrown rollback |
 | Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | logic done | Typed claims instead of arbitrary signed metadata |
 | Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/jobs | planned | Key generation and public-key export are done in libs/token |
 | S3 credentials: static, per-tenant with claims, session token | `src/http/plugins/signature-v4.ts`, `src/storage/protocols/s3/credentials/` | apps/server, libs/store | planned | |
@@ -127,18 +127,18 @@
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | List with prefix, search, sort, limit, offset | `listObjects.ts`, `storage.search` | libs/storage, libs/store | planned | |
-| Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | planned | Tokens, folding and paging are done in libs/listing |
-| Sort by name, `updated_at`, `created_at` | `search_by_timestamp` | libs/store | planned | |
+| Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | logic done | Tokens, folding and paging are done in libs/listing |
+| Sort by name, `updated_at`, `created_at` | `search_by_timestamp` | libs/store | logic done | |
 | Version and delete-marker filters, cursor-locked | `src/storage/object.ts` | libs/listing | logic done | |
 
 ### 1.8 Versioning
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Status machine DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`, `src/storage/storage.ts` | libs/core, libs/store | planned | |
-| Versioned write for each status | `src/storage/database/pg.ts` | libs/store | planned | |
-| Delete markers | same | libs/store | planned | |
-| Version-specific delete with promotion | same | libs/store | planned | |
+| Status machine DISABLED → ENABLED ⇄ SUSPENDED | `migrations/tenant/0074-*`, `src/storage/storage.ts` | libs/core, libs/store | logic done | |
+| Versioned write for each status | `src/storage/database/pg.ts` | libs/store | logic done | |
+| Delete markers | same | libs/store | logic done | |
+| Version-specific delete with promotion | same | libs/store | logic done | |
 | Feature gate (tenant feature, standard buckets) | `src/storage/versioning/guards.ts` | libs/storage | logic done | |
 
 ### 1.9 Lifecycle

@@ -11,7 +11,7 @@
 | 层 | 范围 | 依赖 | 运行条件 |
 | :--- | :--- | :--- | :--- |
 | 单元 | 纯库，使用替身的领域服务 | 无 | 始终 |
-| 存储 | SQL 模式、RLS 策略、sqlc 查询、版本化写入、列举函数 | PostgreSQL 容器 | 设置 `-short` 或无 Docker 时跳过 |
+| 存储 | SQL 模式、RLS 策略、查询、版本化写入、列举函数 | PostgreSQL 容器 | 设置 `-short` 或无 Docker 时跳过 |
 | 后端 | S3 与文件后端 | RustFS 容器、临时目录 | 设置 `-short` 或无 Docker 时跳过 |
 | 服务器 | 端到端的 HTTP、S3、TUS 与 Connect 处理函数 | PostgreSQL、RustFS、imgproxy 容器 | 设置 `-short` 或无 Docker 时跳过 |
 | 协议一致性 | 官方 AWS SDK for Go v2 与 TUS 客户端对运行中的服务器测试 | 同服务器层 | CI |

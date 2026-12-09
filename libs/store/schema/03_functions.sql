@@ -1,0 +1,145 @@
+-- Path helpers for RLS policies. They are IMMUTABLE SQL functions, so the
+-- planner inlines them.
+CREATE FUNCTION storage.foldername(name text)
+    RETURNS text[]
+    LANGUAGE sql
+    IMMUTABLE
+    PARALLEL SAFE
+AS $$
+    SELECT (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1]
+$$;
+
+CREATE FUNCTION storage.filename(name text)
+    RETURNS text
+    LANGUAGE sql
+    IMMUTABLE
+    PARALLEL SAFE
+AS $$
+    SELECT (string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)]
+$$;
+
+CREATE FUNCTION storage.extension(name text)
+    RETURNS text
+    LANGUAGE sql
+    IMMUTABLE
+    PARALLEL SAFE
+AS $$
+    SELECT reverse(split_part(reverse((string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)]), '.', 1))
+$$;
+
+-- The operation of the request, as the store sets it on each transaction.
+CREATE FUNCTION storage.operation()
+    RETURNS text
+    LANGUAGE sql
+    STABLE
+AS $$
+    SELECT current_setting('storage.operation', true)
+$$;
+
+-- storage.allow_only_operation reports whether the request's operation is
+-- the given one; the "storage." prefix is optional on both sides.
+CREATE FUNCTION storage.allow_only_operation(expected_operation text)
+    RETURNS boolean
+    LANGUAGE sql
+    STABLE
+AS $$
+    SELECT CASE
+        WHEN coalesce(expected_operation, '') = '' THEN false
+        ELSE coalesce(
+            regexp_replace(storage.operation(), '^storage\.', '')
+                = regexp_replace(expected_operation, '^storage\.', ''),
+            false)
+    END
+$$;
+
+-- storage.allow_any_operation reports whether the request's operation is
+-- one of the given ones.
+CREATE FUNCTION storage.allow_any_operation(expected_operations text[])
+    RETURNS boolean
+    LANGUAGE sql
+    STABLE
+AS $$
+    SELECT EXISTS (
+        SELECT
+        FROM unnest(expected_operations) AS expected_operation
+        WHERE coalesce(expected_operation, '') <> ''
+          AND regexp_replace(storage.operation(), '^storage\.', '')
+              = regexp_replace(expected_operation, '^storage\.', '')
+    )
+$$;
+
+-- A bucket never returns to DISABLED, and a DISABLED bucket can only be
+-- ENABLED.
+CREATE FUNCTION storage.enforce_versioning_status_transition()
+    RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.versioning_status = OLD.versioning_status THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.versioning_status = 'DISABLED'
+        OR (OLD.versioning_status = 'DISABLED' AND NEW.versioning_status = 'SUSPENDED') THEN
+        RAISE EXCEPTION 'Cannot transition bucket versioning status from % to %',
+            OLD.versioning_status, NEW.versioning_status
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'buckets_versioning_transition';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER enforce_versioning_status_transition
+    BEFORE UPDATE OF versioning_status ON storage.buckets
+    FOR EACH ROW
+    EXECUTE FUNCTION storage.enforce_versioning_status_transition();
+
+-- Lifecycle columns are written by the service role (or the table owner)
+-- only. The trigger runs AFTER the row passed the caller's RLS policies,
+-- so the store recognizes its error, PST01, as "the caller may update the
+-- bucket" when it probes a lifecycle write.
+CREATE FUNCTION storage.protect_lifecycle_columns()
+    RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF current_user::text <> 'service_role'
+        AND current_user::text <> (SELECT tableowner FROM pg_tables
+                                   WHERE schemaname = 'storage' AND tablename = 'buckets') THEN
+        RAISE EXCEPTION 'Only the service role can change the lifecycle configuration'
+            USING ERRCODE = 'PST01', CONSTRAINT = 'protect_lifecycle_columns';
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER protect_lifecycle_columns
+    AFTER UPDATE OF lifecycle_configuration, lifecycle_configuration_generation ON storage.buckets
+    FOR EACH ROW
+    EXECUTE FUNCTION storage.protect_lifecycle_columns();
+
+-- Statement-level DELETE of buckets and objects outside the API: a DELETE
+-- must come from a transaction the store opened, which sets
+-- storage.allow_delete_query.
+CREATE FUNCTION storage.protect_delete()
+    RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF coalesce(current_setting('storage.allow_delete_query', true), '') <> 'true' THEN
+        RAISE EXCEPTION 'Direct deletion from storage tables is not allowed. Use the Storage API instead.'
+            USING HINT = 'This prevents accidental data loss from orphaned objects.',
+                  ERRCODE = '42501';
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER protect_buckets_delete
+    BEFORE DELETE ON storage.buckets
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION storage.protect_delete();
+
+CREATE TRIGGER protect_objects_delete
+    BEFORE DELETE ON storage.objects
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION storage.protect_delete();

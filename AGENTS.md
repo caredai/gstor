@@ -29,7 +29,7 @@ The S3 and TUS surfaces follow their public protocols. Everything else, includin
 
 ## Environment and Common Commands
 
-Tool versions are pinned in `mise.toml`: go, node, pnpm, buf, golangci-lint, sqlc.
+Tool versions are pinned in `mise.toml`: go, node, pnpm, buf, golangci-lint.
 
 ```bash
 mise install            # Install the pinned toolchain
@@ -97,7 +97,7 @@ Every Go module also works without Nx: `cd libs/sigv4 && mise exec -- go test ./
 - The SQL schema in `libs/store/schema/` is the single source of truth. Migrations are generated from it. **Merged migrations are never modified.**
 - **Pre-release rule**: until the first public release, nothing is kept for compatibility. The schema changes in place, and the migrations may be squashed back into one baseline.
 - Requests run in a transaction scoped to the caller's role and claims, so that RLS applies ([architecture §5](docs/architecture.md#5-authorization)). Only privileged internal work uses the service scope.
-- Expose only the repository interfaces from `libs/core` upward. sqlc and pgx types stay inside `libs/store`.
+- Expose only the repository interfaces from `libs/core` upward. pgx types stay inside `libs/store`.
 
 ## Testing Conventions
 - Prefer table-driven tests. Failure messages use `got = …, want = …`.

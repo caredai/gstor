@@ -29,7 +29,7 @@ S3 与 TUS 接口遵循各自的公开协议。其余部分，包括管理 API�
 
 ## 环境与常用命令
 
-工具版本固定在 `mise.toml` 中：go、node、pnpm、buf、golangci-lint、sqlc。
+工具版本固定在 `mise.toml` 中：go、node、pnpm、buf、golangci-lint。
 
 ```bash
 mise install            # 安装固定版本的工具链
@@ -97,7 +97,7 @@ pnpm nx show projects                              # 列出项目（名称即目
 - `libs/store/schema/` 中的 SQL 模式是唯一的事实来源，迁移由它生成。**已合并的迁移永不修改。**
 - **发布前规则**：在第一次公开发布之前，不为兼容保留任何东西。模式可以原地修改，迁移也可以重新压缩成一个基线。
 - 请求在一个按调用者角色和声明划定作用域的事务中运行，以便 RLS 生效（见[架构 §5](docs/architecture.zh-CN.md#5-授权)）。只有特权的内部工作才使用服务作用域。
-- 只向上暴露 `libs/core` 中的仓储接口。sqlc 和 pgx 的类型留在 `libs/store` 内部。
+- 只向上暴露 `libs/core` 中的仓储接口。pgx 的类型留在 `libs/store` 内部。
 
 ## 测试约定
 - 优先使用表驱动测试。失败信息采用 `got = …, want = …` 格式。

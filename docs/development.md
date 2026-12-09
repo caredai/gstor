@@ -16,7 +16,6 @@
 | pnpm | 12.11.2 | installing Nx |
 | buf | 1.73.0 | Protobuf lint and generation |
 | golangci-lint | 2.14.0 | lint and formatting checks |
-| sqlc | 1.31.1 | query code generation in `libs/store` |
 
 ```bash
 mise install
@@ -55,7 +54,6 @@ pnpm nx graph
 | Generator | Source | Output | Command |
 | :--- | :--- | :--- | :--- |
 | buf | `libs/proto/gstor/**/*.proto` | `libs/proto/gen/`, `libs/proto/descriptor/gstor.binpb` | `pnpm nx run proto:generate` |
-| sqlc | `libs/store/schema/`, `libs/store/queries/` | `libs/store/internal/db/` | `pnpm nx run store:generate` |
 
 - Generated code is committed.
 - CI regenerates it and fails on any difference.

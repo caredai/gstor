@@ -55,7 +55,7 @@ gstor is licensed under Apache-2.0, the same license as Supabase Storage. NOTICE
 | Language | Go 1.27, `CGO_ENABLED=0` | |
 | HTTP | `net/http` with routing patterns | Plain handlers for the data plane, S3, TUS and render |
 | Management API | Protobuf (edition 2023) + Connect, REST through Vanguard | Buckets, signing, lifecycle, admin |
-| Database | PostgreSQL 15+ via pgx v5; queries via sqlc | RLS on every tenant table |
+| Database | PostgreSQL 15+ via pgx v5; hand-written SQL | RLS on every tenant table |
 | Migrations | Versioned SQL generated from `libs/store/schema` | One baseline; upstream's 82 migrations are not replayed |
 | Jobs | River | Webhooks, deferred deletes, lifecycle, CDN purge, tenant migrations |
 | Object backends | AWS SDK for Go v2 (S3-compatible), local filesystem | |
@@ -86,7 +86,7 @@ libs/
   token/           JWT verification, JWKS, signed-URL tokens                          (pure)
   core/            entities, errors, operations, repository and backend interfaces
   storage/         services: upload, download, copy, move, delete, versioning, lifecycle executor
-  store/           PostgreSQL: schema, sqlc queries, RLS scope, tenant registry, migrations
+  store/           PostgreSQL: schema, queries, RLS scope, tenant registry, migrations
   backend/         object backends: s3, file
   jobs/            River queues and workers
   webhooks/        webhook delivery
@@ -192,6 +192,7 @@ Tenant policies can use the SQL helpers `storage.foldername`, `storage.filename`
 ### 5.3 Writes Through the Service Role
 - Reads and listings run as the caller, so RLS SELECT policies filter rows.
 - A write is first *probed* as the caller: it runs inside a savepoint that is always rolled back. That way RLS INSERT, UPDATE and DELETE policies decide. The real write then runs under the service role.
+- Caller and service role share one transaction: the store switches `role` per statement. Writes made as the caller never use `RETURNING`; the row is read back as the service role, so a policy that allows a write without a read does not fail it.
 - Bulk and internal work always uses the service scope: lifecycle runs, deferred deletes, the orphan scanner.
 
 ## 6. Storage
@@ -199,6 +200,7 @@ Tenant policies can use the SQL helpers `storage.foldername`, `storage.filename`
 ### 6.1 Tenant Database
 The `storage` schema holds:
 - `buckets`, `objects`, `s3_multipart_uploads` and `s3_multipart_uploads_parts`;
+- `job_outbox`, the transactional outbox of §9;
 - `bucket_lifecycle_states` and `lifecycle_abandoned_artifacts`;
 - the analytics and vector tables (phase 5).
 
@@ -272,7 +274,7 @@ type Backend interface {
 | `jwks` | `CreateSigningKey`, `RollSigningKey` | URL-signing key management |
 | `iceberg`, `vector` | reconcile, delete, reclaim shard slots | phase 5 |
 
-- Jobs that must follow a metadata change are inserted in the same transaction as the change.
+- Jobs that must follow a metadata change are inserted in the same transaction as the change, into the tenant's `storage.job_outbox`. A relay moves outbox rows to River in the control database and deletes them, so a job exists if and only if its change committed, even though the two databases differ.
 - A tenant can disable selected event types (`disable_events`), which suppresses the matching webhooks.
 - **Webhook events**: `ObjectCreated:Put`, `ObjectCreated:Post`, `ObjectCreated:Copy`, `ObjectCreated:Move`, `ObjectRemoved:Delete`, `ObjectRemoved:Move`, `ObjectPromoted:Delete` and `ObjectPromoted:Move`.
 

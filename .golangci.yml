@@ -107,6 +107,36 @@ linters:
             - github.com/caredai/gstor/libs/s3xml
             - github.com/caredai/gstor/libs/token
             - github.com/caredai/gstor/libs/sigv4
+        # Infrastructure: core and pure libraries; dockertest only from
+        # libs/store/pgtest (see dockertest-tests-only).
+        infrastructure:
+          list-mode: lax
+          files:
+            - "**/libs/store/**"
+            - "**/libs/backend/**"
+            - "**/libs/jobs/**"
+            - "**/libs/webhooks/**"
+          deny:
+            - pkg: github.com/caredai/gstor
+              desc: "infrastructure depends only on core and pure libraries"
+          allow:
+            - "$gostd"
+            - github.com/caredai/gstor/libs/store
+            - github.com/caredai/gstor/libs/backend
+            - github.com/caredai/gstor/libs/jobs
+            - github.com/caredai/gstor/libs/webhooks
+            - github.com/caredai/gstor/libs/dockertest
+            - github.com/caredai/gstor/libs/core
+            - github.com/caredai/gstor/libs/naming
+            - github.com/caredai/gstor/libs/media
+            - github.com/caredai/gstor/libs/delivery
+            - github.com/caredai/gstor/libs/lifecycle
+            - github.com/caredai/gstor/libs/listing
+            - github.com/caredai/gstor/libs/transform
+            - github.com/caredai/gstor/libs/tusproto
+            - github.com/caredai/gstor/libs/s3xml
+            - github.com/caredai/gstor/libs/token
+            - github.com/caredai/gstor/libs/sigv4
         dockertest:
           list-mode: lax
           files: ["**/libs/dockertest/**"]

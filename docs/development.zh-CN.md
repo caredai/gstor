@@ -16,7 +16,6 @@
 | pnpm | 12.11.2 | 安装 Nx |
 | buf | 1.73.0 | Protobuf 检查与生成 |
 | golangci-lint | 2.14.0 | 代码检查与格式检查 |
-| sqlc | 1.31.1 | `libs/store` 中的查询代码生成 |
 
 ```bash
 mise install
@@ -55,7 +54,6 @@ pnpm nx graph
 | 生成器 | 源 | 输出 | 命令 |
 | :--- | :--- | :--- | :--- |
 | buf | `libs/proto/gstor/**/*.proto` | `libs/proto/gen/`、`libs/proto/descriptor/gstor.binpb` | `pnpm nx run proto:generate` |
-| sqlc | `libs/store/schema/`、`libs/store/queries/` | `libs/store/internal/db/` | `pnpm nx run store:generate` |
 
 - 生成的代码会提交到仓库。
 - CI 会重新生成，若有任何差异则失败。

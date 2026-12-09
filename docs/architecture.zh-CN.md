@@ -55,7 +55,7 @@ gstor 使用 Apache-2.0 许可证，与 Supabase Storage 相同。NOTICE 中注�
 | 语言 | Go 1.27，`CGO_ENABLED=0` | |
 | HTTP | 使用路由模式的 `net/http` | 数据平面、S3、TUS 和渲染用普通处理函数 |
 | 管理 API | Protobuf（edition 2023）+ Connect，经 Vanguard 提供 REST | 存储桶、签名、生命周期、管理 |
-| 数据库 | PostgreSQL 15+，通过 pgx v5；查询用 sqlc | 每张租户表都启用 RLS |
+| 数据库 | PostgreSQL 15+，通过 pgx v5；手写 SQL | 每张租户表都启用 RLS |
 | 迁移 | 由 `libs/store/schema` 生成的版本化 SQL | 一个基线；不重放上游的 82 个迁移 |
 | 任务 | River | Webhook、延迟删除、生命周期、CDN 清除、租户迁移 |
 | 对象后端 | AWS SDK for Go v2（兼容 S3）、本地文件系统 | |
@@ -86,7 +86,7 @@ libs/
   token/           JWT 校验、JWKS、签名 URL 令牌                              （纯）
   core/            实体、错误、操作、仓储与后端接口
   storage/         服务：上传、下载、复制、移动、删除、版本控制、生命周期执行器
-  store/           PostgreSQL：模式、sqlc 查询、RLS 作用域、租户注册表、迁移
+  store/           PostgreSQL：模式、查询、RLS 作用域、租户注册表、迁移
   backend/         对象后端：s3、file
   jobs/            River 队列与工作者
   webhooks/        Webhook 投递
@@ -192,6 +192,7 @@ apps/server ──► storage ──► core ──► 纯库
 ### 5.3 通过服务角色写入
 - 读取和列举以调用者身份运行，因此由 RLS 的 SELECT 策略过滤行。
 - 写操作先以调用者身份*试探*：它在一个总会回滚的保存点中运行，这样由 RLS 的 INSERT、UPDATE 和 DELETE 策略做出判断。真正的写入随后以服务角色执行。
+- 调用者与服务角色共享同一个事务：存储层按语句切换 `role`。以调用者身份执行的写入从不使用 `RETURNING`；行由服务角色读回，因此允许写入但不允许读取的策略不会使其失败。
 - 批量和内部工作始终使用服务作用域：生命周期运行、延迟删除、孤儿扫描。
 
 ## 6. 存储
@@ -199,6 +200,7 @@ apps/server ──► storage ──► core ──► 纯库
 ### 6.1 租户数据库
 `storage` 模式包含：
 - `buckets`、`objects`、`s3_multipart_uploads` 和 `s3_multipart_uploads_parts`；
+- `job_outbox`，即 §9 的事务性发件箱；
 - `bucket_lifecycle_states` 和 `lifecycle_abandoned_artifacts`；
 - 分析与向量相关的表（第 5 阶段）。
 
@@ -272,7 +274,7 @@ type Backend interface {
 | `jwks` | `CreateSigningKey`、`RollSigningKey` | URL 签名密钥管理 |
 | `iceberg`、`vector` | 对账、删除、回收分片槽位 | 第 5 阶段 |
 
-- 必须跟随元数据变更的任务，与该变更在同一事务中插入。
+- 必须跟随元数据变更的任务，与该变更在同一事务中插入租户的 `storage.job_outbox`。一个中继把发件箱的行移入控制数据库中的 River 并删除它们，因此尽管两者位于不同数据库，任务存在当且仅当其变更已提交。
 - 租户可以禁用选定的事件类型（`disable_events`），从而屏蔽相应的 Webhook。
 - **Webhook 事件**：`ObjectCreated:Put`、`ObjectCreated:Post`、`ObjectCreated:Copy`、`ObjectCreated:Move`、`ObjectRemoved:Delete`、`ObjectRemoved:Move`、`ObjectPromoted:Delete` 和 `ObjectPromoted:Move`。
 

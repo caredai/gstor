@@ -11,7 +11,7 @@
 | Layer | Scope | Dependencies | Runs |
 | :--- | :--- | :--- | :--- |
 | Unit | Pure libraries, domain services with fakes | none | always |
-| Store | SQL schema, RLS policies, sqlc queries, versioned writes, listing functions | PostgreSQL container | skipped with `-short` or without Docker |
+| Store | SQL schema, RLS policies, queries, versioned writes, listing functions | PostgreSQL container | skipped with `-short` or without Docker |
 | Backend | S3 and file backends | RustFS container, temp directories | skipped with `-short` or without Docker |
 | Server | HTTP, S3, TUS and Connect handlers end to end | PostgreSQL, RustFS, imgproxy containers | skipped with `-short` or without Docker |
 | Protocol conformance | Official AWS SDK for Go v2 and a TUS client against a running server | as server | CI |

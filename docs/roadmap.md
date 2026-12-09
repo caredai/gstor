@@ -13,7 +13,7 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | 0. Foundations | Monorepo, Nx plugin, mise, CI, lint rules, `libs/dockertest`, documents | done |
 | 1. Pure libraries | `sigv4`, `naming`, `media`, `delivery`, `listing`, `lifecycle`, `transform`, `tusproto`, `s3xml`, `token` | done |
 | 2. Domain core | `core` entities, errors and interfaces; `storage` services against fakes | logic done |
-| 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | planned |
+| 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | in progress |
 | 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | planned |
 | 5. Analytics and vectors | Iceberg REST catalog proxy, sharding, vector buckets (S3 Vectors, pgvector) | planned |
 | 6. Beyond parity | Conformance suites against AWS SDKs, performance work, deployment artifacts | planned |
@@ -44,3 +44,16 @@ The services are tested against the in-memory fakes of `libs/core/coretest`. The
 | storage: upload, download, info, copy, move, delete, listing | logic done |
 | storage: S3 multipart uploads | logic done |
 | storage: signed URLs and signed upload URLs | logic done |
+
+## Phase 3 status
+
+Integration tests run against PostgreSQL and RustFS containers.
+
+| Library | Status |
+| :--- | :--- |
+| store: schema, RLS scope, probes, versioned writes, listing, multipart, job outbox, migrations | logic done |
+| store: tenant registry, connection pools, control database | planned |
+| backend | planned |
+| jobs | planned |
+| webhooks | planned |
+| proto | planned |

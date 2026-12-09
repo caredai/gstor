@@ -1,0 +1,87 @@
+-- Buckets.
+CREATE TABLE storage.buckets (
+    id text PRIMARY KEY,
+    name text NOT NULL,
+    owner_id text,
+    public boolean NOT NULL DEFAULT false,
+    file_size_limit bigint,
+    allowed_mime_types text[],
+    type text NOT NULL DEFAULT 'STANDARD'
+        CHECK (type IN ('STANDARD', 'ANALYTICS', 'VECTOR')),
+    versioning_status text NOT NULL DEFAULT 'DISABLED'
+        CHECK (versioning_status IN ('DISABLED', 'ENABLED', 'SUSPENDED')),
+    lifecycle_configuration jsonb,
+    lifecycle_configuration_generation uuid,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT buckets_versioning_standard
+        CHECK (versioning_status = 'DISABLED' OR type = 'STANDARD')
+);
+
+CREATE UNIQUE INDEX buckets_name ON storage.buckets (name);
+
+-- Objects: one row per version. The current version of a key has
+-- archived_at NULL; the null version has is_versioned false.
+CREATE TABLE storage.objects (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    bucket_id text NOT NULL REFERENCES storage.buckets (id),
+    name text COLLATE "C" NOT NULL,
+    version text NOT NULL,
+    owner_id text,
+    metadata jsonb,
+    user_metadata jsonb,
+    archived_at timestamptz,
+    is_delete_marker boolean NOT NULL DEFAULT false,
+    is_versioned boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    last_accessed_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT objects_version UNIQUE (bucket_id, name, version)
+);
+
+CREATE UNIQUE INDEX objects_current ON storage.objects (bucket_id, name)
+    WHERE archived_at IS NULL;
+CREATE UNIQUE INDEX objects_null_version ON storage.objects (bucket_id, name)
+    WHERE NOT is_versioned;
+CREATE INDEX objects_versions ON storage.objects (bucket_id, name, archived_at DESC NULLS FIRST, version);
+CREATE INDEX objects_noncurrent ON storage.objects (bucket_id, archived_at)
+    WHERE archived_at IS NOT NULL;
+CREATE INDEX objects_created_at ON storage.objects (bucket_id, created_at);
+CREATE INDEX objects_updated_at ON storage.objects (bucket_id, updated_at);
+
+-- S3 multipart uploads.
+CREATE TABLE storage.s3_multipart_uploads (
+    id text PRIMARY KEY,
+    bucket_id text NOT NULL REFERENCES storage.buckets (id),
+    key text COLLATE "C" NOT NULL,
+    version text NOT NULL,
+    owner_id text,
+    in_progress_size bigint NOT NULL DEFAULT 0,
+    metadata jsonb,
+    user_metadata jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX s3_multipart_uploads_list ON storage.s3_multipart_uploads (bucket_id, key, id);
+
+CREATE TABLE storage.s3_multipart_uploads_parts (
+    upload_id text NOT NULL REFERENCES storage.s3_multipart_uploads (id) ON DELETE CASCADE,
+    part_number integer NOT NULL CHECK (part_number BETWEEN 1 AND 10000),
+    bucket_id text NOT NULL,
+    key text COLLATE "C" NOT NULL,
+    version text NOT NULL,
+    size bigint NOT NULL,
+    etag text NOT NULL,
+    owner_id text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (upload_id, part_number)
+);
+
+-- Jobs queued with a metadata change: the transactional outbox. A relay
+-- moves them to the job queue once the transaction has committed.
+CREATE TABLE storage.job_outbox (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind text NOT NULL,
+    payload jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);

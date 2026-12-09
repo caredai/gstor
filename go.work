@@ -11,6 +11,7 @@ use (
 	./libs/s3xml
 	./libs/sigv4
 	./libs/storage
+	./libs/store
 	./libs/token
 	./libs/transform
 	./libs/tusproto
