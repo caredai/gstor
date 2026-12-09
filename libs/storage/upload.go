@@ -181,6 +181,17 @@ func (s *Service) canWrite(ctx context.Context, tx core.Tx, w core.ObjectWrite, 
 func (s *Service) commitWrite(ctx context.Context, w core.ObjectWrite, upsert bool, uploadType core.UploadType, created, replaced core.EventType) (Uploaded, error) {
 	var up Uploaded
 	err := s.store.Service(ctx, func(ctx context.Context, tx core.Tx) error {
+		var err error
+		up, err = s.commitWriteTx(ctx, tx, w, upsert, uploadType, created, replaced)
+		return err
+	})
+	return up, err
+}
+
+// commitWriteTx is commitWrite in a service transaction.
+func (s *Service) commitWriteTx(ctx context.Context, tx core.Tx, w core.ObjectWrite, upsert bool, uploadType core.UploadType, created, replaced core.EventType) (Uploaded, error) {
+	var up Uploaded
+	err := func() error {
 		if err := tx.LockObjects(ctx, []core.ObjectKey{{BucketID: w.BucketID, Name: w.Name}}, s.cfg.LockTimeout); err != nil {
 			return err
 		}
@@ -226,6 +237,6 @@ func (s *Service) commitWrite(ctx context.Context, w core.ObjectWrite, upsert bo
 			jobs = append(jobs, s.deleteJob(w.BucketID, w.Name, freed.Version))
 		}
 		return tx.Enqueue(ctx, jobs...)
-	})
+	}()
 	return up, err
 }

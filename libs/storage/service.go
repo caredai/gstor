@@ -32,6 +32,9 @@ type Config struct {
 	// EmptyBucketMax is the most objects EmptyBucket accepts; zero means
 	// DefaultEmptyBucketMax.
 	EmptyBucketMax int
+	// ResumablePartSize is the backend part size of resumable uploads;
+	// zero means DefaultResumablePartSize.
+	ResumablePartSize int64
 	// Logger receives failures that do not fail the request.
 	Logger *slog.Logger
 }
