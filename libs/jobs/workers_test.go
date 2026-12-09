@@ -384,3 +384,57 @@ func TestNewArgs(t *testing.T) {
 		t.Errorf("InsertOpts = %+v", o)
 	}
 }
+
+type icebergFake struct {
+	deleted []string
+	runs    []core.IcebergReclaimJob
+	next    string
+}
+
+func (f *icebergFake) DeleteCatalog(_ context.Context, tenant, catalog string) error {
+	f.deleted = append(f.deleted, tenant+"/"+catalog)
+	return nil
+}
+
+func (f *icebergFake) Reclaim(_ context.Context, j core.IcebergReclaimJob) (string, error) {
+	f.runs = append(f.runs, j)
+	return f.next, nil
+}
+
+func TestIcebergWorkers(t *testing.T) {
+	e := newEnv(t)
+	if err := (&catalogDeleteWorker{deps: e.deps}).Work(t.Context(), job(core.IcebergCatalogDeleteJob{Tenant: "t", CatalogID: "c"})); err != nil {
+		t.Errorf("delete without iceberg: %v", err)
+	}
+	f := &icebergFake{next: "r9"}
+	e.deps.Iceberg = f
+	if err := (&catalogDeleteWorker{deps: e.deps}).Work(t.Context(), job(core.IcebergCatalogDeleteJob{Tenant: "t", CatalogID: "c"})); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.deleted) != 1 || f.deleted[0] != "t/c" {
+		t.Errorf("deleted = %v, want = [t/c]", f.deleted)
+	}
+	var got []river.InsertManyParams
+	w := &reclaimWorker{deps: e.deps, insert: func(_ context.Context, p []river.InsertManyParams) error {
+		got = append(got, p...)
+		return nil
+	}}
+	if err := w.Work(t.Context(), job(core.IcebergReclaimJob{RunID: "run", DryRun: true})); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("inserted = %v, want = one continuation", got)
+	}
+	a := got[0].Args.(rawArgs)
+	if a.Kind() != core.JobIcebergReclaim || a.InsertOpts().Queue != QueueIceberg ||
+		string(a.payload) != `{"RunID":"run","DryRun":true,"After":"r9"}` {
+		t.Errorf("continuation = %s %s", a.Kind(), a.payload)
+	}
+	f.next, got = "", nil
+	if err := w.Work(t.Context(), job(core.IcebergReclaimJob{RunID: "run", After: "r9"})); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("inserted = %v after the last batch", got)
+	}
+}

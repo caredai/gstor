@@ -26,6 +26,8 @@ var queues = map[string]string{
 	core.JobLifecycleTenantWake:   QueueLifecycle,
 	core.JobLifecycleBucketRun:    QueueLifecycle,
 	jobLifecycleScan:              QueueLifecycle,
+	core.JobIcebergCatalogDelete:  QueueIceberg,
+	core.JobIcebergReclaim:        QueueIceberg,
 }
 
 // rawArgs is a job in its JSON encoding, as the outbox holds it.

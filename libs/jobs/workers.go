@@ -428,3 +428,63 @@ func (w *migrateWorker) Work(ctx context.Context, j *river.Job[core.TenantMigrat
 	}
 	return nil
 }
+
+// catalogDeleteWorker deletes a deleted analytics bucket's catalog.
+type catalogDeleteWorker struct {
+	river.WorkerDefaults[core.IcebergCatalogDeleteJob]
+	deps Deps
+}
+
+func (w *catalogDeleteWorker) NextRetry(j *river.Job[core.IcebergCatalogDeleteJob]) time.Time {
+	return cleanupBackoff.next(time.Now(), j.Attempt)
+}
+
+func (w *catalogDeleteWorker) Timeout(*river.Job[core.IcebergCatalogDeleteJob]) time.Duration {
+	return 10 * time.Minute
+}
+
+func (w *catalogDeleteWorker) Work(ctx context.Context, j *river.Job[core.IcebergCatalogDeleteJob]) error {
+	if w.deps.Iceberg == nil {
+		return nil
+	}
+	if err := w.deps.Iceberg.DeleteCatalog(ctx, j.Args.Tenant, j.Args.CatalogID); err != nil {
+		return fmt.Errorf("delete iceberg catalog %s/%s: %w", j.Args.Tenant, j.Args.CatalogID, err)
+	}
+	return nil
+}
+
+// reclaimWorker works one batch of a shard slot reclaim run and queues the
+// next.
+type reclaimWorker struct {
+	river.WorkerDefaults[core.IcebergReclaimJob]
+	deps   Deps
+	insert func(ctx context.Context, params []river.InsertManyParams) error
+}
+
+func (w *reclaimWorker) NextRetry(j *river.Job[core.IcebergReclaimJob]) time.Time {
+	return defaultBackoff.next(time.Now(), j.Attempt)
+}
+
+func (w *reclaimWorker) Timeout(*river.Job[core.IcebergReclaimJob]) time.Duration {
+	return 10 * time.Minute
+}
+
+func (w *reclaimWorker) Work(ctx context.Context, j *river.Job[core.IcebergReclaimJob]) error {
+	if w.deps.Iceberg == nil {
+		return nil
+	}
+	next, err := w.deps.Iceberg.Reclaim(ctx, j.Args)
+	if err != nil {
+		return fmt.Errorf("reclaim iceberg shard slots (run %s): %w", j.Args.RunID, err)
+	}
+	if next == "" {
+		return nil
+	}
+	cont := j.Args
+	cont.After = next
+	a, err := argsOf(cont)
+	if err != nil {
+		return err
+	}
+	return inserter(w.insert).insert(ctx, river.InsertManyParams{Args: a})
+}

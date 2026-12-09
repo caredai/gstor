@@ -24,12 +24,15 @@ const (
 	QueueObjectDelete = "object-delete"
 	QueueCDNPurge     = "cdn-purge"
 	QueueLifecycle    = "lifecycle"
+	// QueueIceberg deletes Iceberg catalogs and reclaims their shard
+	// slots.
+	QueueIceberg = "iceberg"
 	// QueueTenantMigrations migrates tenant databases.
 	QueueTenantMigrations = "tenant-migrations"
 )
 
 // Queues lists every queue, in name order.
-var Queues = []string{QueueCDNPurge, QueueLifecycle, QueueObjectDelete, QueueTenantMigrations, QueueWebhooks}
+var Queues = []string{QueueCDNPurge, QueueIceberg, QueueLifecycle, QueueObjectDelete, QueueTenantMigrations, QueueWebhooks}
 
 // Migrator migrates tenant databases.
 type Migrator interface {
@@ -70,8 +73,19 @@ type Lifecycle interface {
 	RunBucket(ctx context.Context, tenantID, bucketID string) (again bool, next time.Time, err error)
 }
 
+// Iceberg deletes Iceberg catalogs and reclaims their shard slots.
+type Iceberg interface {
+	// DeleteCatalog drops a deleted analytics bucket's tables and removes
+	// it.
+	DeleteCatalog(ctx context.Context, tenantID, catalogID string) error
+	// Reclaim works one batch of a reclaim run and returns where the next
+	// starts: empty after the last.
+	Reclaim(ctx context.Context, job core.IcebergReclaimJob) (next string, err error)
+}
+
 // Deps are what the workers act on. Sender, Purger and Lifecycle may be
-// nil: their jobs are then dropped, as when no webhook URL is configured.
+// nil, and so may Iceberg: their jobs are then dropped, as when no
+// webhook URL is configured.
 // Without a Migrator, as on a single-tenant server, the tenant-migrations
 // queue is not worked.
 type Deps struct {
@@ -81,6 +95,7 @@ type Deps struct {
 	Purger    Purger
 	Lifecycle Lifecycle
 	Migrator  Migrator
+	Iceberg   Iceberg
 }
 
 // Config holds the queue settings.
@@ -160,6 +175,8 @@ func New(pool *pgxpool.Pool, deps Deps, cfg Config) (*Queue, error) {
 	river.AddWorker(rc.Workers, &bucketRunWorker{deps: deps, logger: cfg.Logger})
 	river.AddWorker(rc.Workers, &scanWorker{deps: deps})
 	river.AddWorker(rc.Workers, &migrateWorker{deps: deps})
+	river.AddWorker(rc.Workers, &catalogDeleteWorker{deps: deps})
+	river.AddWorker(rc.Workers, &reclaimWorker{deps: deps})
 	if deps.Lifecycle != nil && !cfg.Insert {
 		rc.PeriodicJobs = []*river.PeriodicJob{river.NewPeriodicJob(
 			river.PeriodicInterval(cmp.Or(cfg.LifecycleScanInterval, time.Hour)),
@@ -173,6 +190,7 @@ func New(pool *pgxpool.Pool, deps Deps, cfg Config) (*Queue, error) {
 			QueueObjectDelete: {MaxWorkers: workers},
 			QueueCDNPurge:     {MaxWorkers: workers},
 			QueueLifecycle:    {MaxWorkers: workers},
+			QueueIceberg:      {MaxWorkers: workers},
 		}
 		if deps.Migrator != nil {
 			rc.Queues[QueueTenantMigrations] = river.QueueConfig{MaxWorkers: workers}
