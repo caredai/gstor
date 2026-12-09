@@ -71,7 +71,9 @@ type S3 struct {
 	client  *s3.Client
 	presign *s3.PresignClient
 	cfg     S3Config
-	parts   sync.Pool
+	parts   *sync.Pool
+	// raw addresses objects by their bare keys.
+	raw bool
 }
 
 var _ core.Backend = (*S3)(nil)
@@ -114,9 +116,26 @@ func NewS3(cfg S3Config) (*S3, error) {
 		opts.HTTPClient = cfg.HTTPClient
 	}
 	client := s3.New(opts)
-	b := &S3{client: client, presign: s3.NewPresignClient(client), cfg: cfg}
+	b := &S3{client: client, presign: s3.NewPresignClient(client), cfg: cfg, parts: &sync.Pool{}}
 	b.parts.New = func() any { buf := make([]byte, cfg.PartSize); return &buf }
 	return b, nil
+}
+
+// Raw returns the backend of another bucket, with the same client, that
+// addresses objects by Location.Key alone: the bucket of an Iceberg table
+// warehouse, whose keys the catalog chooses.
+func (b *S3) Raw(bucket string) *S3 {
+	cp := &S3{client: b.client, presign: b.presign, cfg: b.cfg, parts: b.parts, raw: true}
+	cp.cfg.Bucket = bucket
+	return cp
+}
+
+// keyOf returns the object key of a location.
+func (b *S3) keyOf(loc naming.Location) string {
+	if b.raw {
+		return loc.Key
+	}
+	return loc.BackendKey()
 }
 
 // unsignedPayload sends a streamed body without hashing it first.
@@ -124,7 +143,7 @@ func unsignedPayload(o *s3.Options) {
 	o.APIOptions = append(o.APIOptions, v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware)
 }
 
-func (b *S3) key(loc naming.Location) *string { return aws.String(loc.BackendKey()) }
+func (b *S3) key(loc naming.Location) *string { return aws.String(b.keyOf(loc)) }
 
 func headers(opts core.PutOptions) (contentType, cacheControl, contentEncoding *string) {
 	ct := opts.ContentType
@@ -317,7 +336,7 @@ func (b *S3) putMultipart(ctx context.Context, loc naming.Location, body io.Read
 
 // copySource renders the CopySource of a location.
 func (b *S3) copySource(loc naming.Location) *string {
-	return aws.String(b.cfg.Bucket + "/" + url.PathEscape(loc.BackendKey()))
+	return aws.String(b.cfg.Bucket + "/" + url.PathEscape(b.keyOf(loc)))
 }
 
 // Copy implements core.Backend.
@@ -347,7 +366,7 @@ func (b *S3) Copy(ctx context.Context, src, dst naming.Location, opts core.CopyO
 func (b *S3) Delete(ctx context.Context, locs ...naming.Location) ([]core.DeleteResult, error) {
 	keys := make([]string, len(locs))
 	for i, l := range locs {
-		keys[i] = l.BackendKey()
+		keys[i] = b.keyOf(l)
 	}
 	errs := b.deleteKeys(ctx, keys)
 	out := make([]core.DeleteResult, len(locs))
