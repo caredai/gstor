@@ -98,10 +98,10 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 创建（公开、大小限制、MIME 类型、类型） | `src/http/routes/bucket/createBucket.ts` | libs/storage | planned | |
-| 获取、列举（搜索、排序、数量、偏移） | `getBucket.ts`、`getAllBuckets.ts` | libs/storage | planned | |
-| 更新 | `updateBucket.ts` | libs/storage | planned | |
-| 删除（必须为空） | `deleteBucket.ts` | libs/storage | planned | |
+| 创建（公开、大小限制、MIME 类型、类型） | `src/http/routes/bucket/createBucket.ts` | libs/storage | logic done | |
+| 获取、列举（搜索、排序、数量、偏移） | `getBucket.ts`、`getAllBuckets.ts` | libs/storage | logic done | |
+| 更新 | `updateBucket.ts` | libs/storage | logic done | |
+| 删除（必须为空） | `deleteBucket.ts` | libs/storage | logic done | |
 | 清空（异步、有上限） | `emptyBucket.ts` | libs/storage、libs/jobs | planned | |
 | 按存储桶统计大小，支持版本过滤 | `get_size_by_bucket` | libs/store | planned | |
 
@@ -109,15 +109,15 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 上传：原始请求体与 multipart 表单，upsert | `src/http/routes/object/createObject.ts`、`updateObject.ts`、`src/storage/uploader.ts` | libs/storage | planned | |
-| 上传时附带用户元数据 | 同上 | libs/storage | planned | |
+| 上传：原始请求体与 multipart 表单，upsert | `src/http/routes/object/createObject.ts`、`updateObject.ts`、`src/storage/uploader.ts` | libs/storage | logic done | |
+| 上传时附带用户元数据 | 同上 | libs/storage | logic done | |
 | 下载：认证、公开、签名 | `getObject.ts`、`getPublicObject.ts`、`getSignedObject.ts` | libs/storage | planned | |
 | Range、条件请求、`?download=` | `src/http/routes/object/`、`src/storage/renderer/` | libs/delivery | logic done | |
 | 下载响应头：Cache-Control 指令（s-maxage、stale-while-revalidate、stale-if-error）、X-Robots-Tag、HTML 以纯文本返回 | `src/storage/renderer/renderer.ts`、`head.ts`、`cache-control.ts` | libs/delivery | logic done | |
 | 信息 / HEAD（认证与公开） | `getObjectInfo.ts` | libs/storage | planned | |
-| 复制（可覆盖元数据，可跨存储桶） | `copyObject.ts` | libs/storage | planned | |
-| 移动 | `moveObject.ts` | libs/storage | planned | |
-| 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | planned | |
+| 复制（可覆盖元数据，可跨存储桶） | `copyObject.ts` | libs/storage | logic done | |
+| 移动 | `moveObject.ts` | libs/storage | logic done | |
+| 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | logic done | |
 | 延迟删除后端字节 | `src/storage/events/` | libs/jobs | planned | |
 | 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | planned | |
 | 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | planned | |
@@ -139,7 +139,7 @@
 | 各状态下的版本化写入 | `src/storage/database/pg.ts` | libs/store | planned | |
 | 删除标记 | 同上 | libs/store | planned | |
 | 删除指定版本并提升 | 同上 | libs/store | planned | |
-| 功能闸门（租户功能、标准存储桶） | `src/storage/versioning/guards.ts` | libs/storage | planned | |
+| 功能闸门（租户功能、标准存储桶） | `src/storage/versioning/guards.ts` | libs/storage | logic done | |
 
 ### 1.9 生命周期
 
@@ -147,7 +147,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 规则模型与校验，确定性的规则 ID | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | logic done | |
 | S3 XML 归一化与错误分类 | 同上 | libs/lifecycle | logic done | |
-| 获取 / 设置 / 删除配置（REST 与 S3），代际 | `src/http/routes/bucket/lifecycle.ts`、S3 处理函数 | libs/storage | planned | |
+| 获取 / 设置 / 删除配置（REST 与 S3），代际 | `src/http/routes/bucket/lifecycle.ts`、S3 处理函数 | libs/storage | logic done | |
 | 截止时间、规则支配、删除批次、运行续传 | `src/storage/lifecycle/` | libs/lifecycle | logic done | 资格判定查询属于 libs/store |
 | 执行器：认领、续传、批次、遗弃产物 | `src/storage/lifecycle/executor.ts`、`src/storage/database/lifecycle.ts` | libs/storage、libs/store | planned | |
 | 调度器与租户分派 | `src/storage/events/lifecycle-rules/` | libs/jobs | planned | |
@@ -326,6 +326,7 @@
 | TUS 对象响应头 | `Supabase-Object-Id`、`Supabase-Object-Version-Id` | `Gstor-Object-Id`、`Gstor-Object-Version-Id` |
 | 错误状态码 | 数据库超时使用非标准的 `544`；`FeatureNotEnabled` 与 `NotSupported` 同为 409 | `DatabaseTimeout` 返回 `504`；其余错误保持上游的代码与状态码（libs/core） |
 | JWT 角色 | 任意角色字符串都传给 `SET ROLE` | 角色必须是小写 SQL 标识符；拒绝超级用户、`pg_*` 与 `none` 角色 |
+| 事件与字节清理 | 提交后发送 webhook 与 `ObjectAdminDelete`；发送失败只记日志 | 作业与元数据变更在同一事务中入队（River），不会丢失，也不会为回滚的变更发送 |
 
 ## 4. 不复现的上游缺陷
 

@@ -10,6 +10,7 @@ use (
 	./libs/naming
 	./libs/s3xml
 	./libs/sigv4
+	./libs/storage
 	./libs/token
 	./libs/transform
 	./libs/tusproto

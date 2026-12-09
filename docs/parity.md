@@ -98,10 +98,10 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Create (public, size limit, MIME types, type) | `src/http/routes/bucket/createBucket.ts` | libs/storage | planned | |
-| Get, list (with search, sort, limit, offset) | `getBucket.ts`, `getAllBuckets.ts` | libs/storage | planned | |
-| Update | `updateBucket.ts` | libs/storage | planned | |
-| Delete (must be empty) | `deleteBucket.ts` | libs/storage | planned | |
+| Create (public, size limit, MIME types, type) | `src/http/routes/bucket/createBucket.ts` | libs/storage | logic done | |
+| Get, list (with search, sort, limit, offset) | `getBucket.ts`, `getAllBuckets.ts` | libs/storage | logic done | |
+| Update | `updateBucket.ts` | libs/storage | logic done | |
+| Delete (must be empty) | `deleteBucket.ts` | libs/storage | logic done | |
 | Empty (async, bounded) | `emptyBucket.ts` | libs/storage, libs/jobs | planned | |
 | Size by bucket with version filters | `get_size_by_bucket` | libs/store | planned | |
 
@@ -109,15 +109,15 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Upload: raw body and multipart form, upsert | `src/http/routes/object/createObject.ts`, `updateObject.ts`, `src/storage/uploader.ts` | libs/storage | planned | |
-| User metadata on upload | same | libs/storage | planned | |
+| Upload: raw body and multipart form, upsert | `src/http/routes/object/createObject.ts`, `updateObject.ts`, `src/storage/uploader.ts` | libs/storage | logic done | |
+| User metadata on upload | same | libs/storage | logic done | |
 | Download: authenticated, public, signed | `getObject.ts`, `getPublicObject.ts`, `getSignedObject.ts` | libs/storage | planned | |
 | Range, conditional requests, `?download=` | `src/http/routes/object/`, `src/storage/renderer/` | libs/delivery | logic done | |
 | Download headers: Cache-Control directives (s-maxage, stale-while-revalidate, stale-if-error), X-Robots-Tag, HTML served as text | `src/storage/renderer/renderer.ts`, `head.ts`, `cache-control.ts` | libs/delivery | logic done | |
 | Info / HEAD (authenticated and public) | `getObjectInfo.ts` | libs/storage | planned | |
-| Copy (with metadata override, cross-bucket) | `copyObject.ts` | libs/storage | planned | |
-| Move | `moveObject.ts` | libs/storage | planned | |
-| Delete, delete-many | `deleteObject.ts`, `deleteObjects.ts` | libs/storage | planned | |
+| Copy (with metadata override, cross-bucket) | `copyObject.ts` | libs/storage | logic done | |
+| Move | `moveObject.ts` | libs/storage | logic done | |
+| Delete, delete-many | `deleteObject.ts`, `deleteObjects.ts` | libs/storage | logic done | |
 | Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | planned | |
 | Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | planned | |
 | Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | planned | |
@@ -139,7 +139,7 @@
 | Versioned write for each status | `src/storage/database/pg.ts` | libs/store | planned | |
 | Delete markers | same | libs/store | planned | |
 | Version-specific delete with promotion | same | libs/store | planned | |
-| Feature gate (tenant feature, standard buckets) | `src/storage/versioning/guards.ts` | libs/storage | planned | |
+| Feature gate (tenant feature, standard buckets) | `src/storage/versioning/guards.ts` | libs/storage | logic done | |
 
 ### 1.9 Lifecycle
 
@@ -147,7 +147,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Rule model and validation, deterministic rule IDs | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | logic done | |
 | S3 XML normalization and error categories | same | libs/lifecycle | logic done | |
-| Get / put / delete configuration (REST and S3), generation | `src/http/routes/bucket/lifecycle.ts`, S3 handlers | libs/storage | planned | |
+| Get / put / delete configuration (REST and S3), generation | `src/http/routes/bucket/lifecycle.ts`, S3 handlers | libs/storage | logic done | |
 | Cutoff, rule domination, delete batches, run continuation | `src/storage/lifecycle/` | libs/lifecycle | logic done | Eligibility queries belong to libs/store |
 | Executor: claim, continuation, batches, abandoned artifacts | `src/storage/lifecycle/executor.ts`, `src/storage/database/lifecycle.ts` | libs/storage, libs/store | planned | |
 | Scheduler and tenant dispatch | `src/storage/events/lifecycle-rules/` | libs/jobs | planned | |
@@ -326,6 +326,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | TUS object headers | `Supabase-Object-Id`, `Supabase-Object-Version-Id` | `Gstor-Object-Id`, `Gstor-Object-Version-Id` |
 | Error statuses | Non-standard `544` for database timeouts; `FeatureNotEnabled` and `NotSupported` share 409 | `DatabaseTimeout` answers `504`; the rest of the catalog keeps upstream codes and statuses (libs/core) |
 | JWT roles | Any role string is passed to `SET ROLE` | Roles must be lowercase SQL identifiers; superuser, `pg_*` and `none` roles are refused |
+| Events and byte cleanup | Webhooks and `ObjectAdminDelete` sent after commit; a failed send is only logged | Jobs are enqueued in the transaction of the metadata change (River), so none is lost or sent for a change that rolled back |
 
 ## 4. Upstream Bugs Not Reproduced
 
