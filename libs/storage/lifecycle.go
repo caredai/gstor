@@ -67,8 +67,33 @@ func (c LifecycleConfig) withDefaults() LifecycleConfig {
 	return c
 }
 
+// LifecycleOutcome says how a RunLifecycle call ended.
+type LifecycleOutcome string
+
+// Lifecycle run outcomes.
+const (
+	// LifecycleNotDue: the bucket was not due, claimed by another run, or
+	// gone.
+	LifecycleNotDue LifecycleOutcome = "not_due"
+	// LifecycleCompleted: the run finished; the next is due an interval
+	// later.
+	LifecycleCompleted LifecycleOutcome = "completed"
+	// LifecycleYielded: the run used its budget and resumes shortly.
+	LifecycleYielded LifecycleOutcome = "yielded"
+	// LifecyclePaused: the tenant lacks the lifecycle feature.
+	LifecyclePaused LifecycleOutcome = "paused"
+	// LifecycleIdle: the bucket has no enabled rules or no versioning and
+	// is unscheduled.
+	LifecycleIdle LifecycleOutcome = "idle"
+	// LifecycleFailed: the run failed and retries with backoff.
+	LifecycleFailed LifecycleOutcome = "failed"
+	// LifecycleLost: another run took the claim over.
+	LifecycleLost LifecycleOutcome = "lost"
+)
+
 // LifecycleRun is the outcome of one RunLifecycle call.
 type LifecycleRun struct {
+	Outcome LifecycleOutcome
 	// Claimed is false when the bucket was not due or another run held it.
 	Claimed bool
 	// Again is set when the run yielded with work left.
@@ -123,20 +148,20 @@ func (s *Service) RunLifecycle(ctx context.Context, bucketID string, cfg Lifecyc
 	})
 	switch {
 	case errors.Is(err, core.ErrNoSuchBucket):
-		return LifecycleRun{}, nil
+		return LifecycleRun{Outcome: LifecycleNotDue}, nil
 	case err != nil:
-		return LifecycleRun{}, fmt.Errorf("claim lifecycle of %s: %w", bucketID, err)
+		return LifecycleRun{Outcome: LifecycleFailed}, fmt.Errorf("claim lifecycle of %s: %w", bucketID, err)
 	case st == nil:
-		return LifecycleRun{}, nil
+		return LifecycleRun{Outcome: LifecycleNotDue}, nil
 	}
 	r := &lifecycleRunner{s: s, cfg: cfg, bucketID: bucketID, claimID: claimID, failures: st.FailureCount}
 
 	if !s.tenant.Features.LifecycleAPIAvailable {
 		// Paused: keep the progress and look again after an interval.
-		return r.release(ctx, st.Continuation, start.Add(cfg.Interval), false)
+		return r.release(ctx, LifecyclePaused, st.Continuation, start.Add(cfg.Interval))
 	}
 	if l.Configuration == nil || l.Generation == "" || l.Versioning == core.VersioningDisabled {
-		return r.release(ctx, nil, time.Time{}, false)
+		return r.release(ctx, LifecycleIdle, nil, time.Time{})
 	}
 	cont, err := lifecycle.DecodeContinuation(st.Continuation)
 	if st.Continuation == nil || err != nil || cont.Generation != l.Generation {
@@ -154,7 +179,7 @@ func (s *Service) RunLifecycle(ctx context.Context, bucketID string, cfg Lifecyc
 		return r.fail(ctx, st.Continuation, err)
 	}
 	if len(rules) == 0 {
-		return r.release(ctx, nil, time.Time{}, false)
+		return r.release(ctx, LifecycleIdle, nil, time.Time{})
 	}
 
 	saved := st.Continuation
@@ -197,7 +222,7 @@ func (s *Service) RunLifecycle(ctx context.Context, bucketID string, cfg Lifecyc
 			return r.complete(ctx, cont)
 		}
 		if s.now().Sub(start) >= cfg.Budget {
-			out, err := r.release(ctx, saved, s.now().UTC().Add(lifecycleFairnessDelay), true)
+			out, err := r.release(ctx, LifecycleYielded, saved, s.now().UTC().Add(lifecycleFairnessDelay))
 			out.Counters = cont.Counters
 			return out, err
 		}
@@ -291,36 +316,37 @@ func (r *lifecycleRunner) finish(ctx context.Context, u core.LifecycleUpdate) er
 	})
 }
 
-func (r *lifecycleRunner) result(err error) (LifecycleRun, error) {
+// result is the outcome of a run that wrote its final state with err.
+func (r *lifecycleRunner) result(outcome LifecycleOutcome, err error) (LifecycleRun, error) {
 	if errors.Is(err, errClaimLost) || errors.Is(err, core.ErrNoSuchBucket) {
-		return LifecycleRun{Claimed: true}, nil
+		return LifecycleRun{Outcome: LifecycleLost, Claimed: true}, nil
 	}
 	if err != nil {
-		return LifecycleRun{Claimed: true}, fmt.Errorf("save lifecycle state of %s: %w", r.bucketID, err)
+		return LifecycleRun{Outcome: LifecycleFailed, Claimed: true}, fmt.Errorf("save lifecycle state of %s: %w", r.bucketID, err)
 	}
-	return LifecycleRun{Claimed: true}, nil
+	return LifecycleRun{Outcome: outcome, Claimed: true}, nil
 }
 
 // release gives up the claim, keeping continuation and scheduling the next
 // run at next; a zero next leaves the bucket unscheduled.
-func (r *lifecycleRunner) release(ctx context.Context, continuation []byte, next time.Time, again bool) (LifecycleRun, error) {
+func (r *lifecycleRunner) release(ctx context.Context, outcome LifecycleOutcome, continuation []byte, next time.Time) (LifecycleRun, error) {
 	u := core.LifecycleUpdate{Continuation: continuation}
 	if !next.IsZero() {
 		u.NextRunAt = &next
 	}
-	out, err := r.result(r.finish(ctx, u))
-	out.Again, out.NextRunAt = again && err == nil, next
+	out, err := r.result(outcome, r.finish(ctx, u))
+	out.Again, out.NextRunAt = out.Outcome == LifecycleYielded, next
 	return out, err
 }
 
 func (r *lifecycleRunner) complete(ctx context.Context, cont lifecycle.Continuation) (LifecycleRun, error) {
 	result, err := json.Marshal(cont.Counters)
 	if err != nil {
-		return LifecycleRun{Claimed: true}, fmt.Errorf("encode lifecycle result: %w", err)
+		return LifecycleRun{Outcome: LifecycleFailed, Claimed: true}, fmt.Errorf("encode lifecycle result: %w", err)
 	}
 	now := r.s.now().UTC()
 	next := now.Add(r.cfg.Interval + r.jitter())
-	out, err := r.result(r.finish(ctx, core.LifecycleUpdate{
+	out, err := r.result(LifecycleCompleted, r.finish(ctx, core.LifecycleUpdate{
 		NextRunAt: &next, CompletedAt: &now, Result: result,
 	}))
 	out.NextRunAt, out.Counters = next, cont.Counters
@@ -348,7 +374,7 @@ func (r *lifecycleRunner) jitter() time.Duration {
 // claim ends it quietly, anything else is a failure.
 func (r *lifecycleRunner) abort(ctx context.Context, saved []byte, err error) (LifecycleRun, error) {
 	if errors.Is(err, errClaimLost) || errors.Is(err, core.ErrNoSuchBucket) {
-		return LifecycleRun{Claimed: true}, nil
+		return LifecycleRun{Outcome: LifecycleLost, Claimed: true}, nil
 	}
 	return r.fail(ctx, saved, err)
 }
@@ -357,7 +383,7 @@ func (r *lifecycleRunner) abort(ctx context.Context, saved []byte, err error) (L
 func (r *lifecycleRunner) fail(ctx context.Context, saved []byte, cause error) (LifecycleRun, error) {
 	if ctx.Err() != nil {
 		// Shutting down: the claim expires and another run resumes.
-		return LifecycleRun{Claimed: true}, fmt.Errorf("lifecycle run of %s: %w", r.bucketID, cause)
+		return LifecycleRun{Outcome: LifecycleFailed, Claimed: true}, fmt.Errorf("lifecycle run of %s: %w", r.bucketID, cause)
 	}
 	r.s.cfg.Logger.ErrorContext(ctx, "lifecycle run failed",
 		slog.String("tenant", r.s.tenant.ID), slog.String("bucket", r.bucketID), slog.Any("error", cause))
@@ -366,7 +392,7 @@ func (r *lifecycleRunner) fail(ctx context.Context, saved []byte, cause error) (
 		delay = min(lifecycleRetryBase<<r.failures, lifecycleRetryMax)
 	}
 	next := r.s.now().UTC().Add(delay)
-	out, err := r.result(r.finish(ctx, core.LifecycleUpdate{Continuation: saved, NextRunAt: &next, Error: cause.Error()}))
+	out, err := r.result(LifecycleFailed, r.finish(ctx, core.LifecycleUpdate{Continuation: saved, NextRunAt: &next, Error: cause.Error()}))
 	out.NextRunAt = next
 	return out, err
 }

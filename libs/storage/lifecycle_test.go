@@ -41,7 +41,7 @@ func TestRunLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunLifecycle() error = %v", err)
 	}
-	if !run.Claimed || run.Again {
+	if !run.Claimed || run.Again || run.Outcome != storage.LifecycleCompleted {
 		t.Errorf("RunLifecycle() = %+v, want claimed and finished", run)
 	}
 	if got, want := e.rows("b"), "j@v005 j@v006* k@v003 k@v004*"; got != want {
@@ -64,7 +64,7 @@ func TestRunLifecycle(t *testing.T) {
 
 	// Not due again until the next run.
 	run, err = svc.RunLifecycle(ctx, "b", storage.LifecycleConfig{})
-	if err != nil || run.Claimed {
+	if err != nil || run.Claimed || run.Outcome != storage.LifecycleNotDue {
 		t.Errorf("RunLifecycle(again) = %+v, %v, want = not claimed", run, err)
 	}
 	due, next, err := svc.DueLifecycleBuckets(ctx, 10)
@@ -131,7 +131,7 @@ func TestRunLifecycleIdle(t *testing.T) {
 	}
 	svc := e.service(core.Scope{Principal: core.Principal{Role: core.RoleService}})
 	run, err := svc.RunLifecycle(ctx, "b", storage.LifecycleConfig{})
-	if err != nil || !run.Claimed || !run.NextRunAt.IsZero() {
+	if err != nil || run.Outcome != storage.LifecycleIdle || !run.NextRunAt.IsZero() {
 		t.Errorf("RunLifecycle() = %+v, %v, want = claimed, unscheduled", run, err)
 	}
 	if st, ok := e.store.Lifecycle("b"); !ok || st.NextRunAt != nil || st.ClaimUntil != nil {
