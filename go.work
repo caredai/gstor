@@ -6,4 +6,5 @@ use (
 	./libs/media
 	./libs/naming
 	./libs/sigv4
+	./libs/token
 )
