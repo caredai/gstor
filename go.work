@@ -2,4 +2,5 @@ go 1.27.1
 
 use (
 	./libs/dockertest
+	./libs/sigv4
 )
