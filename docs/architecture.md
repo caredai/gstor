@@ -129,7 +129,7 @@ One server process serves several surfaces on the public port, plus an admin sur
 | Render | `/v1/render/...` | raw bytes | `net/http` |
 | S3 | `/s3/...` (configurable prefix) | S3 REST + XML, SigV4 | `net/http` |
 | TUS | `/upload/resumable/...` | TUS 1.0.0 | `net/http` |
-| Admin | admin port | Connect + REST | Connect |
+| Admin | admin port | Connect + REST, NDJSON | Connect, `net/http` (§4.6) |
 | Health and metrics | `/healthz`, `/metrics` | | `net/http` |
 
 ### 4.1 Management API
@@ -163,6 +163,17 @@ One server process serves several surfaces on the public port, plus an admin sur
 - Image transformation is enabled per tenant.
 - The server authorizes the object like a download, then asks imgproxy to fetch it through a short-lived internal URL with the transformation options.
 - An in-process token bucket per tenant, client address and path limits the render rate. The render routes are mounted only when an imgproxy URL is configured.
+
+### 4.6 Admin
+- The admin port requires one of the admin API keys, as an `apikey` header or a Bearer token.
+- The tenant service (tenants, S3 credentials, signing keys, migrations) is Connect with REST through Vanguard, on multi-tenant servers only.
+- The orphan scan is a plain `net/http` handler, since it streams:
+  - `GET /v1/tenants/{tenant}/buckets/{bucket}/orphan-objects?before=` reports orphans;
+  - `DELETE` on the same path, with the body `{"rows", "bytes", "before"}`, removes them.
+  - An orphan row is a version whose bytes are missing from the backend. Orphan bytes are a backend key that no version references. Only orphans older than `before` (an hour ago by default) count, so writes in flight are left alone.
+  - The scan merges two streams in backend key order: the bucket's versions, read in one read-only transaction, and the backend listing. Resumable upload artifacts are skipped.
+  - The answer is NDJSON: a `data` line per batch of up to 1000 orphans, `ping` lines every 10 s, then `done`, or `error` when the scan fails after the stream began.
+  - Deleting orphan rows removes the versions (promoting the latest remaining one). Deleting orphan bytes enqueues an `ObjectBackup` job that copies them to the `__internal` tenant and then deletes the original.
 
 ## 5. Authorization
 
@@ -269,8 +280,7 @@ type Backend interface {
 | Queue | Job | Purpose |
 | :--- | :--- | :--- |
 | `webhooks` | `Webhook` | POST object events to the configured URL with exponential retry |
-| `object-delete` | `ObjectDelete`, `ObjectDeleteAllBefore` | delete backend bytes after metadata changes |
-| `backup-object` | `BackupObject` | copy a replaced version before an overwrite when required |
+| `object-delete` | `ObjectDelete`, `ObjectDeleteAllBefore`, `ObjectBackup` | delete backend bytes after metadata changes; back up orphan bytes to `__internal/<tenant>/<bucket>/<key>/<version>` before deleting them (§4.6) |
 | `lifecycle` | `LifecycleScan`, `LifecycleTenantWake`, `LifecycleBucketRun` | §8 |
 | `cdn-purge` | `PurgeCdnCache` | call the CDN purge endpoint |
 | `tenant-migrations` | `MigrateTenant`, `ResetTenantMigrations` | §6.3 |

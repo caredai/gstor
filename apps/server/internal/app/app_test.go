@@ -9,7 +9,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +100,7 @@ func TestSingleTenant(t *testing.T) {
 	cfg.AuthAnonKey, cfg.AuthServiceKey = "anon", "service"
 	cfg.BackendType, cfg.BackendFilePath = "file", t.TempDir()
 	cfg.FeatureObjectVersioning = true
+	cfg.AuthAdminAPIKeys = []string{"admin-key"}
 	a, err := app.New(ctx, cfg, nil, app.Options{Workers: true})
 	if err != nil {
 		t.Fatal(err)
@@ -327,6 +330,28 @@ func TestSingleTenant(t *testing.T) {
 	}
 	if strings.Contains(body, `"/healthz"`) {
 		t.Error("health checks are measured")
+	}
+
+	// The orphan scan finds bytes no row references.
+	stray := filepath.Join(cfg.BackendFilePath, "data", cfg.TenancyTenantID, "docs", "stray", "v1")
+	if err := os.MkdirAll(filepath.Dir(stray), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stray, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adm := &client{t: t, base: as.URL, token: "admin-key"}
+	later := url.QueryEscape(time.Now().Add(time.Hour).Format(time.RFC3339))
+	resp, body = adm.do("GET", "/v1/tenants/"+cfg.TenancyTenantID+"/buckets/docs/orphan-objects?before="+later, nil, nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `{"kind":"bytes","name":"stray","version":"v1","size":1}`) ||
+		!strings.HasSuffix(body, `{"event":"done"}`+"\n") || strings.Contains(body, `"row"`) {
+		t.Errorf("orphan scan = %d %s", resp.StatusCode, body)
+	}
+	if resp, body = adm.do("GET", "/v1/tenants/nope/buckets/docs/orphan-objects", nil, nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("orphan scan of an unknown tenant = %d %s", resp.StatusCode, body)
+	}
+	if resp, _ = metrics.do("GET", "/v1/tenants/"+cfg.TenancyTenantID+"/buckets/docs/orphan-objects", nil, nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("orphan scan without the admin key = %d", resp.StatusCode)
 	}
 
 	// The background loops start and stop cleanly.

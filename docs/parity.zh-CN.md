@@ -239,7 +239,7 @@
 | Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` 取被移动对象的元数据；不发送 `sbReqId` |
 | Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | done | |
 | 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
-| 覆盖前备份对象 | 同上 | libs/jobs | planned | |
+| 删除孤儿字节前先备份 | 同上 | libs/jobs | done | 上游只在孤儿扫描中使用备份事件；副本写入 `__internal` 租户 |
 | 死信处理与重放 | `src/internal/queue/` | libs/jobs | planned | River 的丢弃任务加上管理端重试 |
 | 队列禁用时的同步回退 | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
 
@@ -256,7 +256,7 @@
 | 租户增删改查 | `src/http/routes/admin/tenants.ts` | apps/server | done | |
 | JWKS 管理 | `src/http/routes/admin/jwks.ts` | apps/server | done | |
 | S3 凭证增删改查（最多 50 个） | `src/http/routes/admin/s3.ts` | apps/server | done | |
-| 孤儿对象扫描与删除 | `src/http/routes/admin/objects.ts`、`src/storage/scanner/` | libs/storage | planned | |
+| 孤儿对象扫描与删除 | `src/http/routes/admin/objects.ts`、`src/storage/scanner/` | libs/storage、apps/server | done | 按键顺序一次合并版本流与后端列举，取代上游的两遍扫描；NDJSON 带 `done` 与 `error` 事件 |
 | 生命周期状态与控制 | `src/http/routes/admin/lifecycle.ts` | apps/server | planned | |
 | 迁移：运行、重置、状态 | `src/http/routes/admin/migrations.ts` | apps/server | planned | |
 | 队列检查与死信重放 | `src/http/routes/admin/queue.ts` | apps/server | planned | |

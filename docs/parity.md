@@ -239,7 +239,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` is the moved object's metadata; `sbReqId` is not sent |
 | Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | done | |
 | Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
-| Backup object before overwrite | same | libs/jobs | planned | |
+| Back up orphan bytes before deleting them | same | libs/jobs | done | Upstream uses the backup event only for the orphan scan; the copy goes to the `__internal` tenant |
 | Dead-letter handling and replay | `src/internal/queue/` | libs/jobs | planned | River's discarded jobs plus an admin retry |
 | Synchronous fallback when the queue is disabled | `src/internal/queue/middleware.ts` | libs/jobs | planned | |
 
@@ -256,7 +256,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Tenants CRUD | `src/http/routes/admin/tenants.ts` | apps/server | done | |
 | JWKS management | `src/http/routes/admin/jwks.ts` | apps/server | done | |
 | S3 credentials CRUD (max 50) | `src/http/routes/admin/s3.ts` | apps/server | done | |
-| Orphan object scan and delete | `src/http/routes/admin/objects.ts`, `src/storage/scanner/` | libs/storage | planned | |
+| Orphan object scan and delete | `src/http/routes/admin/objects.ts`, `src/storage/scanner/` | libs/storage, apps/server | done | One merge of the version stream and the backend listing in key order instead of upstream's two passes; NDJSON with `done` and `error` events |
 | Lifecycle status and control | `src/http/routes/admin/lifecycle.ts` | apps/server | planned | |
 | Migrations: run, reset, status | `src/http/routes/admin/migrations.ts` | apps/server | planned | |
 | Queue inspection and dead-letter replay | `src/http/routes/admin/queue.ts` | apps/server | planned | |

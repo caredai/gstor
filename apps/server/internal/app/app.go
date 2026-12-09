@@ -479,3 +479,13 @@ func (a *App) MigrateAll(ctx context.Context) error {
 	}
 	return nil
 }
+
+// serviceStorage returns the storage service of a tenant as the service
+// role, for admin work.
+func (a *App) serviceStorage(ctx context.Context, tenantID string) (*storage.Service, error) {
+	t, err := a.tenants.Tenant(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return storage.New(t.Service(), a.backend, t.Tenant, a.env.Storage, storage.WithClock(a.env.Now)), nil
+}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"net/url"
+	"time"
 
 	"github.com/caredai/gstor/apps/server/internal/cdn"
 
@@ -78,6 +79,8 @@ func (a *App) AdminHandler() (http.Handler, error) {
 			return nil, fmt.Errorf("app: admin: %w", err)
 		}
 	}
+	orphans := &admin.Orphans{Open: a.serviceStorage, Logger: a.logger, Now: time.Now}
+	orphans.Register(mux)
 	mux.HandleFunc("/debug/pprof/", pprof.Index)
 	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
 	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)

@@ -129,7 +129,7 @@ apps/server ──► storage ──► core ──► 纯库
 | 渲染 | `/v1/render/...` | 原始字节 | `net/http` |
 | S3 | `/s3/...`（前缀可配置） | S3 REST + XML，SigV4 | `net/http` |
 | TUS | `/upload/resumable/...` | TUS 1.0.0 | `net/http` |
-| 管理后台 | 管理端口 | Connect + REST | Connect |
+| 管理后台 | 管理端口 | Connect + REST、NDJSON | Connect、`net/http`（见 §4.6） |
 | 健康检查与指标 | `/healthz`、`/metrics` | | `net/http` |
 
 ### 4.1 管理 API
@@ -163,6 +163,17 @@ apps/server ──► storage ──► core ──► 纯库
 - 图片变换按租户启用。
 - 服务器像下载一样对对象授权，然后让 imgproxy 通过一个短期内部 URL 按变换选项抓取对象。
 - 进程内令牌桶按租户、客户端地址与路径限制渲染速率。只有配置了 imgproxy URL 时才挂载渲染路由。
+
+### 4.6 管理后台
+- 管理端口要求提供某个管理 API 密钥，可放在 `apikey` 头或 Bearer 令牌中。
+- 租户服务（租户、S3 凭证、签名密钥、迁移）是 Connect，并经 Vanguard 提供 REST，仅在多租户服务器上提供。
+- 孤儿扫描是普通的 `net/http` 处理器，因为它以流式输出：
+  - `GET /v1/tenants/{tenant}/buckets/{bucket}/orphan-objects?before=` 报告孤儿；
+  - 对同一路径的 `DELETE`，请求体为 `{"rows", "bytes", "before"}`，用于删除孤儿。
+  - 孤儿行是指其字节在后端缺失的版本；孤儿字节是指没有任何版本引用的后端键。只统计早于 `before`（默认一小时前）的孤儿，因此进行中的写入不受影响。
+  - 扫描按后端键顺序合并两个流：在一个只读事务中读取的存储桶版本，以及后端列举结果。可恢复上传的中间产物会被跳过。
+  - 响应为 NDJSON：每批最多 1000 个孤儿输出一行 `data`，每 10 秒输出一行 `ping`，最后是 `done`；若扫描在流开始后失败，则输出 `error`。
+  - 删除孤儿行会移除这些版本（并提升剩余的最新版本）。删除孤儿字节会排入一个 `ObjectBackup` 任务，先把字节复制到 `__internal` 租户，再删除原件。
 
 ## 5. 授权
 
@@ -269,8 +280,7 @@ type Backend interface {
 | 队列 | 任务 | 用途 |
 | :--- | :--- | :--- |
 | `webhooks` | `Webhook` | 把对象事件 POST 到配置的 URL，按指数退避重试 |
-| `object-delete` | `ObjectDelete`、`ObjectDeleteAllBefore` | 元数据变更后删除后端字节 |
-| `backup-object` | `BackupObject` | 必要时在覆盖前复制被替换的版本 |
+| `object-delete` | `ObjectDelete`、`ObjectDeleteAllBefore`、`ObjectBackup` | 元数据变更后删除后端字节；删除孤儿字节前先把它们备份到 `__internal/<tenant>/<bucket>/<key>/<version>`（见 §4.6） |
 | `lifecycle` | `LifecycleScan`、`LifecycleTenantWake`、`LifecycleBucketRun` | 见 §8 |
 | `cdn-purge` | `PurgeCdnCache` | 调用 CDN 清除端点 |
 | `tenant-migrations` | `MigrateTenant`、`ResetTenantMigrations` | 见 §6.3 |
