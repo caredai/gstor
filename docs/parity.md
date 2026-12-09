@@ -73,11 +73,11 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Single-tenant mode from configuration | `src/config.ts`, `src/internal/database/tenant.ts` | apps/server | planned | |
 | Multi-tenant resolution from the forwarded host | `src/http/plugins/tenant-id.ts` | apps/server | planned | |
-| Tenant registry with encrypted secrets | `src/internal/database/tenant.ts` | libs/store | planned | AES-GCM instead of upstream's cipher (§3) |
+| Tenant registry with encrypted secrets | `src/internal/database/tenant.ts` | libs/store | logic done | AES-GCM bound to tenant and column; `libs/store/control` |
 | Tenant feature switches and limits | same | libs/core | logic done | |
-| Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | planned | |
-| Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | planned | |
-| Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | planned | |
+| Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | logic done | Dropped whole when the listener reconnects |
+| Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | logic done | A pool reopens only when its connection settings change |
+| Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | planned | `on_request` is done in `libs/store/control`; `progressive` and `full_fleet` wait for the server |
 | `disable_events` per tenant | `src/internal/queue/middleware.ts` | libs/jobs | logic done | Checked when the webhook job runs, against `Webhook:<type>` and `Webhook:<type>:<bucket>/<name>` |
 
 ### 1.4 Authentication and Authorization
@@ -90,7 +90,7 @@
 | RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | logic done | |
 | Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | logic done | Savepoint instead of a thrown rollback |
 | Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | logic done | Typed claims instead of arbitrary signed metadata |
-| Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/jobs | planned | Key generation and public-key export are done in libs/token |
+| Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/store | logic done | Rolled synchronously by `libs/store/control`; retired keys still verify |
 | S3 credentials: static, per-tenant with claims, session token | `src/http/plugins/signature-v4.ts`, `src/storage/protocols/s3/credentials/` | apps/server, libs/store | planned | |
 | Admin API keys | `src/http/plugins/apikey.ts` | apps/server | planned | |
 

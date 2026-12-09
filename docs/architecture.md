@@ -224,7 +224,7 @@ The control database holds:
 Changes to tenants, credentials and keys emit `NOTIFY`, and every server invalidates its caches.
 
 ### 6.3 Migrations
-- Tenant and control schemas each have their own migration set, generated from `libs/store/schema`.
+- Tenant and control schemas each have their own migration set, generated from `libs/store/schema` and `libs/store/control/schema`.
 - A tenant database is migrated under a session advisory lock. Three strategies exist:
   - `on_request`: migrate the tenant when it is first used;
   - `progressive`: enqueue tenants as they are seen;

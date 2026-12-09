@@ -224,7 +224,7 @@ apps/server ──► storage ──► core ──► 纯库
 租户、凭证和密钥的变更会发出 `NOTIFY`，所有服务器随之使其缓存失效。
 
 ### 6.3 迁移
-- 租户模式和控制模式各有一套迁移，由 `libs/store/schema` 生成。
+- 租户模式和控制模式各有一套迁移，分别由 `libs/store/schema` 和 `libs/store/control/schema` 生成。
 - 租户数据库在会话级咨询锁下迁移，有三种策略：
   - `on_request`：租户首次被使用时迁移；
   - `progressive`：见到租户时将其入队；

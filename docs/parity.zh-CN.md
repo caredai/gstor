@@ -73,11 +73,11 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 由配置构建的单租户模式 | `src/config.ts`、`src/internal/database/tenant.ts` | apps/server | planned | |
 | 从转发主机名解析多租户 | `src/http/plugins/tenant-id.ts` | apps/server | planned | |
-| 带加密密钥的租户注册表 | `src/internal/database/tenant.ts` | libs/store | planned | 用 AES-GCM 替代上游的加密方式（见 §3） |
+| 带加密密钥的租户注册表 | `src/internal/database/tenant.ts` | libs/store | logic done | AES-GCM 绑定租户与列；`libs/store/control` |
 | 租户功能开关与限制 | 同上 | libs/core | logic done | |
-| 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | planned | |
-| 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | planned | |
-| 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | planned | |
+| 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | logic done | 监听连接重连时整体丢弃 |
+| 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | logic done | 仅当连接设置改变时重新打开连接池 |
+| 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | planned | `on_request` 已在 `libs/store/control` 完成；`progressive` 与 `full_fleet` 待服务器实现 |
 | 租户级 `disable_events` | `src/internal/queue/middleware.ts` | libs/jobs | logic done | 在 webhook 任务运行时按 `Webhook:<type>` 与 `Webhook:<type>:<bucket>/<name>` 检查 |
 
 ### 1.4 认证与授权
@@ -90,7 +90,7 @@
 | RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | logic done | |
 | 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | logic done | 用保存点代替抛错回滚 |
 | 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | logic done | 使用类型化的声明，而非任意签名元数据 |
-| 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/jobs | planned | 密钥生成与公钥导出已在 libs/token 中完成 |
+| 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/store | logic done | 由 `libs/store/control` 同步轮换；退役密钥仍可验证 |
 | S3 凭证：静态、带声明的租户级凭证、会话令牌 | `src/http/plugins/signature-v4.ts`、`src/storage/protocols/s3/credentials/` | apps/server、libs/store | planned | |
 | 管理 API 密钥 | `src/http/plugins/apikey.ts` | apps/server | planned | |
 

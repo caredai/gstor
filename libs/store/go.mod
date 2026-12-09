@@ -7,6 +7,7 @@ require (
 	github.com/caredai/gstor/libs/dockertest v0.0.0
 	github.com/caredai/gstor/libs/lifecycle v0.0.0
 	github.com/caredai/gstor/libs/listing v0.0.0
+	github.com/caredai/gstor/libs/token v0.0.0
 	github.com/jackc/pgx/v5 v5.13.0
 )
 
@@ -34,3 +35,5 @@ replace github.com/caredai/gstor/libs/media => ../media
 replace github.com/caredai/gstor/libs/delivery => ../delivery
 
 replace github.com/caredai/gstor/libs/dockertest => ../dockertest
+
+replace github.com/caredai/gstor/libs/token => ../token
