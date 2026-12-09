@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,48 @@ func TestObjectDeleteWorker(t *testing.T) {
 	err := w.Work(t.Context(), job(core.ObjectDeleteJob{Tenant: "other", BucketID: "b", Name: "x", Version: "v"}))
 	if err == nil {
 		t.Error("Work for an unknown tenant succeeded")
+	}
+}
+
+// source: src/storage/events/objects/backup-object.test.ts
+func TestObjectBackupWorker(t *testing.T) {
+	e := newEnv(t)
+	w := &objectBackupWorker{deps: e.deps, logger: slog.New(slog.DiscardHandler)}
+	kept := e.put(t, "kept")
+	if err := w.Work(t.Context(), job(core.ObjectBackupJob{Tenant: "t", BucketID: "b", Name: kept.Name, Version: kept.Version, DeleteOriginal: true})); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.backend.Bytes(loc(kept)); !ok {
+		t.Error("bytes of a referenced version were deleted")
+	}
+	if _, ok := e.backend.Bytes(loc(kept).Backup()); ok {
+		t.Error("bytes of a referenced version were backed up")
+	}
+
+	orphan := e.put(t, "orphan")
+	e.service(t, func(ctx context.Context, tx core.Tx) error {
+		_, _, err := tx.DeleteVersions(ctx, "b", []core.ObjectTarget{{Name: orphan.Name, Version: orphan.Version}}, false)
+		return err
+	})
+	want, _ := e.backend.Bytes(loc(orphan))
+	for range 2 { // a retry finds the source gone and the backup there
+		if err := w.Work(t.Context(), job(core.ObjectBackupJob{Tenant: "t", BucketID: "b", Name: orphan.Name, Version: orphan.Version, DeleteOriginal: true})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := e.backend.Bytes(loc(orphan)); ok {
+		t.Error("bytes of an orphan were kept")
+	}
+	if got, ok := e.backend.Bytes(loc(orphan).Backup()); !ok || string(got) != string(want) {
+		t.Errorf("backup = %q, %v, want = %q", got, ok, want)
+	}
+
+	// Neither source nor backup: nothing to do.
+	if err := w.Work(t.Context(), job(core.ObjectBackupJob{Tenant: "t", BucketID: "b", Name: "none", Version: "v", DeleteOriginal: true})); err != nil {
+		t.Errorf("Work without source and backup error = %v", err)
+	}
+	if err := w.Work(t.Context(), job(core.ObjectBackupJob{Tenant: "t", BucketID: "b", Name: "none", Version: "v"})); err == nil {
+		t.Error("Work without source nor DeleteOriginal succeeded")
 	}
 }
 

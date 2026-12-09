@@ -134,6 +134,7 @@ func New(pool *pgxpool.Pool, deps Deps, cfg Config) (*Queue, error) {
 	}
 	river.AddWorker(rc.Workers, &webhookWorker{deps: deps, logger: cfg.Logger})
 	river.AddWorker(rc.Workers, &objectDeleteWorker{deps: deps})
+	river.AddWorker(rc.Workers, &objectBackupWorker{deps: deps, logger: cfg.Logger})
 	river.AddWorker(rc.Workers, &deleteAllBeforeWorker{
 		deps:   deps,
 		batch:  cmp.Or(cfg.DeleteAllBeforeBatch, 1000),

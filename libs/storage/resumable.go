@@ -86,12 +86,19 @@ type resumablePart struct {
 // Done reports whether every byte has arrived.
 func (u *ResumableUpload) Done() bool { return u.Offset == u.Length }
 
+// The backend keys of a resumable upload in flight: its version with these
+// suffixes.
+const (
+	resumableInfoSuffix = ".info"
+	resumablePartSuffix = ".part"
+)
+
 func (s *Service) resumableInfo(bucketID, name, version string) naming.Location {
-	return s.loc(bucketID, name, version+".info")
+	return s.loc(bucketID, name, version+resumableInfoSuffix)
 }
 
 func (s *Service) resumableTail(bucketID, name, version string) naming.Location {
-	return s.loc(bucketID, name, version+".part")
+	return s.loc(bucketID, name, version+resumablePartSuffix)
 }
 
 func (s *Service) partSize() int64 {

@@ -106,6 +106,77 @@ func (w *objectDeleteWorker) Work(ctx context.Context, j *river.Job[core.ObjectD
 	return nil
 }
 
+// objectBackupWorker copies the bytes of a version no row references to
+// their backup location and then, with DeleteOriginal, deletes them.
+type objectBackupWorker struct {
+	river.WorkerDefaults[core.ObjectBackupJob]
+	deps   Deps
+	logger *slog.Logger
+}
+
+// Timeout lets a copy of a large object run: upstream's 30 minutes.
+func (w *objectBackupWorker) Timeout(*river.Job[core.ObjectBackupJob]) time.Duration {
+	return 30 * time.Minute
+}
+
+func (w *objectBackupWorker) NextRetry(j *river.Job[core.ObjectBackupJob]) time.Time {
+	return cleanupBackoff.next(time.Now(), j.Attempt)
+}
+
+func (w *objectBackupWorker) Work(ctx context.Context, j *river.Job[core.ObjectBackupJob]) error {
+	a := j.Args
+	_, store, err := w.deps.Tenants.Open(ctx, a.Tenant)
+	if err != nil {
+		return fmt.Errorf("open tenant %s: %w", a.Tenant, err)
+	}
+	// A row may have come to reference the version since the scan: its
+	// bytes are no orphan then.
+	var referenced bool
+	err = store.Service(ctx, func(ctx context.Context, tx core.Tx) error {
+		o, err := tx.FindObject(ctx, a.BucketID, a.Name, core.FindObjectOptions{Version: a.Version, IncludeDeleteMarkers: true})
+		if errors.Is(err, core.ErrNoSuchBucket) {
+			return nil
+		}
+		referenced = o != nil
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("check references: %w", err)
+	}
+	if referenced {
+		return nil
+	}
+	loc := naming.Location{Tenant: a.Tenant, Bucket: a.BucketID, Key: a.Name, Version: a.Version}
+	backup := loc.Backup()
+	if _, err := w.deps.Backend.Copy(ctx, loc, backup, core.CopyOptions{}); err != nil {
+		if !core.HasCode(err, core.CodeNoSuchKey) || !a.DeleteOriginal {
+			return fmt.Errorf("back up %s: %w", loc.BackendKey(), err)
+		}
+		// An earlier attempt may have deleted the source after copying it.
+		if _, err := w.deps.Backend.Head(ctx, backup); err != nil {
+			if !core.HasCode(err, core.CodeNoSuchKey) {
+				return fmt.Errorf("head %s: %w", backup.BackendKey(), err)
+			}
+			w.logger.WarnContext(ctx, "orphan backup skipped: source and backup are missing",
+				"tenant", a.Tenant, "key", loc.BackendKey())
+		}
+		return nil
+	}
+	if !a.DeleteOriginal {
+		return nil
+	}
+	res, err := w.deps.Backend.Delete(ctx, loc)
+	if err != nil {
+		return fmt.Errorf("delete %s: %w", loc.BackendKey(), err)
+	}
+	for _, r := range res {
+		if r.Err != nil {
+			return fmt.Errorf("delete %s: %w", r.Location.BackendKey(), r.Err)
+		}
+	}
+	return nil
+}
+
 // deleteAllBeforeWorker empties a bucket of the rows created before a time.
 // Each batch deletes the rows and queues their webhooks and byte deletions
 // in one transaction. When its budget runs out with rows left, the last
