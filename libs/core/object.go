@@ -37,6 +37,10 @@ type Object struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	LastAccessedAt time.Time
+	// IsPrefix marks a common prefix that a listing sorted by time folded
+	// several rows into: Name is the prefix, ending in the delimiter, and the
+	// timestamps are the earliest creation time under it.
+	IsPrefix bool
 }
 
 // Current reports whether the row is the current version of its key.
@@ -54,6 +58,7 @@ func (o Object) Size() int64 {
 func (o Object) ListRow() listing.Row {
 	return listing.Row{
 		Name:       o.Name,
+		Folder:     o.IsPrefix,
 		Version:    o.Version,
 		CreatedAt:  o.CreatedAt,
 		UpdatedAt:  o.UpdatedAt,

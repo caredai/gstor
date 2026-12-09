@@ -282,6 +282,9 @@ func (t *tx) UpdateBucket(_ context.Context, id string, u core.BucketUpdate) (co
 		if *u.Versioning == core.VersioningDisabled && b.Versioning != core.VersioningDisabled {
 			return core.Bucket{}, core.Bucket{}, core.IllegalVersioningConfiguration("Versioning cannot be disabled once enabled")
 		}
+		if *u.Versioning == core.VersioningSuspended && b.Versioning == core.VersioningDisabled {
+			return core.Bucket{}, core.Bucket{}, core.IllegalVersioningConfiguration("Versioning cannot be suspended before it is enabled")
+		}
 		b.Versioning = *u.Versioning
 	}
 	b.UpdatedAt = t.s.tick()
@@ -639,15 +642,17 @@ func (t *tx) ListObjects(_ context.Context, bucketID string, q listing.Query) ([
 		}
 		out = append(out, o)
 	}
+	// As the SQL listing: by name, then the current row, then the newest
+	// archived rows, then version.
 	slices.SortFunc(out, func(a, b core.Object) int {
-		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Version, b.Version))
+		return cmp.Or(cmp.Compare(a.Name, b.Name), compareArchived(a, b), cmp.Compare(a.Version, b.Version))
 	})
 	out = slices.DeleteFunc(out, func(o core.Object) bool {
 		if q.StartAfter == "" {
 			return false
 		}
-		if q.MultiRow() && q.AfterVersion != "" && o.Name == q.StartAfter {
-			return o.Version <= q.AfterVersion
+		if q.MultiRow() && q.AfterVersion != "" && q.AfterArchivedAt != "" && o.Name == q.StartAfter {
+			return compareCursor(o, q.AfterArchivedAt, q.AfterVersion) <= 0
 		}
 		return o.Name <= q.StartAfter
 	})
@@ -672,6 +677,40 @@ func (t *tx) ListObjects(_ context.Context, bucketID string, q listing.Query) ([
 		out = out[:q.Limit+1]
 	}
 	return out, nil
+}
+
+// compareArchived orders the current row first, then archived rows newest
+// first.
+func compareArchived(a, b core.Object) int {
+	switch {
+	case a.ArchivedAt == nil && b.ArchivedAt == nil:
+		return 0
+	case a.ArchivedAt == nil:
+		return -1
+	case b.ArchivedAt == nil:
+		return 1
+	}
+	return b.ArchivedAt.Compare(*a.ArchivedAt)
+}
+
+// compareCursor orders o against a resume cursor within its name: the
+// archive time ("infinity" for the current row) at millisecond precision,
+// then the version.
+func compareCursor(o core.Object, archivedAt, version string) int {
+	c := core.Object{}
+	if archivedAt != "infinity" {
+		at, err := time.Parse(time.RFC3339Nano, archivedAt)
+		if err != nil {
+			return 1
+		}
+		at = at.Truncate(time.Millisecond)
+		c.ArchivedAt = &at
+	}
+	if o.ArchivedAt != nil {
+		at := o.ArchivedAt.Truncate(time.Millisecond)
+		o.ArchivedAt = &at
+	}
+	return cmp.Or(compareArchived(o, c), cmp.Compare(o.Version, version))
 }
 
 func keep(mode listing.FilterMode, flagged bool) bool {
