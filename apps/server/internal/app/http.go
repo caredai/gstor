@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/pprof"
+	"net/url"
 
 	"github.com/caredai/gstor/apps/server/internal/cdn"
 
 	"github.com/caredai/gstor/apps/server/internal/admin"
 	"github.com/caredai/gstor/apps/server/internal/objects"
 	"github.com/caredai/gstor/apps/server/internal/rpc"
+	"github.com/caredai/gstor/apps/server/internal/s3"
 	"github.com/caredai/gstor/libs/delivery"
 	"github.com/caredai/gstor/libs/proto/gen/go/gstor/admin/v1/adminv1connect"
 	"github.com/caredai/gstor/libs/proto/gen/go/gstor/storage/v1/storagev1connect"
@@ -39,6 +41,9 @@ func (a *App) PublicHandler() (http.Handler, error) {
 		StaleWhileRevalidate: a.cfg.ResponseStaleWhileRevalidate, StaleIfError: a.cfg.ResponseStaleIfError,
 	}).Register(mux)
 	cdn.Register(mux, a.env, a.purger)
+	if a.cfg.S3Enabled {
+		s3.New(a.env, a.s3Config()).Register(mux)
+	}
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", Healthz)
 	root.Handle("/", a.env.Middleware(mux))
@@ -69,4 +74,17 @@ func (a *App) AdminHandler() (http.Handler, error) {
 	root.HandleFunc("GET /healthz", Healthz)
 	root.Handle("/", admin.Auth(a.cfg.AuthAdminAPIKeys, mux))
 	return root, nil
+}
+
+// s3Config returns the S3 protocol settings.
+func (a *App) s3Config() s3.Config {
+	host := ""
+	if u, err := url.Parse(a.cfg.ServerPublicURL); err == nil {
+		host = u.Host
+	}
+	return s3.Config{
+		Prefix: a.cfg.S3Prefix, Region: a.cfg.ServerRegion, EnforceRegion: a.cfg.S3EnforceRegion,
+		PublicHost: host, AllowForwarded: a.cfg.S3AllowForwardedHeader,
+		ForwardedHostHeader: a.cfg.S3NonCanonicalHostHeader,
+	}
 }

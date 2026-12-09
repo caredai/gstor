@@ -210,6 +210,7 @@ func (a *App) wireSingle(ctx context.Context) error {
 	auth := tenancy.Auth{
 		JWTSecret: cfg.AuthJWTSecret, JWTAlgorithm: cfg.AuthJWTAlgorithm, JWKS: []byte(cfg.AuthJWKS),
 		ServiceKey: cfg.AuthServiceKey, TenantBoundIssuers: cfg.AuthTenantBoundIssuers,
+		S3: tenancy.StaticS3(cfg.S3AccessKeyID, cfg.S3SecretAccessKey),
 	}
 	if cfg.AuthURLSigningJWK != "" {
 		var k token.JWK

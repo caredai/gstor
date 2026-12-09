@@ -121,6 +121,10 @@ type Config struct {
 	S3Enabled       bool   `koanf:"s3_enabled"`
 	S3Prefix        string `koanf:"s3_prefix"`
 	S3EnforceRegion bool   `koanf:"s3_enforce_region"`
+	// S3AllowForwardedHeader takes the signed host from the Forwarded
+	// header; S3NonCanonicalHostHeader names another header carrying it.
+	S3AllowForwardedHeader   bool   `koanf:"s3_allow_forwarded_header"`
+	S3NonCanonicalHostHeader string `koanf:"s3_non_canonical_host_header"`
 	// S3AccessKeyID and S3SecretAccessKey are the single tenant's static
 	// credential, acting as the service role.
 	S3AccessKeyID     string `koanf:"s3_access_key_id"`

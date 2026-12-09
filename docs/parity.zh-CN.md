@@ -39,17 +39,17 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| Authorization 请求头解析（凭证范围、签名请求头、签名） | `src/storage/protocols/s3/signature-v4.ts` | libs/sigv4 | logic done | |
-| 预签名查询串解析，`X-Amz-Expires` 取 1..604800 | 同上 | libs/sigv4 | logic done | |
-| 请求时间偏差检查（15 分钟） | 同上 | libs/sigv4 | logic done | |
-| 规范请求：URI、查询串（RFC 3986）、请求头、负载哈希 | 同上 | libs/sigv4 | logic done | 多值请求头逐值修剪（见 §4） |
-| 主机名解析：公开主机、`Forwarded`、自定义请求头、`X-Forwarded-Host` | 同上 | libs/sigv4 | logic done | |
-| 区域处理，可选强制校验；接受 `auto` / `us-east-1` | 同上 | libs/sigv4 | logic done | |
-| 密钥轮换：逐个尝试所有配置的密钥 | 同上 | libs/sigv4 | logic done | |
-| POST 策略表单：对策略签名、过期时间、条件（`eq`、`starts-with`、精确匹配、`content-length-range`） | `src/storage/protocols/s3/policy.ts` | libs/sigv4 | logic done | |
-| 流式分块负载（`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`），链式分块签名 | `src/storage/protocols/s3/signature-v4-stream.ts` | libs/sigv4 | logic done | 每个分块在释放字节之前先校验（见 §4） |
-| 无签名与带签名的尾部字段 | 同上 | libs/sigv4 | logic done | 与上游一样不校验尾部校验和 |
-| 分块限制（最大分块大小、最大头部长度） | 同上 | libs/sigv4 | logic done | |
+| Authorization 请求头解析（凭证范围、签名请求头、签名） | `src/storage/protocols/s3/signature-v4.ts` | libs/sigv4 | done | |
+| 预签名查询串解析，`X-Amz-Expires` 取 1..604800 | 同上 | libs/sigv4 | done | |
+| 请求时间偏差检查（15 分钟） | 同上 | libs/sigv4 | done | |
+| 规范请求：URI、查询串（RFC 3986）、请求头、负载哈希 | 同上 | libs/sigv4 | done | 多值请求头逐值修剪（见 §4） |
+| 主机名解析：公开主机、`Forwarded`、自定义请求头、`X-Forwarded-Host` | 同上 | libs/sigv4 | done | |
+| 区域处理，可选强制校验；接受 `auto` / `us-east-1` | 同上 | libs/sigv4 | done | |
+| 密钥轮换：逐个尝试所有配置的密钥 | 同上 | libs/sigv4 | done | |
+| POST 策略表单：对策略签名、过期时间、条件（`eq`、`starts-with`、精确匹配、`content-length-range`） | `src/storage/protocols/s3/policy.ts` | libs/sigv4 | done | |
+| 流式分块负载（`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`），链式分块签名 | `src/storage/protocols/s3/signature-v4-stream.ts` | libs/sigv4 | done | 每个分块在释放字节之前先校验（见 §4） |
+| 无签名与带签名的尾部字段 | 同上 | libs/sigv4 | done | 与上游一样不校验尾部校验和 |
+| 分块限制（最大分块大小、最大头部长度） | 同上 | libs/sigv4 | done | |
 
 ### 1.2 命名、限制与媒体类型
 
@@ -91,7 +91,7 @@
 | 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | logic done | 用保存点代替抛错回滚 |
 | 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | logic done | 使用类型化的声明，而非任意签名元数据 |
 | 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/store | logic done | 由 `libs/store/control` 同步轮换；退役密钥仍可验证 |
-| S3 凭证：静态、带声明的租户级凭证、会话令牌 | `src/http/plugins/signature-v4.ts`、`src/storage/protocols/s3/credentials/` | apps/server、libs/store | planned | |
+| S3 凭证：静态、带声明的租户级凭证、会话令牌 | `src/http/plugins/signature-v4.ts`、`src/storage/protocols/s3/credentials/` | apps/server、libs/store | done | |
 | 管理 API 密钥 | `src/http/plugins/apikey.ts` | apps/server | done | |
 
 ### 1.5 存储桶
@@ -158,20 +158,20 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 路由，501 / 405 规则 | `src/http/routes/s3/` | apps/server | planned | |
-| ListBuckets、CreateBucket、DeleteBucket、HeadBucket、GetBucketLocation | `src/storage/protocols/s3/s3-handler.ts` | libs/storage | planned | |
-| Get / PutBucketVersioning | 同上 | libs/storage | planned | |
-| Get / Put / DeleteBucketLifecycleConfiguration | 同上 | libs/storage | planned | |
-| ListObjects（V1、V2）、ListObjectVersions | 同上 | libs/storage | planned | |
-| GetObject、HeadObject、GetObjectAttributes、GetObjectTagging | 同上 | libs/storage | planned | 标签返回空集合 |
-| PutObject、POST 对象（策略） | 同上 | libs/storage | planned | |
-| CopyObject（条件、元数据指令） | 同上 | libs/storage | planned | |
-| DeleteObject、DeleteObjects | 同上 | libs/storage | planned | |
-| 分片：Create、UploadPart、UploadPartCopy、Complete、Abort、ListParts、ListMultipartUploads | 同上 | libs/storage | logic done | |
-| XML 错误渲染 | `src/http/routes/s3/error-handler.ts` | libs/s3xml | logic done | |
-| XML 响应文档、命名空间、`EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`、`src/http/plugins/xml.ts` | libs/s3xml | logic done | |
-| XML 请求解析：DOCTYPE、实体、字符引用、嵌套深度、单一根元素 | `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
-| PutBucketVersioning 与 CompleteMultipartUpload 请求体校验 | `src/storage/protocols/s3/s3-handler.ts` | libs/s3xml | logic done | |
+| 路由，501 / 405 规则 | `src/http/routes/s3/` | apps/server | done | |
+| ListBuckets、CreateBucket、DeleteBucket、HeadBucket、GetBucketLocation | `src/storage/protocols/s3/s3-handler.ts` | libs/storage | done | |
+| Get / PutBucketVersioning | 同上 | libs/storage | done | |
+| Get / Put / DeleteBucketLifecycleConfiguration | 同上 | libs/storage | done | |
+| ListObjects（V1、V2） | 同上 | libs/storage | done | |
+| GetObject、HeadObject、GetObjectAttributes、GetObjectTagging | 同上 | libs/storage | done | 标签返回空集合 |
+| PutObject、POST 对象（策略） | 同上 | libs/storage | done | |
+| CopyObject（条件、元数据指令） | 同上 | libs/storage | done | |
+| DeleteObject、DeleteObjects | 同上 | libs/storage | done | |
+| 分片：Create、UploadPart、UploadPartCopy、Complete、Abort、ListParts、ListMultipartUploads | 同上 | libs/storage | done | |
+| XML 错误渲染 | `src/http/routes/s3/error-handler.ts` | libs/s3xml | done | |
+| XML 响应文档、命名空间、`EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`、`src/http/plugins/xml.ts` | libs/s3xml | done | |
+| XML 请求解析：DOCTYPE、实体、字符引用、嵌套深度、单一根元素 | `src/http/plugins/xml.ts` | libs/s3xml | done | |
+| PutBucketVersioning 与 CompleteMultipartUpload 请求体校验 | `src/storage/protocols/s3/s3-handler.ts` | libs/s3xml | done | |
 
 ### 1.11 TUS
 
@@ -202,7 +202,7 @@
 | 存储桶 | `storage.bucket.{create, get, list, update, delete, empty, get_lifecycle, put_lifecycle, delete_lifecycle}` | done |
 | 对象 | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | done，`list` 除外 |
 | 渲染 | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
-| S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`、`storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`、`storage.s3.upload`、`storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | planned |
+| S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`、`storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`、`storage.s3.upload`、`storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | planned |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |
 | Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned（第 5 阶段） |

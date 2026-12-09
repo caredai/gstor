@@ -31,6 +31,9 @@ type Env struct {
 	Now func() time.Time
 }
 
+// Clock returns the current time.
+func (e *Env) Clock() time.Time { return e.now() }
+
 func (e *Env) now() time.Time {
 	if e.Now != nil {
 		return e.Now()

@@ -39,17 +39,17 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Authorization header parsing (credential scope, signed headers, signature) | `src/storage/protocols/s3/signature-v4.ts` | libs/sigv4 | logic done | |
-| Presigned query parsing, `X-Amz-Expires` 1..604800 | same | libs/sigv4 | logic done | |
-| Request-time skew check (15 min) | same | libs/sigv4 | logic done | |
-| Canonical request: URI, query (RFC 3986), headers, payload hash | same | libs/sigv4 | logic done | Multi-valued headers are trimmed per value (§4) |
-| Host resolution: public host, `Forwarded`, custom header, `X-Forwarded-Host` | same | libs/sigv4 | logic done | |
-| Region handling, optional enforcement; `auto` / `us-east-1` accepted | same | libs/sigv4 | logic done | |
-| Secret rotation: try every configured secret | same | libs/sigv4 | logic done | |
-| POST policy form: signature over the policy, expiration, conditions (`eq`, `starts-with`, exact, `content-length-range`) | `src/storage/protocols/s3/policy.ts` | libs/sigv4 | logic done | |
-| Streaming chunked payload (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`), chained chunk signatures | `src/storage/protocols/s3/signature-v4-stream.ts` | libs/sigv4 | logic done | Each chunk is verified before its bytes are released (§4) |
-| Unsigned and signed trailers | same | libs/sigv4 | logic done | Trailer checksums are not verified, as upstream |
-| Chunk limits (max chunk size, max header length) | same | libs/sigv4 | logic done | |
+| Authorization header parsing (credential scope, signed headers, signature) | `src/storage/protocols/s3/signature-v4.ts` | libs/sigv4 | done | |
+| Presigned query parsing, `X-Amz-Expires` 1..604800 | same | libs/sigv4 | done | |
+| Request-time skew check (15 min) | same | libs/sigv4 | done | |
+| Canonical request: URI, query (RFC 3986), headers, payload hash | same | libs/sigv4 | done | Multi-valued headers are trimmed per value (§4) |
+| Host resolution: public host, `Forwarded`, custom header, `X-Forwarded-Host` | same | libs/sigv4 | done | |
+| Region handling, optional enforcement; `auto` / `us-east-1` accepted | same | libs/sigv4 | done | |
+| Secret rotation: try every configured secret | same | libs/sigv4 | done | |
+| POST policy form: signature over the policy, expiration, conditions (`eq`, `starts-with`, exact, `content-length-range`) | `src/storage/protocols/s3/policy.ts` | libs/sigv4 | done | |
+| Streaming chunked payload (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`), chained chunk signatures | `src/storage/protocols/s3/signature-v4-stream.ts` | libs/sigv4 | done | Each chunk is verified before its bytes are released (§4) |
+| Unsigned and signed trailers | same | libs/sigv4 | done | Trailer checksums are not verified, as upstream |
+| Chunk limits (max chunk size, max header length) | same | libs/sigv4 | done | |
 
 ### 1.2 Naming, Limits and Media
 
@@ -91,7 +91,7 @@
 | Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | logic done | Savepoint instead of a thrown rollback |
 | Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | logic done | Typed claims instead of arbitrary signed metadata |
 | Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/store | logic done | Rolled synchronously by `libs/store/control`; retired keys still verify |
-| S3 credentials: static, per-tenant with claims, session token | `src/http/plugins/signature-v4.ts`, `src/storage/protocols/s3/credentials/` | apps/server, libs/store | planned | |
+| S3 credentials: static, per-tenant with claims, session token | `src/http/plugins/signature-v4.ts`, `src/storage/protocols/s3/credentials/` | apps/server, libs/store | done | |
 | Admin API keys | `src/http/plugins/apikey.ts` | apps/server | done | |
 
 ### 1.5 Buckets
@@ -158,20 +158,20 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Router, 501 / 405 rules | `src/http/routes/s3/` | apps/server | planned | |
-| ListBuckets, CreateBucket, DeleteBucket, HeadBucket, GetBucketLocation | `src/storage/protocols/s3/s3-handler.ts` | libs/storage | planned | |
-| Get / PutBucketVersioning | same | libs/storage | planned | |
-| Get / Put / DeleteBucketLifecycleConfiguration | same | libs/storage | planned | |
-| ListObjects (V1, V2), ListObjectVersions | same | libs/storage | planned | |
-| GetObject, HeadObject, GetObjectAttributes, GetObjectTagging | same | libs/storage | planned | Tagging returns an empty set |
-| PutObject, POST object (policy) | same | libs/storage | planned | |
-| CopyObject (conditions, metadata directive) | same | libs/storage | planned | |
-| DeleteObject, DeleteObjects | same | libs/storage | planned | |
-| Multipart: Create, UploadPart, UploadPartCopy, Complete, Abort, ListParts, ListMultipartUploads | same | libs/storage | logic done | |
-| XML error rendering | `src/http/routes/s3/error-handler.ts` | libs/s3xml | logic done | |
-| XML response documents, namespace, `EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`, `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
-| XML request parsing: DOCTYPE, entities, character references, nesting depth, single root | `src/http/plugins/xml.ts` | libs/s3xml | logic done | |
-| PutBucketVersioning and CompleteMultipartUpload body checks | `src/storage/protocols/s3/s3-handler.ts` | libs/s3xml | logic done | |
+| Router, 501 / 405 rules | `src/http/routes/s3/` | apps/server | done | |
+| ListBuckets, CreateBucket, DeleteBucket, HeadBucket, GetBucketLocation | `src/storage/protocols/s3/s3-handler.ts` | libs/storage | done | |
+| Get / PutBucketVersioning | same | libs/storage | done | |
+| Get / Put / DeleteBucketLifecycleConfiguration | same | libs/storage | done | |
+| ListObjects (V1, V2) | same | libs/storage | done | |
+| GetObject, HeadObject, GetObjectAttributes, GetObjectTagging | same | libs/storage | done | Tagging returns an empty set |
+| PutObject, POST object (policy) | same | libs/storage | done | |
+| CopyObject (conditions, metadata directive) | same | libs/storage | done | |
+| DeleteObject, DeleteObjects | same | libs/storage | done | |
+| Multipart: Create, UploadPart, UploadPartCopy, Complete, Abort, ListParts, ListMultipartUploads | same | libs/storage | done | |
+| XML error rendering | `src/http/routes/s3/error-handler.ts` | libs/s3xml | done | |
+| XML response documents, namespace, `EncodingType=url` | `src/storage/protocols/s3/s3-handler.ts`, `src/http/plugins/xml.ts` | libs/s3xml | done | |
+| XML request parsing: DOCTYPE, entities, character references, nesting depth, single root | `src/http/plugins/xml.ts` | libs/s3xml | done | |
+| PutBucketVersioning and CompleteMultipartUpload body checks | `src/storage/protocols/s3/s3-handler.ts` | libs/s3xml | done | |
 
 ### 1.11 TUS
 
@@ -202,7 +202,7 @@
 | Bucket | `storage.bucket.{create, get, list, update, delete, empty, get_lifecycle, put_lifecycle, delete_lifecycle}` | done |
 | Object | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | done, except `list` |
 | Render | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
-| S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`, `storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`, `storage.s3.upload`, `storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | planned |
+| S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`, `storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`, `storage.s3.upload`, `storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | planned |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |
 | Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned (phase 5) |

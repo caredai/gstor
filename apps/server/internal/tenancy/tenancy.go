@@ -31,6 +31,33 @@ type Tenant struct {
 	SigningKey token.SigningKey
 	// ServiceKey is the service-role API key.
 	ServiceKey string
+	// S3Credentials looks up the tenant's S3 credentials.
+	S3Credentials S3Credentials
+}
+
+// S3Credential is the secret of an S3 access key and the JWT claims the
+// requests signed with it act with.
+type S3Credential struct {
+	SecretKey string
+	Claims    map[string]any
+}
+
+// S3Credentials looks up S3 credentials by access key; an unknown key
+// fails with InvalidAccessKeyId.
+type S3Credentials func(ctx context.Context, accessKey string) (S3Credential, error)
+
+// StaticS3 returns the credentials of the single static pair, acting as
+// the service role. Without a pair every access key is unknown.
+func StaticS3(accessKey, secretKey string) S3Credentials {
+	return func(_ context.Context, key string) (S3Credential, error) {
+		if accessKey == "" || secretKey == "" {
+			return S3Credential{}, core.AccessDenied("Missing S3 Protocol Access Key ID or Secret Key Environment variables")
+		}
+		if key != accessKey {
+			return S3Credential{}, core.InvalidAccessKeyID()
+		}
+		return S3Credential{SecretKey: secretKey, Claims: map[string]any{"role": core.RoleService}}, nil
+	}
 }
 
 // Service returns the tenant store scoped to the service role.
@@ -57,6 +84,8 @@ type Auth struct {
 	SigningKeys []token.JWK
 	// ActiveKey signs URLs; nil signs with the JWT secret.
 	ActiveKey *token.JWK
+	// S3 looks up S3 credentials; nil knows none.
+	S3 S3Credentials
 }
 
 // build assembles a tenant.
@@ -75,8 +104,14 @@ func build(t core.Tenant, db *store.DB, a Auth) (*Tenant, error) {
 			Secret: []byte(a.JWTSecret), Algorithm: alg, JWKS: jwks.Keys,
 			TenantBoundIssuers: a.TenantBoundIssuers, TenantID: t.ID,
 		},
-		URLVerifier: &token.URLVerifier{Secret: []byte(a.JWTSecret), Algorithm: alg, JWKS: a.SigningKeys},
-		ServiceKey:  a.ServiceKey,
+		URLVerifier:   &token.URLVerifier{Secret: []byte(a.JWTSecret), Algorithm: alg, JWKS: a.SigningKeys},
+		ServiceKey:    a.ServiceKey,
+		S3Credentials: a.S3,
+	}
+	if out.S3Credentials == nil {
+		out.S3Credentials = func(context.Context, string) (S3Credential, error) {
+			return S3Credential{}, core.InvalidAccessKeyID()
+		}
 	}
 	var err error
 	if a.ActiveKey != nil {
@@ -198,6 +233,13 @@ func (m *Multi) load(ctx context.Context, id string, pool *pgxpool.Pool) (*Tenan
 	a := Auth{
 		JWTSecret: rec.JWTSecret, JWKS: rec.JWKS, ServiceKey: rec.ServiceKey,
 		TenantBoundIssuers: m.cfg.TenantBoundIssuers,
+		S3: func(ctx context.Context, accessKey string) (S3Credential, error) {
+			c, err := m.cache.Credential(ctx, id, accessKey)
+			if err != nil {
+				return S3Credential{}, err
+			}
+			return S3Credential{SecretKey: c.SecretKey, Claims: c.Claims}, nil
+		},
 	}
 	for _, k := range keys {
 		a.SigningKeys = append(a.SigningKeys, k.JWK)

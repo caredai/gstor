@@ -146,7 +146,7 @@ One server process serves several surfaces on the public port, plus an admin sur
 - **Signed uploads**: a signed upload token authorizes one `PUT` to one key.
 
 ### 4.3 S3 Protocol
-- Supports bucket and object operations, multipart uploads, ListObjectsV2, ListObjectVersions, ListMultipartUploads, versioning, and the lifecycle configuration.
+- Supports bucket and object operations, multipart uploads, ListObjects (V1, V2), ListMultipartUploads, versioning, and the lifecycle configuration.
 - Unsupported operations answer `NotImplemented` (501). Unsupported methods answer 405.
 - Authentication is SigV4 in any of four forms: the Authorization header, a presigned query, a POST policy form, or a streaming chunked payload (`libs/sigv4`).
 - Credentials come from one of three sources:
@@ -233,7 +233,7 @@ Changes to tenants, credentials and keys emit `NOTIFY`, and every server invalid
 
 ### 6.4 Listing
 - Listing derives common prefixes on the fly, using a skip-scan over `(bucket_id, name COLLATE "C")`. There is no prefixes table.
-- The same SQL function serves the management list, S3 ListObjectsV2 and S3 ListObjectVersions.
+- The same SQL function serves the management list, S3 ListObjects (V1 and V2).
 
 ## 7. Backends
 ```go

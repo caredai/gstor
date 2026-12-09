@@ -146,7 +146,7 @@ apps/server ──► storage ──► core ──► 纯库
 - **签名上传**：签名上传令牌授权对一个键执行一次 `PUT`。
 
 ### 4.3 S3 协议
-- 支持存储桶与对象操作、分片上传、ListObjectsV2、ListObjectVersions、ListMultipartUploads、版本控制和生命周期配置。
+- 支持存储桶与对象操作、分片上传、ListObjects（V1、V2）、ListMultipartUploads、版本控制和生命周期配置。
 - 不支持的操作返回 `NotImplemented`（501），不支持的方法返回 405。
 - 身份验证采用 SigV4，有四种形式：Authorization 请求头、预签名查询串、POST 策略表单、流式分块负载（`libs/sigv4`）。
 - 凭证来自三种来源之一：
@@ -233,7 +233,7 @@ apps/server ──► storage ──► core ──► 纯库
 
 ### 6.4 列举
 - 列举在 `(bucket_id, name COLLATE "C")` 上做跳跃扫描，即时推导公共前缀，没有前缀表。
-- 同一个 SQL 函数同时服务于管理 API 的列举、S3 ListObjectsV2 和 S3 ListObjectVersions。
+- 同一个 SQL 函数同时服务于管理 API 的列举、S3 ListObjects（V1 与 V2）。
 
 ## 7. 后端
 ```go

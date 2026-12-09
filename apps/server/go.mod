@@ -6,6 +6,10 @@ require (
 	buf.build/go/protovalidate v1.4.0
 	connectrpc.com/connect/v2 v2.0.2
 	connectrpc.com/vanguard v0.5.0
+	github.com/aws/aws-sdk-go-v2 v1.49.1
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.10
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.0
+	github.com/aws/smithy-go v1.29.0
 	github.com/caredai/gstor/libs/backend v0.0.0
 	github.com/caredai/gstor/libs/core v0.0.0
 	github.com/caredai/gstor/libs/delivery v0.0.0
@@ -14,6 +18,8 @@ require (
 	github.com/caredai/gstor/libs/listing v0.0.0
 	github.com/caredai/gstor/libs/media v0.0.0
 	github.com/caredai/gstor/libs/proto v0.0.0
+	github.com/caredai/gstor/libs/s3xml v0.0.0-00010101000000-000000000000
+	github.com/caredai/gstor/libs/sigv4 v0.0.0-00010101000000-000000000000
 	github.com/caredai/gstor/libs/storage v0.0.0
 	github.com/caredai/gstor/libs/store v0.0.0
 	github.com/caredai/gstor/libs/token v0.0.0
@@ -33,9 +39,7 @@ require (
 	cel.dev/cel-go v0.32.0 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
-	github.com/aws/aws-sdk-go-v2 v1.49.1 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 // indirect
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.10 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 // indirect
@@ -43,8 +47,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.17 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.0 // indirect
-	github.com/aws/smithy-go v1.29.0 // indirect
 	github.com/caredai/gstor/libs/dockertest v0.0.0 // indirect
 	github.com/caredai/gstor/libs/naming v0.0.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
