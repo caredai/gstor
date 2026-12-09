@@ -23,6 +23,7 @@ const (
 	JobObjectDeleteAllBefore = "object_delete_all_before"
 	JobPurgeCache            = "purge_cdn_cache"
 	JobLifecycleTenantWake   = "lifecycle_tenant_wake"
+	JobLifecycleBucketRun    = "lifecycle_bucket_run"
 )
 
 // EventType is a webhook event type.
@@ -109,10 +110,25 @@ type PurgeCacheJob struct {
 // Kind implements Job.
 func (PurgeCacheJob) Kind() string { return JobPurgeCache }
 
-// LifecycleWakeJob asks the lifecycle scheduler to look at a tenant now.
+// LifecycleWakeJob asks the lifecycle scheduler to start the tenant's due
+// bucket runs.
 type LifecycleWakeJob struct {
 	Tenant string
+	// At is when a scheduled wake was planned for, which makes it unique;
+	// zero for a wake that follows a change.
+	At time.Time `json:",omitzero"`
 }
 
 // Kind implements Job.
 func (LifecycleWakeJob) Kind() string { return JobLifecycleTenantWake }
+
+// LifecycleBucketRunJob runs, or resumes, the lifecycle of one bucket.
+type LifecycleBucketRunJob struct {
+	Tenant   string
+	BucketID string
+	// At is when the run was planned for, which makes it unique.
+	At time.Time
+}
+
+// Kind implements Job.
+func (LifecycleBucketRunJob) Kind() string { return JobLifecycleBucketRun }

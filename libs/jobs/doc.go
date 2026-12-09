@@ -13,7 +13,12 @@
 //     time, a bounded batch per run, queueing the next run in the same
 //     transaction as the last batch;
 //   - purge_cdn_cache calls a Purger;
-//   - lifecycle_tenant_wake calls a Waker.
+//   - lifecycle_tenant_wake starts the tenant's due lifecycle_bucket_run
+//     jobs and schedules the wake of its next due bucket;
+//   - lifecycle_bucket_run runs a bucket's lifecycle for a while and
+//     schedules the rest of the run, or the wake of its next run;
+//   - lifecycle_scan, a periodic job, wakes every tenant, so that a lost
+//     wake delays a run by one scan interval at most.
 //
 // Delivery is at least once: an entry the relay inserted into River stays
 // in the outbox when the tenant transaction fails, and River retries a job

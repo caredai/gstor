@@ -44,19 +44,28 @@ type Purger interface {
 	Purge(ctx context.Context, tenantID, bucketID, name string) error
 }
 
-// Waker wakes the lifecycle scheduler of a tenant.
-type Waker interface {
-	Wake(ctx context.Context, tenantID string) error
+// Lifecycle runs bucket lifecycles.
+type Lifecycle interface {
+	// Tenants lists the tenants whose buckets may have lifecycle rules.
+	Tenants(ctx context.Context) ([]string, error)
+	// DueBuckets returns up to limit of the tenant's buckets whose run is
+	// due, and when its next later run falls due: zero when none is
+	// scheduled.
+	DueBuckets(ctx context.Context, tenantID string, limit int) (due []string, next time.Time, err error)
+	// RunBucket runs a bucket's lifecycle for a while. It reports again
+	// when the run yielded with work left, and when the bucket is due
+	// next: zero when it has no schedule.
+	RunBucket(ctx context.Context, tenantID, bucketID string) (again bool, next time.Time, err error)
 }
 
-// Deps are what the workers act on. Sender, Purger and Waker may be nil:
-// their jobs are then dropped, as when no webhook URL is configured.
+// Deps are what the workers act on. Sender, Purger and Lifecycle may be
+// nil: their jobs are then dropped, as when no webhook URL is configured.
 type Deps struct {
-	Tenants Tenants
-	Backend core.Backend
-	Sender  Sender
-	Purger  Purger
-	Waker   Waker
+	Tenants   Tenants
+	Backend   core.Backend
+	Sender    Sender
+	Purger    Purger
+	Lifecycle Lifecycle
 }
 
 // Config holds the queue settings.
@@ -73,6 +82,10 @@ type Config struct {
 	// DeleteAllBeforeBudget bounds one run of object_delete_all_before;
 	// zero means 10s.
 	DeleteAllBeforeBudget time.Duration
+	// LifecycleScanInterval is how often every tenant's lifecycle
+	// schedule is looked at, on top of the wakes that follow changes and
+	// runs; zero means an hour. It applies when Deps.Lifecycle is set.
+	LifecycleScanInterval time.Duration
 	// Insert, when true, makes a client that only inserts jobs and runs
 	// none, for processes that relay outboxes without working.
 	Insert bool
@@ -123,7 +136,16 @@ func New(pool *pgxpool.Pool, deps Deps, cfg Config) (*Queue, error) {
 		budget: cmp.Or(cfg.DeleteAllBeforeBudget, 10*time.Second),
 	})
 	river.AddWorker(rc.Workers, &purgeWorker{deps: deps, logger: cfg.Logger})
-	river.AddWorker(rc.Workers, &wakeWorker{deps: deps, logger: cfg.Logger})
+	river.AddWorker(rc.Workers, &wakeWorker{deps: deps})
+	river.AddWorker(rc.Workers, &bucketRunWorker{deps: deps, logger: cfg.Logger})
+	river.AddWorker(rc.Workers, &scanWorker{deps: deps})
+	if deps.Lifecycle != nil && !cfg.Insert {
+		rc.PeriodicJobs = []*river.PeriodicJob{river.NewPeriodicJob(
+			river.PeriodicInterval(cmp.Or(cfg.LifecycleScanInterval, time.Hour)),
+			func() (river.JobArgs, *river.InsertOpts) { return lifecycleScan{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: true},
+		)}
+	}
 	if !cfg.Insert {
 		rc.Queues = map[string]river.QueueConfig{
 			QueueWebhooks:     {MaxWorkers: workers},

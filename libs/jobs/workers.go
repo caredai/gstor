@@ -8,7 +8,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/naming"
@@ -191,11 +193,82 @@ func (w *purgeWorker) Work(ctx context.Context, j *river.Job[core.PurgeCacheJob]
 	return nil
 }
 
-// wakeWorker wakes the lifecycle scheduler of a tenant.
+// wakeLimit is how many due buckets one wake starts.
+const wakeLimit = 100
+
+// inserter inserts follow-up jobs; nil means the River client of the
+// work context.
+type inserter func(ctx context.Context, params []river.InsertManyParams) error
+
+func (f inserter) insert(ctx context.Context, params ...river.InsertManyParams) error {
+	if len(params) == 0 {
+		return nil
+	}
+	if f != nil {
+		return f(ctx, params)
+	}
+	client := river.ClientFromContext[pgx.Tx](ctx)
+	if _, err := client.InsertMany(ctx, params); err != nil {
+		return fmt.Errorf("insert follow-up jobs: %w", err)
+	}
+	return nil
+}
+
+// planned returns the insert of a lifecycle job planned for at: scheduled
+// then, and unique among the jobs not yet finished.
+func planned(args river.JobArgs, at time.Time) river.InsertManyParams {
+	return river.InsertManyParams{Args: args, InsertOpts: &river.InsertOpts{
+		Queue:       QueueLifecycle,
+		MaxAttempts: maxAttempts,
+		ScheduledAt: at,
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
+			rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+		}},
+	}}
+}
+
+// lifecycleScan is the periodic job that wakes every tenant's lifecycle
+// schedule, in case a wake was lost.
+type lifecycleScan struct{}
+
+const jobLifecycleScan = "lifecycle_scan"
+
+func (lifecycleScan) Kind() string { return jobLifecycleScan }
+
+func (lifecycleScan) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueLifecycle, MaxAttempts: 1}
+}
+
+// scanWorker wakes every tenant.
+type scanWorker struct {
+	river.WorkerDefaults[lifecycleScan]
+	deps   Deps
+	insert inserter
+}
+
+func (w *scanWorker) Work(ctx context.Context, _ *river.Job[lifecycleScan]) error {
+	if w.deps.Lifecycle == nil {
+		return nil
+	}
+	tenants, err := w.deps.Lifecycle.Tenants(ctx)
+	if err != nil {
+		return fmt.Errorf("list lifecycle tenants: %w", err)
+	}
+	at := time.Now().UTC().Truncate(time.Minute)
+	params := make([]river.InsertManyParams, len(tenants))
+	for i, id := range tenants {
+		params[i] = planned(core.LifecycleWakeJob{Tenant: id, At: at}, at)
+	}
+	return w.insert.insert(ctx, params...)
+}
+
+// wakeWorker starts the due bucket runs of a tenant and plans its next
+// wake.
 type wakeWorker struct {
 	river.WorkerDefaults[core.LifecycleWakeJob]
 	deps   Deps
-	logger *slog.Logger
+	insert inserter
 }
 
 func (w *wakeWorker) NextRetry(j *river.Job[core.LifecycleWakeJob]) time.Time {
@@ -203,8 +276,63 @@ func (w *wakeWorker) NextRetry(j *river.Job[core.LifecycleWakeJob]) time.Time {
 }
 
 func (w *wakeWorker) Work(ctx context.Context, j *river.Job[core.LifecycleWakeJob]) error {
-	if w.deps.Waker == nil {
+	if w.deps.Lifecycle == nil {
 		return nil
 	}
-	return w.deps.Waker.Wake(ctx, j.Args.Tenant)
+	tenant := j.Args.Tenant
+	due, next, err := w.deps.Lifecycle.DueBuckets(ctx, tenant, wakeLimit)
+	if err != nil {
+		return fmt.Errorf("due lifecycle buckets of %s: %w", tenant, err)
+	}
+	now := time.Now().UTC()
+	at := now.Truncate(time.Minute)
+	var params []river.InsertManyParams
+	for _, b := range due {
+		params = append(params, planned(core.LifecycleBucketRunJob{Tenant: tenant, BucketID: b, At: at}, now))
+	}
+	if len(due) == wakeLimit {
+		next = now.Add(time.Second)
+	}
+	if !next.IsZero() {
+		next = next.UTC().Truncate(time.Second)
+		params = append(params, planned(core.LifecycleWakeJob{Tenant: tenant, At: next}, next))
+	}
+	return w.insert.insert(ctx, params...)
+}
+
+// bucketRunWorker runs a bucket's lifecycle and plans what follows: the
+// rest of a yielded run, or the wake of the bucket's next run.
+type bucketRunWorker struct {
+	river.WorkerDefaults[core.LifecycleBucketRunJob]
+	deps   Deps
+	logger *slog.Logger
+	insert inserter
+}
+
+func (w *bucketRunWorker) NextRetry(j *river.Job[core.LifecycleBucketRunJob]) time.Time {
+	return defaultBackoff.next(time.Now(), j.Attempt)
+}
+
+func (w *bucketRunWorker) Timeout(*river.Job[core.LifecycleBucketRunJob]) time.Duration {
+	return 10 * time.Minute
+}
+
+func (w *bucketRunWorker) Work(ctx context.Context, j *river.Job[core.LifecycleBucketRunJob]) error {
+	if w.deps.Lifecycle == nil {
+		return nil
+	}
+	a := j.Args
+	again, next, err := w.deps.Lifecycle.RunBucket(ctx, a.Tenant, a.BucketID)
+	if err != nil {
+		w.logger.ErrorContext(ctx, "lifecycle run", "tenant", a.Tenant, "bucket", a.BucketID, "attempt", j.Attempt, "error", err)
+		return err
+	}
+	if next.IsZero() {
+		return nil
+	}
+	next = next.UTC().Truncate(time.Second)
+	if again {
+		return w.insert.insert(ctx, planned(core.LifecycleBucketRunJob{Tenant: a.Tenant, BucketID: a.BucketID, At: next}, next))
+	}
+	return w.insert.insert(ctx, planned(core.LifecycleWakeJob{Tenant: a.Tenant, At: next}, next))
 }

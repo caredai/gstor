@@ -199,31 +199,103 @@ func (p *purger) Purge(_ context.Context, tenant, bucket, name string) error {
 	return nil
 }
 
-type waker struct{ got []string }
+type lifecycleFake struct {
+	due   []string
+	next  time.Time
+	again bool
+	ran   []string
+}
 
-func (w *waker) Wake(_ context.Context, tenant string) error {
-	w.got = append(w.got, tenant)
+func (l *lifecycleFake) Tenants(context.Context) ([]string, error) { return []string{"t", "u"}, nil }
+
+func (l *lifecycleFake) DueBuckets(_ context.Context, _ string, limit int) ([]string, time.Time, error) {
+	return l.due[:min(len(l.due), limit)], l.next, nil
+}
+
+func (l *lifecycleFake) RunBucket(_ context.Context, tenant, bucket string) (bool, time.Time, error) {
+	l.ran = append(l.ran, tenant+"/"+bucket)
+	return l.again, l.next, nil
+}
+
+// inserted records follow-up inserts as kind(args)@scheduled.
+type inserted struct{ got []string }
+
+func (r *inserted) insert(_ context.Context, params []river.InsertManyParams) error {
+	for _, p := range params {
+		if !p.InsertOpts.UniqueOpts.ByArgs || p.InsertOpts.Queue != QueueLifecycle {
+			return errors.New("lifecycle follow-ups must be unique by args on the lifecycle queue")
+		}
+		s := p.Args.Kind()
+		switch a := p.Args.(type) {
+		case core.LifecycleWakeJob:
+			s += "(" + a.Tenant + ")"
+		case core.LifecycleBucketRunJob:
+			s += "(" + a.Tenant + "/" + a.BucketID + ")"
+		}
+		r.got = append(r.got, s+"@"+p.InsertOpts.ScheduledAt.Format(time.TimeOnly))
+	}
 	return nil
 }
 
-func TestPurgeAndWakeWorkers(t *testing.T) {
+func TestPurgeWorker(t *testing.T) {
 	e := newEnv(t)
-	p, k := &purger{}, &waker{}
+	p := &purger{}
 	if err := (&purgeWorker{deps: e.deps, logger: discard}).Work(t.Context(), job(core.PurgeCacheJob{Tenant: "t", BucketID: "b"})); err != nil {
 		t.Errorf("purge without a purger: %v", err)
 	}
-	if err := (&wakeWorker{deps: e.deps}).Work(t.Context(), job(core.LifecycleWakeJob{Tenant: "t"})); err != nil {
-		t.Errorf("wake without a waker: %v", err)
-	}
-	e.deps.Purger, e.deps.Waker = p, k
+	e.deps.Purger = p
 	if err := (&purgeWorker{deps: e.deps, logger: discard}).Work(t.Context(), job(core.PurgeCacheJob{Tenant: "t", BucketID: "b", Name: "k"})); err != nil {
 		t.Fatal(err)
 	}
+	if len(p.got) != 1 || p.got[0] != "t/b/k" {
+		t.Errorf("purged %v", p.got)
+	}
+}
+
+func TestLifecycleWorkers(t *testing.T) {
+	e := newEnv(t)
 	if err := (&wakeWorker{deps: e.deps}).Work(t.Context(), job(core.LifecycleWakeJob{Tenant: "t"})); err != nil {
+		t.Errorf("wake without lifecycle: %v", err)
+	}
+	next := time.Now().Add(time.Hour).Truncate(time.Second).UTC()
+	l := &lifecycleFake{due: []string{"a", "b"}, next: next}
+	e.deps.Lifecycle = l
+	at := next.Format(time.TimeOnly)
+
+	r := &inserted{}
+	if err := (&scanWorker{deps: e.deps, insert: r.insert}).Work(t.Context(), job(lifecycleScan{})); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.got) != 1 || p.got[0] != "t/b/k" || len(k.got) != 1 || k.got[0] != "t" {
-		t.Errorf("purged %v, woke %v", p.got, k.got)
+	if len(r.got) != 2 || !strings.HasPrefix(r.got[0], "lifecycle_tenant_wake(t)@") || !strings.HasPrefix(r.got[1], "lifecycle_tenant_wake(u)@") {
+		t.Errorf("scan inserted %v, want = a wake per tenant", r.got)
+	}
+
+	r = &inserted{}
+	if err := (&wakeWorker{deps: e.deps, insert: r.insert}).Work(t.Context(), job(core.LifecycleWakeJob{Tenant: "t"})); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(r.got, " "); !strings.HasPrefix(r.got[0], "lifecycle_bucket_run(t/a)@") ||
+		!strings.HasPrefix(r.got[1], "lifecycle_bucket_run(t/b)@") || r.got[2] != "lifecycle_tenant_wake(t)@"+at {
+		t.Errorf("wake inserted %s, want = runs of a and b, then a wake at %s", got, at)
+	}
+
+	for _, again := range []bool{true, false} {
+		r = &inserted{}
+		l.again = again
+		w := &bucketRunWorker{deps: e.deps, logger: discard, insert: r.insert}
+		if err := w.Work(t.Context(), job(core.LifecycleBucketRunJob{Tenant: "t", BucketID: "a"})); err != nil {
+			t.Fatal(err)
+		}
+		want := "lifecycle_tenant_wake(t)@" + at
+		if again {
+			want = "lifecycle_bucket_run(t/a)@" + at
+		}
+		if len(r.got) != 1 || r.got[0] != want {
+			t.Errorf("run (again = %t) inserted %v, want = [%s]", again, r.got, want)
+		}
+	}
+	if len(l.ran) != 2 {
+		t.Errorf("ran %v, want = two runs", l.ran)
 	}
 }
 
