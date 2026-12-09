@@ -204,7 +204,7 @@
 | Render | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`, `storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`, `storage.s3.upload`, `storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | planned |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | planned |
-| CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | planned |
+| CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |
 | Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned (phase 5) |
 | Vector | `storage.vector.{bucket.*, index.*, vectors.*}` | planned (phase 5) |
 
@@ -247,7 +247,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Purge object, bucket, tenant (and their transforms) | `src/storage/cdn/cdn-cache-manager.ts`, `src/http/routes/cdn/` | libs/jobs, apps/server | planned | |
+| Purge object, bucket, tenant (and their transforms) | `src/storage/cdn/cdn-cache-manager.ts`, `src/http/routes/cdn/` | libs/jobs, apps/server | done | |
 
 ### 1.17 Admin API
 

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/pprof"
 
+	"github.com/caredai/gstor/apps/server/internal/cdn"
+
 	"github.com/caredai/gstor/apps/server/internal/admin"
 	"github.com/caredai/gstor/apps/server/internal/objects"
 	"github.com/caredai/gstor/apps/server/internal/rpc"
@@ -36,6 +38,7 @@ func (a *App) PublicHandler() (http.Handler, error) {
 		ETagHeaders: a.cfg.ResponseETagHeaders, SMaxAge: a.cfg.ResponseSMaxAge,
 		StaleWhileRevalidate: a.cfg.ResponseStaleWhileRevalidate, StaleIfError: a.cfg.ResponseStaleIfError,
 	}).Register(mux)
+	cdn.Register(mux, a.env, a.purger)
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", Healthz)
 	root.Handle("/", a.env.Middleware(mux))

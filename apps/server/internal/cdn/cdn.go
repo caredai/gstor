@@ -54,12 +54,25 @@ type purgeRequest struct {
 // Purge purges an object, a bucket when name is empty, or the tenant when
 // bucketID is empty too.
 func (p *Purger) Purge(ctx context.Context, tenantID, bucketID, name string) error {
+	return p.purge(ctx, tenantID, bucketID, name, false)
+}
+
+// PurgeTransforms purges the image transformations of an object, a
+// bucket or the tenant, like Purge.
+func (p *Purger) PurgeTransforms(ctx context.Context, tenantID, bucketID, name string) error {
+	return p.purge(ctx, tenantID, bucketID, name, true)
+}
+
+func (p *Purger) purge(ctx context.Context, tenantID, bucketID, name string, transforms bool) error {
 	r := purgeRequest{Type: "tenant", Tenant: tenantRef{tenantID}}
 	switch {
 	case name != "":
 		r.Type, r.BucketID, r.ObjectName = "object", bucketID, name
 	case bucketID != "":
 		r.Type, r.BucketID = "bucket", bucketID
+	}
+	if transforms {
+		r.Type += "-transforms"
 	}
 	body, err := json.Marshal(r)
 	if err != nil {

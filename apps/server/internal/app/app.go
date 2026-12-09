@@ -49,6 +49,9 @@ type App struct {
 	pools       *control.Pools
 	outdated    chan string
 
+	// purger purges the CDN; nil without a purge endpoint.
+	purger *cdn.Purger
+
 	workers bool
 
 	closers []func()
@@ -119,6 +122,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 			return nil, fmt.Errorf("app: %w", err)
 		}
 		deps.Purger = p
+		a.purger = p
 	}
 	a.queue, err = jobs.New(a.queuePool, deps, jobs.Config{
 		Workers: cfg.JobsWorkers, PollInterval: cfg.JobsPollInterval, Insert: !opts.Workers, Logger: logger,

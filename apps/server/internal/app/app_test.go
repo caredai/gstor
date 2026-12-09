@@ -398,3 +398,58 @@ func TestMultiTenant(t *testing.T) {
 		t.Errorf("delete tenant = %d", code)
 	}
 }
+
+func TestCDNPurge(t *testing.T) {
+	if srv == nil {
+		t.Skip("no PostgreSQL server (Docker unavailable or -short)")
+	}
+	var got []string
+	cdnSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, r.URL.Path+" "+string(b))
+	}))
+	defer cdnSrv.Close()
+	cfg := config.Defaults()
+	cfg.DatabaseURL = srv.Database(t).Config().ConnString()
+	cfg.AuthJWTSecret = secret
+	cfg.BackendType, cfg.BackendFilePath = "file", t.TempDir()
+	cfg.CDNPurgeURL = cdnSrv.URL
+	cfg.FeaturePurgeCache = true
+	a, err := app.New(t.Context(), cfg, nil, app.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	h, err := a.PublicHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := httptest.NewServer(h)
+	defer hs.Close()
+	svc := &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "service_role"})}
+	user := &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "authenticated", "sub": "u"})}
+
+	tests := []struct {
+		c    *client
+		path string
+		code int
+		want string
+	}{
+		{svc, "/v1/cdn/", http.StatusOK, `/purge {"type":"tenant","tenant":{"ref":"storage-single-tenant"}}`},
+		{svc, "/v1/cdn/b?transformations=true", http.StatusOK, `/purge {"type":"bucket-transforms","tenant":{"ref":"storage-single-tenant"},"bucketId":"b"}`},
+		{svc, "/v1/cdn/b/a/k.png", http.StatusOK, `/purge {"type":"object","tenant":{"ref":"storage-single-tenant"},"bucketId":"b","objectName":"a/k.png"}`},
+		{user, "/v1/cdn/b", http.StatusForbidden, ""},
+		{svc, "/v1/cdn/b?transformations=maybe", http.StatusBadRequest, ""},
+	}
+	for _, tt := range tests {
+		got = nil
+		resp, body := tt.c.do("DELETE", tt.path, nil, nil)
+		if resp.StatusCode != tt.code {
+			t.Errorf("DELETE %s = %d %s, want %d", tt.path, resp.StatusCode, body, tt.code)
+			continue
+		}
+		if tt.want != "" && (len(got) != 1 || got[0] != tt.want) {
+			t.Errorf("DELETE %s sent %q, want %q", tt.path, got, tt.want)
+		}
+	}
+}
