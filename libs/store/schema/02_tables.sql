@@ -44,10 +44,30 @@ CREATE UNIQUE INDEX objects_current ON storage.objects (bucket_id, name)
 CREATE UNIQUE INDEX objects_null_version ON storage.objects (bucket_id, name)
     WHERE NOT is_versioned;
 CREATE INDEX objects_versions ON storage.objects (bucket_id, name, archived_at DESC NULLS FIRST, version);
-CREATE INDEX objects_noncurrent ON storage.objects (bucket_id, archived_at)
+CREATE INDEX objects_noncurrent ON storage.objects (bucket_id, archived_at, name)
     WHERE archived_at IS NOT NULL;
 CREATE INDEX objects_created_at ON storage.objects (bucket_id, created_at);
 CREATE INDEX objects_updated_at ON storage.objects (bucket_id, updated_at);
+
+-- Lifecycle execution: one row per bucket that has, or had, lifecycle
+-- rules. A run claims the row with a lease, stores its continuation as it
+-- goes and schedules the next run in next_run_at.
+CREATE TABLE storage.bucket_lifecycle_states (
+    bucket_id text PRIMARY KEY REFERENCES storage.buckets (id) ON DELETE CASCADE,
+    next_run_at timestamptz,
+    claim_id uuid,
+    claim_until timestamptz,
+    continuation jsonb CHECK (continuation IS NULL OR jsonb_typeof(continuation) = 'object'),
+    last_started_at timestamptz,
+    last_completed_at timestamptz,
+    last_result jsonb,
+    failure_count integer NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
+    last_error text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX bucket_lifecycle_states_due ON storage.bucket_lifecycle_states (next_run_at, bucket_id)
+    WHERE next_run_at IS NOT NULL;
 
 -- S3 multipart uploads.
 CREATE TABLE storage.s3_multipart_uploads (

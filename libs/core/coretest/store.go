@@ -47,6 +47,7 @@ type state struct {
 	uploads    map[string]core.MultipartUpload
 	parts      map[string]map[int]core.Part
 	jobs       []core.Job
+	states     map[string]LifecycleState
 }
 
 func (s *state) clone() *state {
@@ -57,6 +58,7 @@ func (s *state) clone() *state {
 		uploads:    maps.Clone(s.uploads),
 		parts:      make(map[string]map[int]core.Part, len(s.parts)),
 		jobs:       slices.Clone(s.jobs),
+		states:     maps.Clone(s.states),
 	}
 	for k, v := range s.parts {
 		c.parts[k] = maps.Clone(v)
@@ -75,6 +77,7 @@ func NewStore(tenant string, policy Policy) *Store {
 			lifecycles: map[string]core.BucketLifecycle{},
 			uploads:    map[string]core.MultipartUpload{},
 			parts:      map[string]map[int]core.Part{},
+			states:     map[string]LifecycleState{},
 		},
 	}
 }
@@ -289,6 +292,9 @@ func (t *tx) UpdateBucket(_ context.Context, id string, u core.BucketUpdate) (co
 	}
 	b.UpdatedAt = t.s.tick()
 	t.state().buckets[id] = b
+	if b.Versioning != before.Versioning {
+		t.wakeLifecycle(id)
+	}
 	return before, b, nil
 }
 
@@ -299,6 +305,7 @@ func (t *tx) DeleteBucket(_ context.Context, id string) (bool, error) {
 	}
 	delete(t.state().buckets, id)
 	delete(t.state().lifecycles, id)
+	delete(t.state().states, id)
 	return true, nil
 }
 
@@ -335,6 +342,7 @@ func (t *tx) PutLifecycle(ctx context.Context, bucketID string, c lifecycle.Conf
 	l.Configuration = &c
 	l.Generation = t.s.newID()
 	t.state().lifecycles[bucketID] = l
+	t.wakeLifecycle(bucketID)
 	return l, nil
 }
 

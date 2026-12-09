@@ -108,6 +108,25 @@ type Tx interface {
 	PutLifecycle(ctx context.Context, bucketID string, c lifecycle.Configuration) (BucketLifecycle, error)
 	DeleteLifecycle(ctx context.Context, bucketID string) (BucketLifecycle, error)
 
+	// Lifecycle execution, as the service role.
+
+	// ClaimLifecycle claims a bucket's lifecycle state for claimID until
+	// until, when its run is due at now and no unexpired claim holds it. It
+	// returns nil when the bucket is not due or is claimed.
+	ClaimLifecycle(ctx context.Context, bucketID, claimID string, now, until time.Time) (*LifecycleState, error)
+	// UpdateLifecycle changes the state claimID holds and reports false
+	// when the claim was lost: taken over, or the bucket deleted.
+	UpdateLifecycle(ctx context.Context, bucketID, claimID string, u LifecycleUpdate) (bool, error)
+	// EvaluateLifecycle examines one page of a bucket's noncurrent
+	// versions in archive order and returns those the rules expire.
+	EvaluateLifecycle(ctx context.Context, bucketID string, q LifecycleQuery) (lifecycle.Page, error)
+	// DeleteNoncurrent hard-deletes the noncurrent rows of ids, without
+	// promotion, and returns them.
+	DeleteNoncurrent(ctx context.Context, bucketID string, ids []string) ([]Object, error)
+	// DueLifecycle returns up to limit buckets whose run is due at now, and
+	// when the next run after now falls due: zero when none is scheduled.
+	DueLifecycle(ctx context.Context, now time.Time, limit int) (due []string, next time.Time, err error)
+
 	// Objects.
 
 	// LockObjects takes the transaction-scoped advisory locks of keys in a

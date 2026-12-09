@@ -117,6 +117,34 @@ CREATE TRIGGER protect_lifecycle_columns
     FOR EACH ROW
     EXECUTE FUNCTION storage.protect_lifecycle_columns();
 
+-- A bucket whose lifecycle rules or versioning change is due for a
+-- lifecycle run now. The run itself notices a new generation and starts
+-- over, and drops the schedule of a bucket without rules.
+CREATE FUNCTION storage.wake_lifecycle_state()
+    RETURNS trigger
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+    SET search_path = pg_catalog
+AS $$
+BEGIN
+    IF NEW.lifecycle_configuration IS NULL OR NEW.versioning_status = 'DISABLED' THEN
+        RETURN NULL;
+    END IF;
+    INSERT INTO storage.bucket_lifecycle_states AS s (bucket_id, next_run_at)
+    VALUES (NEW.id, clock_timestamp())
+    ON CONFLICT (bucket_id) DO UPDATE
+        SET next_run_at = least(s.next_run_at, EXCLUDED.next_run_at), updated_at = clock_timestamp();
+    RETURN NULL;
+END
+$$;
+
+REVOKE ALL ON FUNCTION storage.wake_lifecycle_state() FROM PUBLIC;
+
+CREATE TRIGGER wake_lifecycle_state
+    AFTER INSERT OR UPDATE OF lifecycle_configuration_generation, versioning_status ON storage.buckets
+    FOR EACH ROW
+    EXECUTE FUNCTION storage.wake_lifecycle_state();
+
 -- Statement-level DELETE of buckets and objects outside the API: a DELETE
 -- must come from a transaction the store opened, which sets
 -- storage.allow_delete_query.
