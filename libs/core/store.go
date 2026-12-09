@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/caredai/gstor/libs/lifecycle"
 	"github.com/caredai/gstor/libs/listing"
 )
 
@@ -15,6 +16,9 @@ type Store interface {
 	// Service runs fn in a transaction as the service role, bypassing
 	// row-level security. Writes probe the caller's policies first with
 	// Tx.Probe.
+	//
+	// Both retry fn on serialization failures, so fn must not have effects
+	// outside the transaction.
 	Service(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
 	// TenantID returns the tenant the store belongs to.
 	TenantID() string
@@ -43,21 +47,42 @@ type FindObjectOptions struct {
 	Lock                 Lock
 }
 
-// WriteOptions tune a versioned write.
-type WriteOptions struct {
-	// Status is the bucket's versioning status, read under LockShare
-	// earlier in the transaction.
-	Status VersioningStatus
+// ObjectKey names a key for LockObjects.
+type ObjectKey struct {
+	BucketID string
+	Name     string
 }
 
+// DeleteOptions tune DeleteCurrent.
+type DeleteOptions struct {
+	// Status is the bucket's versioning status, read under LockShare.
+	Status VersioningStatus
+	// OwnerID owns the delete markers the call writes.
+	OwnerID string
+}
+
+// DeletedRow is what DeleteCurrent did to one key: Object is the row it
+// removed or, in a versioned bucket, the delete marker it wrote.
+type DeletedRow struct {
+	Object Object
+	// Replaced is the null version a marker replaced in place (SUSPENDED).
+	Replaced *ReplacedRow
+}
+
+// Marker reports whether the call wrote a delete marker.
+func (d DeletedRow) Marker() bool { return d.Object.IsDeleteMarker && d.Object.Current() }
+
 // Tx is a transaction on a tenant's metadata. Methods that find nothing
-// return a *Error with the matching code (NoSuchBucket, NoSuchKey,
-// NoSuchUpload) unless they document otherwise.
+// return a *Error with the matching code (NoSuchBucket, NoSuchUpload) unless
+// they document otherwise. Every method runs with the role of the Tx: the
+// service role for the Tx of Store.Service, the caller's for the Tx of
+// Store.Caller and the caller side of Probe.
 type Tx interface {
-	// Probe runs fn as the request's principal inside a savepoint that is
-	// always rolled back, so that row-level security policies decide
-	// whether the writes in fn are allowed. It returns fn's error.
-	Probe(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
+	// Probe runs fn inside a savepoint that is always rolled back. caller
+	// runs as the request's principal, so that row-level security decides
+	// whether its writes are allowed; service runs as the service role, to
+	// set up rows the probe needs. Probe returns fn's error.
+	Probe(ctx context.Context, fn func(ctx context.Context, caller, service Tx) error) error
 
 	// Enqueue inserts jobs that run once the transaction commits.
 	Enqueue(ctx context.Context, jobs ...Job) error
@@ -66,6 +91,8 @@ type Tx interface {
 
 	CreateBucket(ctx context.Context, b Bucket) (Bucket, error)
 	FindBucket(ctx context.Context, id string, lock Lock) (Bucket, error)
+	// FindBuckets returns the buckets of ids that exist, locked in id order.
+	FindBuckets(ctx context.Context, ids []string, lock Lock) ([]Bucket, error)
 	ListBuckets(ctx context.Context, opts BucketListOptions) ([]Bucket, error)
 	// UpdateBucket returns the bucket before and after the update.
 	UpdateBucket(ctx context.Context, id string, u BucketUpdate) (before, after Bucket, err error)
@@ -78,55 +105,62 @@ type Tx interface {
 
 	FindLifecycle(ctx context.Context, bucketID string) (BucketLifecycle, error)
 	// PutLifecycle stores the configuration under a new generation.
-	PutLifecycle(ctx context.Context, bucketID string, c BucketLifecycle) (BucketLifecycle, error)
+	PutLifecycle(ctx context.Context, bucketID string, c lifecycle.Configuration) (BucketLifecycle, error)
 	DeleteLifecycle(ctx context.Context, bucketID string) (BucketLifecycle, error)
 
 	// Objects.
 
-	// LockObject takes the transaction-scoped advisory lock of a key,
-	// waiting at most timeout; it fails with LockTimeout.
-	LockObject(ctx context.Context, bucketID, name string, timeout time.Duration) error
+	// LockObjects takes the transaction-scoped advisory locks of keys in a
+	// deterministic order, waiting at most timeout in all; it fails with
+	// LockTimeout.
+	LockObjects(ctx context.Context, keys []ObjectKey, timeout time.Duration) error
 	// FindObject returns nil, nil when the row does not exist.
 	FindObject(ctx context.Context, bucketID, name string, opts FindObjectOptions) (*Object, error)
-	// FindObjects returns the current rows of the names that exist.
-	FindObjects(ctx context.Context, bucketID string, names []string) ([]Object, error)
-	// FindVersions returns the rows of the given name/version pairs.
-	FindVersions(ctx context.Context, bucketID string, targets []ObjectTarget) ([]Object, error)
+	// FindCurrent returns the current rows of the names that have one,
+	// delete markers included, locked with lock.
+	FindCurrent(ctx context.Context, bucketID string, names []string, lock Lock) ([]Object, error)
+	// FindVersions returns the rows of the given name/version pairs that
+	// exist, locked with lock.
+	FindVersions(ctx context.Context, bucketID string, targets []ObjectTarget, lock Lock) ([]Object, error)
 	// InsertObject inserts a new current row and fails with
 	// KeyAlreadyExists when the key has one. Probes use it to check INSERT
 	// policies.
 	InsertObject(ctx context.Context, w ObjectWrite) (Object, error)
 	// UpsertCurrent writes the key's current row with INSERT ... ON
 	// CONFLICT DO UPDATE, so that probes check INSERT and UPDATE policies.
-	// It must only run inside Probe.
 	UpsertCurrent(ctx context.Context, w ObjectWrite) (Object, error)
 	// WriteObject performs the versioned write of docs/domain.md §4.
-	WriteObject(ctx context.Context, w ObjectWrite, opts WriteOptions) (Written, error)
-	// DeleteCurrent deletes a key without a version, as §4 describes for
-	// the bucket's status. ownerID owns a delete marker it creates.
-	DeleteCurrent(ctx context.Context, bucketID, name, ownerID string, opts WriteOptions) (DeleteOutcome, error)
-	// DeleteVersion deletes one version and promotes the newest remaining
-	// version when it removed the current row.
-	DeleteVersion(ctx context.Context, bucketID, name, version string) (VersionDeleteOutcome, error)
-	// UpdateObject replaces the metadata of the current row.
-	UpdateObject(ctx context.Context, bucketID, name string, metadata *ObjectMetadata, userMetadata map[string]any) (Object, error)
+	WriteObject(ctx context.Context, w ObjectWrite, status VersioningStatus) (Written, error)
+	// RenameObject rewrites a row in place: the unversioned move.
+	RenameObject(ctx context.Context, bucketID, name, version string, w ObjectWrite) (Object, error)
+	// DeleteCurrent deletes keys without a version, as docs/domain.md §4
+	// describes for opts.Status. Keys the role may not delete, and keys
+	// without a current row in an unversioned bucket, are skipped.
+	DeleteCurrent(ctx context.Context, bucketID string, names []string, opts DeleteOptions) ([]DeletedRow, error)
+	// DeleteVersions hard-deletes exact rows and, unless skipPromotion,
+	// promotes the newest remaining version of each key whose current row
+	// it removed. Rows the role may not delete are skipped.
+	DeleteVersions(ctx context.Context, bucketID string, targets []ObjectTarget, skipPromotion bool) (deleted, promoted []Object, err error)
 	// UpdateObjectOwner sets the owner of the current row.
 	UpdateObjectOwner(ctx context.Context, bucketID, name, ownerID string) (Object, error)
 	// ListObjects returns up to q.Limit+1 rows for listing.Finish.
 	ListObjects(ctx context.Context, bucketID string, q listing.Query) ([]Object, error)
-	// ListObjectsBefore returns up to limit current rows created before t.
-	ListObjectsBefore(ctx context.Context, bucketID string, before time.Time, limit int) ([]Object, error)
+	// HasObjectsBefore reports whether the bucket has a row created before t.
+	HasObjectsBefore(ctx context.Context, bucketID string, before time.Time) (bool, error)
 
 	// Multipart uploads.
 
 	CreateMultipartUpload(ctx context.Context, u MultipartUpload) (MultipartUpload, error)
-	FindMultipartUpload(ctx context.Context, id string, lock Lock) (MultipartUpload, error)
+	FindMultipartUpload(ctx context.Context, bucketID, key, id string, lock Lock) (MultipartUpload, error)
 	// AddMultipartProgress adds n bytes to the upload's in-progress size and
 	// returns the new total.
 	AddMultipartProgress(ctx context.Context, id string, n int64) (int64, error)
 	DeleteMultipartUpload(ctx context.Context, id string) error
-	InsertPart(ctx context.Context, p Part) (Part, error)
+	// PutPart inserts or replaces a part.
+	PutPart(ctx context.Context, p Part) (Part, error)
 	// ListParts returns up to limit parts numbered above after.
 	ListParts(ctx context.Context, uploadID string, after, limit int) ([]Part, error)
+	// ListMultipartUploads returns up to opts.Limit+1 uploads in key, then
+	// ID order.
 	ListMultipartUploads(ctx context.Context, bucketID string, opts MultipartListOptions) ([]MultipartUpload, error)
 }

@@ -81,6 +81,31 @@ type ReplacedRow struct {
 	Metadata       *ObjectMetadata
 }
 
+// FreedBy returns the row whose bytes a write of version freed: the row it
+// replaced, unless that was a delete marker or the same version replayed.
+func (r *ReplacedRow) FreedBy(version string) *ReplacedRow {
+	if r == nil || r.IsDeleteMarker || r.Version == version {
+		return nil
+	}
+	return r
+}
+
+// Size returns the replaced row's stored size; 0 for nil.
+func (r *ReplacedRow) Size() int64 {
+	if r == nil || r.Metadata == nil {
+		return 0
+	}
+	return r.Metadata.Size
+}
+
+// Objects returns 1 for a row holding bytes, 0 for nil or a delete marker.
+func (r *ReplacedRow) Objects() int64 {
+	if r == nil || r.IsDeleteMarker {
+		return 0
+	}
+	return 1
+}
+
 // Written is the result of a versioned write.
 type Written struct {
 	Object Object
@@ -88,24 +113,6 @@ type Written struct {
 	Replaced *ReplacedRow
 	// Archived is set when the previous current row became noncurrent.
 	Archived bool
-}
-
-// DeleteOutcome is what a delete without a version did.
-type DeleteOutcome struct {
-	// Removed is the row deleted outright, in an unversioned bucket or as
-	// the replaced null version of a suspended one.
-	Removed *Object
-	// Marker is the delete marker that became current, in a versioned
-	// bucket.
-	Marker *Object
-}
-
-// VersionDeleteOutcome is what a delete of one version did.
-type VersionDeleteOutcome struct {
-	Removed Object
-	// Promoted is the version that became current after the current version
-	// was deleted.
-	Promoted *Object
 }
 
 // ObjectTarget names a row by key and, optionally, version.

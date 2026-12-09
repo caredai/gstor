@@ -382,12 +382,9 @@ func InvalidChecksum(message string) *Error {
 	return newErr(CodeInvalidChecksum, http.StatusBadRequest, message)
 }
 
-// FeatureNotEnabled reports a tenant feature that is off.
-func FeatureNotEnabled(feature, message string) *Error {
-	if message == "" {
-		message = "The feature " + feature + " is not enabled for this resource"
-	}
-	return newErr(CodeFeatureNotEnabled, http.StatusConflict, message)
+// FeatureNotEnabled reports a feature that is off for resource.
+func FeatureNotEnabled(resource, feature string) *Error {
+	return newErr(CodeFeatureNotEnabled, http.StatusConflict, "The feature "+feature+" is not enabled for this resource").WithResource(resource)
 }
 
 // NotSupported reports a feature gstor does not support.

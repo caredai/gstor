@@ -150,7 +150,7 @@ Rule {
   - `storage.object.get_authenticated`
   - `storage.object.list`
   - `storage.bucket.put_lifecycle`
-  - `storage.s3.object.put`
+  - `storage.s3.upload`
   - `storage.tus.upload.create`
 - 完整列表位于 `libs/core`，并同步于[功能对齐 §1.13](parity.zh-CN.md#113-操作)。
 

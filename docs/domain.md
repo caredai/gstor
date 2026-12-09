@@ -150,7 +150,7 @@ These are SQL functions available to RLS policies, implemented `IMMUTABLE` so th
   - `storage.object.get_authenticated`
   - `storage.object.list`
   - `storage.bucket.put_lifecycle`
-  - `storage.s3.object.put`
+  - `storage.s3.upload`
   - `storage.tus.upload.create`
 - The complete list lives in `libs/core` and is mirrored in [parity §1.13](parity.md#113-operations).
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +98,12 @@ func TestVersioningAndBucketUpdate(t *testing.T) {
 	}
 	if (BucketUpdate{ClearFileSizeLimit: true}).Empty() {
 		t.Errorf("BucketUpdate{Clear}.Empty() = true, want = false")
+	}
+}
+
+func TestNewUUID(t *testing.T) {
+	a, b := NewUUID(), NewUUID()
+	if len(a) != 36 || a[14] != '7' || a == b || !strings.ContainsAny(a[19:20], "89ab") {
+		t.Errorf("NewUUID() = %q, %q, want = distinct v7 UUIDs", a, b)
 	}
 }

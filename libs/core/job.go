@@ -44,31 +44,37 @@ const (
 
 // WebhookJob delivers one object event.
 type WebhookJob struct {
-	Event     EventType
-	Tenant    string
-	BucketID  string
-	Name      string
-	Version   string
-	Metadata  *ObjectMetadata
+	Event    EventType
+	Tenant   string
+	BucketID string
+	Name     string
+	Version  string
+	Metadata *ObjectMetadata
+	// OldObject is the source of a move.
 	OldObject *ObjectTarget
+	// OldBucketID is the bucket of OldObject.
+	OldBucketID string
+	// Replaced is the row the change replaced in place, if any.
+	Replaced *ReplacedRow
 	// BytesChanged and ObjectsChanged are the tenant usage deltas.
 	BytesChanged   int64
 	ObjectsChanged int64
 	UploadType     UploadType
 	RequestID      string
-	At             time.Time
+	// At orders the events of one key; a later event wins.
+	At time.Time
 }
 
 // Kind implements Job.
 func (WebhookJob) Kind() string { return JobWebhook }
 
-// ObjectDeleteJob deletes the bytes of object versions no row references.
+// ObjectDeleteJob deletes the bytes of an object version no row
+// references. The worker first checks that no row has come to reference it.
 type ObjectDeleteJob struct {
 	Tenant   string
 	BucketID string
 	Name     string
-	// Versions lists the versions whose bytes go.
-	Versions []string
+	Version  string
 }
 
 // Kind implements Job.
