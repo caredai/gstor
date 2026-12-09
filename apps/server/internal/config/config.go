@@ -339,6 +339,8 @@ func (c *Config) Validate() error {
 	}
 	check(c.S3Prefix == "" || strings.HasPrefix(c.S3Prefix, "/") && !strings.HasSuffix(c.S3Prefix, "/"),
 		"s3_prefix %q must start and not end with /", c.S3Prefix)
+	check(c.TUSPartSize >= 5<<20, "tus_part_size must be at least 5 MiB")
+	check(c.TUSURLExpiry > 0, "tus_url_expiry must be positive")
 	check(strings.HasPrefix(c.TUSPath, "/") && !strings.HasSuffix(c.TUSPath, "/"),
 		"tus_path %q must start and not end with /", c.TUSPath)
 	check(c.UploadFileSizeLimit > 0, "upload_file_size_limit must be positive")

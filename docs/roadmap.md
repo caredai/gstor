@@ -60,7 +60,7 @@ Integration tests run against PostgreSQL and RustFS containers.
 
 ## Phase 4 status
 
-`apps/server` is tested end to end against PostgreSQL, over the Connect, REST, object and S3 routes.
+`apps/server` is tested end to end against PostgreSQL, over the Connect, REST, object, S3 and TUS routes.
 
 | Area | Status |
 | :--- | :--- |
@@ -70,7 +70,7 @@ Integration tests run against PostgreSQL and RustFS containers.
 | Object data plane: upload, download, HEAD, public and signed URLs, signed upload | done |
 | Admin API: tenants, S3 credentials, signing keys, migrations, pprof | done |
 | S3 protocol, tested with the AWS SDK for Go | done |
-| TUS | planned |
+| TUS, with signed uploads | done |
 | Render and rate limiting | planned |
 | CDN purge routes | done |
 | Lifecycle scheduler and executor | planned |

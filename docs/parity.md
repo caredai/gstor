@@ -177,12 +177,12 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| OPTIONS, POST (creation, creation-with-upload), HEAD, PATCH, DELETE | `src/http/routes/tus/` | apps/server, libs/tusproto | planned | |
-| Upload ID encoding, metadata (`bucketName`, `objectName`, `contentType`, `cacheControl`, `metadata`) | same | libs/tusproto | logic done | Upload IDs use the path separator only |
-| Protocol headers, CORS headers, protocol errors | `@tus/server` 2.4.7 | libs/tusproto | logic done | |
-| Upload URL expiry, part size, max concurrent uploads | `src/config.ts` | apps/server | planned | |
-| Locking with PostgreSQL advisory locks | `src/http/routes/tus/` | libs/store | planned | No S3 locker (§3) |
-| Signed TUS uploads | same | libs/storage | planned | |
+| OPTIONS, POST (creation, creation-with-upload), HEAD, PATCH, DELETE | `src/http/routes/tus/` | apps/server, libs/storage | done | Bytes go to a backend multipart upload; an incomplete part waits in a tail object, as `@tus/s3-store` does |
+| Upload ID encoding, metadata (`bucketName`, `objectName`, `contentType`, `cacheControl`, `metadata`) | same | libs/tusproto | done | Upload IDs use the path separator only |
+| Protocol headers, CORS headers, protocol errors | `@tus/server` 2.4.7 | libs/tusproto | done | |
+| Upload URL expiry, part size | `src/config.ts` | apps/server | done | An expired upload is dropped when next touched. Parts of one request upload in order, so there is no concurrency setting |
+| Locking with PostgreSQL advisory locks | `src/http/routes/tus/` | libs/storage | done | No S3 locker (§3) |
+| Signed TUS uploads | same | apps/server | done | |
 
 ### 1.12 Image Transformation
 
@@ -203,7 +203,7 @@
 | Object | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | done, except `list` |
 | Render | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`, `storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`, `storage.s3.upload`, `storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
-| TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | planned |
+| TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | done |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |
 | Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned (phase 5) |
 | Vector | `storage.vector.{bucket.*, index.*, vectors.*}` | planned (phase 5) |

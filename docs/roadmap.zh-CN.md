@@ -60,7 +60,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 
 ## 第 4 阶段状态
 
-`apps/server` 在 PostgreSQL 上做端到端测试，覆盖 Connect、REST、对象与 S3 路由。
+`apps/server` 在 PostgreSQL 上做端到端测试，覆盖 Connect、REST、对象、S3 与 TUS 路由。
 
 | 范围 | 状态 |
 | :--- | :--- |
@@ -70,7 +70,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | 对象数据平面：上传、下载、HEAD、公开与签名 URL、签名上传 | 已完成 |
 | 管理后台 API：租户、S3 凭证、签名密钥、迁移、pprof | 已完成 |
 | S3 协议，使用 AWS SDK for Go 测试 | 已完成 |
-| TUS | 计划中 |
+| TUS，含签名上传 | 已完成 |
 | 渲染与限流 | 计划中 |
 | CDN 清除路由 | 已完成 |
 | 生命周期调度器与执行器 | 计划中 |

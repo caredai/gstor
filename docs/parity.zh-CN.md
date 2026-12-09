@@ -177,12 +177,12 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| OPTIONS、POST（creation、creation-with-upload）、HEAD、PATCH、DELETE | `src/http/routes/tus/` | apps/server、libs/tusproto | planned | |
-| 上传 ID 编码，元数据（`bucketName`、`objectName`、`contentType`、`cacheControl`、`metadata`） | 同上 | libs/tusproto | logic done | 上传 ID 只使用路径分隔符 |
-| 协议头、CORS 头、协议错误 | `@tus/server` 2.4.7 | libs/tusproto | logic done | |
-| 上传 URL 过期、分片大小、最大并发上传数 | `src/config.ts` | apps/server | planned | |
-| 使用 PostgreSQL 咨询锁加锁 | `src/http/routes/tus/` | libs/store | planned | 没有 S3 锁（见 §3） |
-| 签名 TUS 上传 | 同上 | libs/storage | planned | |
+| OPTIONS、POST（creation、creation-with-upload）、HEAD、PATCH、DELETE | `src/http/routes/tus/` | apps/server、libs/storage | done | 字节写入后端分片上传；不完整的分片暂存在尾部对象中，与 `@tus/s3-store` 相同 |
+| 上传 ID 编码，元数据（`bucketName`、`objectName`、`contentType`、`cacheControl`、`metadata`） | 同上 | libs/tusproto | done | 上传 ID 只使用路径分隔符 |
+| 协议头、CORS 头、协议错误 | `@tus/server` 2.4.7 | libs/tusproto | done | |
+| 上传 URL 过期、分片大小 | `src/config.ts` | apps/server | done | 过期的上传在下次访问时被丢弃。一个请求内的分片按顺序上传，因此没有并发设置 |
+| 使用 PostgreSQL 咨询锁加锁 | `src/http/routes/tus/` | libs/storage | done | 没有 S3 锁（见 §3） |
+| 签名 TUS 上传 | 同上 | apps/server | done | |
 
 ### 1.12 图片变换
 
@@ -203,7 +203,7 @@
 | 对象 | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | done，`list` 除外 |
 | 渲染 | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`、`storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`、`storage.s3.upload`、`storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
-| TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | planned |
+| TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | done |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |
 | Iceberg | `storage.iceberg.{config.get, namespace.*, table.*}` | planned（第 5 阶段） |
 | 向量 | `storage.vector.{bucket.*, index.*, vectors.*}` | planned（第 5 阶段） |

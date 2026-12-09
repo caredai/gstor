@@ -99,6 +99,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		Storage: storage.Config{
 			UploadFileSizeLimit: cfg.UploadFileSizeLimit,
 			LockTimeout:         cfg.UploadLockTimeout,
+			ResumablePartSize:   cfg.TUSPartSize,
 			Logger:              logger,
 		},
 		RequestIDHeader: cfg.ServerRequestIDHeader,

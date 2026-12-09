@@ -23,6 +23,7 @@ require (
 	github.com/caredai/gstor/libs/storage v0.0.0
 	github.com/caredai/gstor/libs/store v0.0.0
 	github.com/caredai/gstor/libs/token v0.0.0
+	github.com/caredai/gstor/libs/tusproto v0.0.0
 	github.com/caredai/gstor/libs/webhooks v0.0.0
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/jackc/pgx/v5 v5.13.0
