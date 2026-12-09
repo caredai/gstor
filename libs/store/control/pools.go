@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"slices"
 	"sync"
@@ -219,6 +220,30 @@ func (p *Pools) Migrate(ctx context.Context, tenantID string) (Tenant, error) {
 	return t, merr
 }
 
+// Outdated yields the IDs of the tenants whose database schema is out of
+// date or whose last migration failed, in order.
+func (p *Pools) Outdated(ctx context.Context) iter.Seq2[string, error] {
+	return func(yield func(string, error) bool) {
+		after := ""
+		for {
+			page, err := p.cache.Registry().ListTenants(ctx, after, 500)
+			if err != nil {
+				yield("", err)
+				return
+			}
+			for _, t := range page {
+				if outdated(t) && !yield(t.ID, nil) {
+					return
+				}
+			}
+			if len(page) < 500 {
+				return
+			}
+			after = page[len(page)-1].ID
+		}
+	}
+}
+
 // MigrateAll migrates every outdated tenant database, workers at a time,
 // and returns the IDs of the tenants whose migration failed.
 func (p *Pools) MigrateAll(ctx context.Context, workers int) ([]string, error) {
@@ -240,22 +265,12 @@ func (p *Pools) MigrateAll(ctx context.Context, workers int) ([]string, error) {
 		})
 	}
 	var lerr error
-	after := ""
-	for lerr == nil {
-		page, err := p.cache.Registry().ListTenants(ctx, after, 500)
+	for id, err := range p.Outdated(ctx) {
 		if err != nil {
 			lerr = err
 			break
 		}
-		for _, t := range page {
-			if outdated(t) {
-				ids <- t.ID
-			}
-		}
-		if len(page) < 500 {
-			break
-		}
-		after = page[len(page)-1].ID
+		ids <- id
 	}
 	close(ids)
 	wg.Wait()

@@ -24,7 +24,18 @@ const (
 	QueueObjectDelete = "object-delete"
 	QueueCDNPurge     = "cdn-purge"
 	QueueLifecycle    = "lifecycle"
+	// QueueTenantMigrations migrates tenant databases.
+	QueueTenantMigrations = "tenant-migrations"
 )
+
+// Queues lists every queue, in name order.
+var Queues = []string{QueueCDNPurge, QueueLifecycle, QueueObjectDelete, QueueTenantMigrations, QueueWebhooks}
+
+// Migrator migrates tenant databases.
+type Migrator interface {
+	// Migrate migrates a tenant database and records the outcome.
+	Migrate(ctx context.Context, tenantID string) error
+}
 
 // Tenants opens tenants for the workers.
 type Tenants interface {
@@ -61,12 +72,15 @@ type Lifecycle interface {
 
 // Deps are what the workers act on. Sender, Purger and Lifecycle may be
 // nil: their jobs are then dropped, as when no webhook URL is configured.
+// Without a Migrator, as on a single-tenant server, the tenant-migrations
+// queue is not worked.
 type Deps struct {
 	Tenants   Tenants
 	Backend   core.Backend
 	Sender    Sender
 	Purger    Purger
 	Lifecycle Lifecycle
+	Migrator  Migrator
 }
 
 // Config holds the queue settings.
@@ -98,6 +112,7 @@ type Config struct {
 // Queue is the River client of the control database.
 type Queue struct {
 	client *river.Client[pgx.Tx]
+	pool   *pgxpool.Pool
 	logger *slog.Logger
 }
 
@@ -144,6 +159,7 @@ func New(pool *pgxpool.Pool, deps Deps, cfg Config) (*Queue, error) {
 	river.AddWorker(rc.Workers, &wakeWorker{deps: deps})
 	river.AddWorker(rc.Workers, &bucketRunWorker{deps: deps, logger: cfg.Logger})
 	river.AddWorker(rc.Workers, &scanWorker{deps: deps})
+	river.AddWorker(rc.Workers, &migrateWorker{deps: deps})
 	if deps.Lifecycle != nil && !cfg.Insert {
 		rc.PeriodicJobs = []*river.PeriodicJob{river.NewPeriodicJob(
 			river.PeriodicInterval(cmp.Or(cfg.LifecycleScanInterval, time.Hour)),
@@ -158,12 +174,15 @@ func New(pool *pgxpool.Pool, deps Deps, cfg Config) (*Queue, error) {
 			QueueCDNPurge:     {MaxWorkers: workers},
 			QueueLifecycle:    {MaxWorkers: workers},
 		}
+		if deps.Migrator != nil {
+			rc.Queues[QueueTenantMigrations] = river.QueueConfig{MaxWorkers: workers}
+		}
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), rc)
 	if err != nil {
 		return nil, fmt.Errorf("jobs: %w", err)
 	}
-	return &Queue{client: client, logger: cfg.Logger}, nil
+	return &Queue{client: client, pool: pool, logger: cfg.Logger}, nil
 }
 
 // Start starts working the queues. A queue made with Config.Insert does

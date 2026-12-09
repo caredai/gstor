@@ -407,3 +407,24 @@ func (w *bucketRunWorker) Work(ctx context.Context, j *river.Job[core.LifecycleB
 	}
 	return w.insert.insert(ctx, planned(core.LifecycleWakeJob{Tenant: a.Tenant, At: next}, next))
 }
+
+// migrateWorker migrates a tenant database.
+type migrateWorker struct {
+	river.WorkerDefaults[core.TenantMigrateJob]
+	deps Deps
+}
+
+// Timeout lets a long migration run.
+func (w *migrateWorker) Timeout(*river.Job[core.TenantMigrateJob]) time.Duration {
+	return 30 * time.Minute
+}
+
+func (w *migrateWorker) Work(ctx context.Context, j *river.Job[core.TenantMigrateJob]) error {
+	if w.deps.Migrator == nil {
+		return nil
+	}
+	if err := w.deps.Migrator.Migrate(ctx, j.Args.Tenant); err != nil {
+		return fmt.Errorf("migrate tenant %s: %w", j.Args.Tenant, err)
+	}
+	return nil
+}

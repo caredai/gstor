@@ -21,6 +21,7 @@ const (
 	JobWebhook               = "webhook"
 	JobObjectDelete          = "object_delete"
 	JobObjectDeleteAllBefore = "object_delete_all_before"
+	JobTenantMigrate         = "tenant_migrate"
 	JobObjectBackup          = "object_backup"
 	JobPurgeCache            = "purge_cdn_cache"
 	JobLifecycleTenantWake   = "lifecycle_tenant_wake"
@@ -147,3 +148,12 @@ type ObjectBackupJob struct {
 
 // Kind implements Job.
 func (ObjectBackupJob) Kind() string { return JobObjectBackup }
+
+// TenantMigrateJob migrates a tenant database to the server's schema
+// version.
+type TenantMigrateJob struct {
+	Tenant string
+}
+
+// Kind implements Job.
+func (TenantMigrateJob) Kind() string { return JobTenantMigrate }

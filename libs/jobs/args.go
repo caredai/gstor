@@ -21,6 +21,7 @@ var queues = map[string]string{
 	core.JobObjectDelete:          QueueObjectDelete,
 	core.JobObjectDeleteAllBefore: QueueObjectDelete,
 	core.JobObjectBackup:          QueueObjectDelete,
+	core.JobTenantMigrate:         QueueTenantMigrations,
 	core.JobPurgeCache:            QueueCDNPurge,
 	core.JobLifecycleTenantWake:   QueueLifecycle,
 	core.JobLifecycleBucketRun:    QueueLifecycle,
