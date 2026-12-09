@@ -111,16 +111,16 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 上传：原始请求体与 multipart 表单，upsert | `src/http/routes/object/createObject.ts`、`updateObject.ts`、`src/storage/uploader.ts` | libs/storage | logic done | |
 | 上传时附带用户元数据 | 同上 | libs/storage | logic done | |
-| 下载：认证、公开、签名 | `getObject.ts`、`getPublicObject.ts`、`getSignedObject.ts` | libs/storage | planned | |
+| 下载：认证、公开、签名 | `getObject.ts`、`getPublicObject.ts`、`getSignedObject.ts` | libs/storage | logic done | |
 | Range、条件请求、`?download=` | `src/http/routes/object/`、`src/storage/renderer/` | libs/delivery | logic done | |
 | 下载响应头：Cache-Control 指令（s-maxage、stale-while-revalidate、stale-if-error）、X-Robots-Tag、HTML 以纯文本返回 | `src/storage/renderer/renderer.ts`、`head.ts`、`cache-control.ts` | libs/delivery | logic done | |
-| 信息 / HEAD（认证与公开） | `getObjectInfo.ts` | libs/storage | planned | |
+| 信息 / HEAD（认证与公开） | `getObjectInfo.ts` | libs/storage | logic done | |
 | 复制（可覆盖元数据，可跨存储桶） | `copyObject.ts` | libs/storage | logic done | |
 | 移动 | `moveObject.ts` | libs/storage | logic done | |
 | 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | logic done | |
 | 延迟删除后端字节 | `src/storage/events/` | libs/jobs | planned | |
-| 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | planned | |
-| 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | planned | |
+| 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | logic done | |
+| 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | logic done | |
 
 ### 1.7 列举
 

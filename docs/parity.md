@@ -111,16 +111,16 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Upload: raw body and multipart form, upsert | `src/http/routes/object/createObject.ts`, `updateObject.ts`, `src/storage/uploader.ts` | libs/storage | logic done | |
 | User metadata on upload | same | libs/storage | logic done | |
-| Download: authenticated, public, signed | `getObject.ts`, `getPublicObject.ts`, `getSignedObject.ts` | libs/storage | planned | |
+| Download: authenticated, public, signed | `getObject.ts`, `getPublicObject.ts`, `getSignedObject.ts` | libs/storage | logic done | |
 | Range, conditional requests, `?download=` | `src/http/routes/object/`, `src/storage/renderer/` | libs/delivery | logic done | |
 | Download headers: Cache-Control directives (s-maxage, stale-while-revalidate, stale-if-error), X-Robots-Tag, HTML served as text | `src/storage/renderer/renderer.ts`, `head.ts`, `cache-control.ts` | libs/delivery | logic done | |
-| Info / HEAD (authenticated and public) | `getObjectInfo.ts` | libs/storage | planned | |
+| Info / HEAD (authenticated and public) | `getObjectInfo.ts` | libs/storage | logic done | |
 | Copy (with metadata override, cross-bucket) | `copyObject.ts` | libs/storage | logic done | |
 | Move | `moveObject.ts` | libs/storage | logic done | |
 | Delete, delete-many | `deleteObject.ts`, `deleteObjects.ts` | libs/storage | logic done | |
 | Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | planned | |
-| Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | planned | |
-| Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | planned | |
+| Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | logic done | |
+| Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | logic done | |
 
 ### 1.7 Listing
 

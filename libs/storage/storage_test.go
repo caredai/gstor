@@ -31,10 +31,10 @@ func newEnv(t *testing.T, policy coretest.Policy) *env {
 	return e
 }
 
-func (e *env) service(scope core.Scope) *storage.Service {
+func (e *env) service(scope core.Scope, opts ...storage.Option) *storage.Service {
 	features := core.Features{ObjectVersioning: true, LifecycleAPIAvailable: true}
-	return storage.New(e.store.Scoped(scope), e.backend, core.Tenant{ID: tenant, Features: features}, storage.Config{},
-		storage.WithIDs(func() string { e.ids++; return fmt.Sprintf("v%03d", e.ids) }))
+	opts = append([]storage.Option{storage.WithIDs(func() string { e.ids++; return fmt.Sprintf("v%03d", e.ids) })}, opts...)
+	return storage.New(e.store.Scoped(scope), e.backend, core.Tenant{ID: tenant, Features: features}, storage.Config{}, opts...)
 }
 
 func (e *env) bucket(t *testing.T, id string, status core.VersioningStatus) {

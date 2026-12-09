@@ -12,7 +12,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | :--- | :--- | :--- |
 | 0. 基础 | Monorepo、Nx 插件、mise、CI、检查规则、`libs/dockertest`、文档 | 已完成 |
 | 1. 纯库 | `sigv4`、`naming`、`media`、`delivery`、`listing`、`lifecycle`、`transform`、`tusproto`、`s3xml`、`token` | 已完成 |
-| 2. 领域核心 | `core` 的实体、错误与接口；基于替身的 `storage` 服务 | 计划中 |
+| 2. 领域核心 | `core` 的实体、错误与接口；基于替身的 `storage` 服务 | logic done |
 | 3. 基础设施 | `store`（模式、RLS 作用域、版本化写入、列举、租户注册表、迁移）、`backend`（S3、文件）、`jobs`、`webhooks`、`proto` | 计划中 |
 | 4. 服务器 | 管理 API、对象数据平面、渲染、S3、TUS、管理后台 API、多租户、生命周期调度器、遥测 | 计划中 |
 | 5. 分析与向量 | Iceberg REST 目录代理、分片、向量存储桶（S3 Vectors、pgvector） | 计划中 |
@@ -32,3 +32,15 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | tusproto | 已完成 |
 | s3xml | 已完成 |
 | token | 已完成 |
+
+## 第 2 阶段状态
+
+这些服务基于 `libs/core/coretest` 的内存替身进行测试。它们在对齐表中的条目为 `logic done`，待服务器对外提供后变为 `done`。
+
+| 库 | 状态 |
+| :--- | :--- |
+| core | 已完成 |
+| storage：存储桶、生命周期配置 | logic done |
+| storage：上传、下载、信息、复制、移动、删除、列举 | logic done |
+| storage：S3 分片上传 | logic done |
+| storage：签名 URL 与签名上传 URL | logic done |

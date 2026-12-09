@@ -12,7 +12,7 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | :--- | :--- | :--- |
 | 0. Foundations | Monorepo, Nx plugin, mise, CI, lint rules, `libs/dockertest`, documents | done |
 | 1. Pure libraries | `sigv4`, `naming`, `media`, `delivery`, `listing`, `lifecycle`, `transform`, `tusproto`, `s3xml`, `token` | done |
-| 2. Domain core | `core` entities, errors and interfaces; `storage` services against fakes | planned |
+| 2. Domain core | `core` entities, errors and interfaces; `storage` services against fakes | logic done |
 | 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | planned |
 | 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | planned |
 | 5. Analytics and vectors | Iceberg REST catalog proxy, sharding, vector buckets (S3 Vectors, pgvector) | planned |
@@ -32,3 +32,15 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | tusproto | done |
 | s3xml | done |
 | token | done |
+
+## Phase 2 status
+
+The services are tested against the in-memory fakes of `libs/core/coretest`. Their parity rows are `logic done` and become `done` when the server exposes them.
+
+| Library | Status |
+| :--- | :--- |
+| core | done |
+| storage: buckets, lifecycle configuration | logic done |
+| storage: upload, download, info, copy, move, delete, listing | logic done |
+| storage: S3 multipart uploads | logic done |
+| storage: signed URLs and signed upload URLs | logic done |

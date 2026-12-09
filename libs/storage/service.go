@@ -8,6 +8,7 @@ import (
 
 	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/naming"
+	"github.com/caredai/gstor/libs/token"
 )
 
 // Defaults.
@@ -44,6 +45,8 @@ type Service struct {
 	requestID string
 	now       func() time.Time
 	newID     func() string
+	signKey   *token.SigningKey
+	verifier  *token.URLVerifier
 }
 
 // Option configures a Service.
