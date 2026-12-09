@@ -199,6 +199,9 @@ const (
 	SignedUploadPath = "/v1/upload/signed/"
 	// RenderPath serves image renders: authenticated/, public/ and signed/.
 	RenderPath = "/v1/render/"
+	// RenderSignedPath serves image renders authorized by a signed URL
+	// token, whose transformations it applies.
+	RenderSignedPath = RenderPath + "signed/"
 )
 
 // ObjectPath returns prefix followed by the escaped bucket and key.

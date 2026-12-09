@@ -166,10 +166,14 @@ func (Objects) SignDownloadURLs(ctx context.Context, req *storagev1.SignDownload
 	}
 	bucket := req.GetBucketId()
 	urls := make([]*storagev1.SignedURL, 0, len(req.GetObjects()))
+	prefix := api.SignedPath
+	if req.GetTransformations() != "" {
+		prefix = api.RenderSignedPath
+	}
 	add := func(name, tok, msg string) {
 		u := storagev1.SignedURL_builder{Name: &name}
 		if tok != "" {
-			path := api.SignedURL(api.SignedPath, bucket, name, tok)
+			path := api.SignedURL(prefix, bucket, name, tok)
 			u.SignedUrl = &path
 		} else {
 			u.Error = &msg

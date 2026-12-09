@@ -188,12 +188,12 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 选项：宽、高、缩放方式、质量、格式、重心与偏移 | `src/storage/renderer/image.ts`、`src/http/schemas/transformations.ts` | libs/transform | logic done | |
-| 限制（最小、最大尺寸，租户最大分辨率） | 同上 | libs/transform | logic done | |
-| imgproxy URL 构造、表示 ETag、Accept 协商 | 同上 | libs/transform | logic done | |
-| imgproxy 错误映射为公开消息 | 同上 | libs/transform | logic done | |
-| 渲染：认证、公开、签名 | `src/http/routes/render/` | apps/server | planned | |
-| 渲染限流 | `src/http/plugins/rate-limiter.ts` | apps/server | planned | 进程内限流器，不用 Redis（见 §3） |
+| 选项：宽、高、缩放方式、质量、格式、重心与偏移 | `src/storage/renderer/image.ts`、`src/http/schemas/transformations.ts` | libs/transform | done | |
+| 限制（最小、最大尺寸，租户最大分辨率） | 同上 | libs/transform | done | |
+| imgproxy URL 构造、表示 ETag、Accept 协商 | 同上 | libs/transform | done | |
+| imgproxy 错误映射为公开消息 | 同上 | libs/transform | done | |
+| 渲染：认证、公开、签名 | `src/http/routes/render/` | apps/server | done | 错误保留 imgproxy 映射后的状态码，而不是一律折叠为 400。带变换的签名 URL 指向渲染路由 |
+| 渲染限流 | `src/http/plugins/rate-limiter.ts` | apps/server | done | 按租户、客户端与路径的进程内令牌桶，不用 Redis（见 §3） |
 
 ### 1.13 操作
 
@@ -201,7 +201,7 @@
 | :--- | :--- | :--- |
 | 存储桶 | `storage.bucket.{create, get, list, update, delete, empty, get_lifecycle, put_lifecycle, delete_lifecycle}` | done |
 | 对象 | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | done，`list` 除外 |
-| 渲染 | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
+| 渲染 | `storage.render.{image_authenticated, image_public, image_sign}` | done |
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`、`storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`、`storage.s3.upload`、`storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | done |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |

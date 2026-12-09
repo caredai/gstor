@@ -2,6 +2,8 @@ package storage
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/listing"
@@ -59,6 +61,16 @@ func (s *Service) FindPublicObject(ctx context.Context, bucketID, name, version 
 // FindPublicObject.
 func (s *Service) Open(ctx context.Context, o core.Object, opts core.GetOptions) (*core.ObjectReader, error) {
 	return s.backend.Get(ctx, s.loc(o.BucketID, o.Name, o.Version), opts)
+}
+
+// SourceURL returns a URL that reads an object version for ttl, for an
+// image renderer to fetch. The caller must have authorized the read.
+func (s *Service) SourceURL(ctx context.Context, o core.Object, ttl time.Duration) (string, error) {
+	u, err := s.backend.PresignGet(ctx, s.loc(o.BucketID, o.Name, o.Version), ttl)
+	if err != nil {
+		return "", fmt.Errorf("presign the render source: %w", err)
+	}
+	return u, nil
 }
 
 // List returns one page of a bucket's objects the caller can see.

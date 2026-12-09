@@ -10,12 +10,14 @@ import (
 
 	"github.com/caredai/gstor/apps/server/internal/admin"
 	"github.com/caredai/gstor/apps/server/internal/objects"
+	"github.com/caredai/gstor/apps/server/internal/render"
 	"github.com/caredai/gstor/apps/server/internal/rpc"
 	"github.com/caredai/gstor/apps/server/internal/s3"
 	"github.com/caredai/gstor/apps/server/internal/tus"
 	"github.com/caredai/gstor/libs/delivery"
 	"github.com/caredai/gstor/libs/proto/gen/go/gstor/admin/v1/adminv1connect"
 	"github.com/caredai/gstor/libs/proto/gen/go/gstor/storage/v1/storagev1connect"
+	"github.com/caredai/gstor/libs/transform"
 )
 
 // RESTPrefix is where the REST transcoding of the management API lives.
@@ -37,10 +39,19 @@ func (a *App) PublicHandler() (http.Handler, error) {
 	if err := rpc.Mount(mux, server, RESTPrefix); err != nil {
 		return nil, err
 	}
-	objects.New(a.env, delivery.CachePolicy{
+	cache := delivery.CachePolicy{
 		ETagHeaders: a.cfg.ResponseETagHeaders, SMaxAge: a.cfg.ResponseSMaxAge,
 		StaleWhileRevalidate: a.cfg.ResponseStaleWhileRevalidate, StaleIfError: a.cfg.ResponseStaleIfError,
-	}).Register(mux)
+	}
+	objects.New(a.env, cache).Register(mux)
+	if a.cfg.TransformImgproxyURL != "" {
+		render.New(a.env, render.Config{
+			ImgproxyURL: a.cfg.TransformImgproxyURL, Timeout: a.cfg.TransformRequestTimeout,
+			ETagBuster: a.cfg.TransformEtagBuster, Cache: cache,
+			Limits:        transform.Limits{MinSize: a.cfg.TransformLimitMinSize, MaxSize: a.cfg.TransformLimitMaxSize},
+			RatePerSecond: a.cfg.RateLimitRenderPerSecond, Burst: a.cfg.RateLimitRenderBurst,
+		}).Register(mux)
+	}
 	cdn.Register(mux, a.env, a.purger)
 	tus.New(a.env, tus.Config{Path: a.cfg.TUSPath, PublicURL: a.cfg.ServerPublicURL, Expiry: a.cfg.TUSURLExpiry}).Register(mux)
 	if a.cfg.S3Enabled {

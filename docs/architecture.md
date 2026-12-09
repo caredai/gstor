@@ -162,7 +162,7 @@ One server process serves several surfaces on the public port, plus an admin sur
 ### 4.5 Render
 - Image transformation is enabled per tenant.
 - The server authorizes the object like a download, then asks imgproxy to fetch it through a short-lived internal URL with the transformation options.
-- A per-tenant token bucket limits the render rate.
+- An in-process token bucket per tenant, client address and path limits the render rate. The render routes are mounted only when an imgproxy URL is configured.
 
 ## 5. Authorization
 

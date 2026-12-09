@@ -168,6 +168,8 @@ type Config struct {
 	TransformImgproxyURL    string        `koanf:"transform_imgproxy_url"`
 	TransformRequestTimeout time.Duration `koanf:"transform_request_timeout"`
 	TransformEtagBuster     string        `koanf:"transform_etag_buster"`
+	TransformLimitMinSize   int           `koanf:"transform_limit_min_size"`
+	TransformLimitMaxSize   int           `koanf:"transform_limit_max_size"`
 
 	// Rate limiting of renders, per tenant.
 	RateLimitRenderPerSecond float64 `koanf:"ratelimit_render_per_second"`
@@ -220,6 +222,8 @@ func Defaults() Config {
 		JobsWorkers:                   10,
 		JobsPollInterval:              time.Second,
 		TransformRequestTimeout:       15 * time.Second,
+		TransformLimitMinSize:         1,
+		TransformLimitMaxSize:         2000,
 		RateLimitRenderPerSecond:      0,
 		LogLevel:                      "info",
 		LogFormat:                     "json",
@@ -343,6 +347,10 @@ func (c *Config) Validate() error {
 	check(c.TUSURLExpiry > 0, "tus_url_expiry must be positive")
 	check(strings.HasPrefix(c.TUSPath, "/") && !strings.HasSuffix(c.TUSPath, "/"),
 		"tus_path %q must start and not end with /", c.TUSPath)
+	check(c.TransformRequestTimeout > 0, "transform_request_timeout must be positive")
+	check(c.TransformLimitMinSize >= 1 && c.TransformLimitMaxSize >= c.TransformLimitMinSize,
+		"transform_limit_min_size must be at least 1 and at most transform_limit_max_size")
+	check(c.RateLimitRenderPerSecond >= 0 && c.RateLimitRenderBurst >= 0, "ratelimit_render settings must not be negative")
 	check(c.UploadFileSizeLimit > 0, "upload_file_size_limit must be positive")
 	check(c.ResponseSMaxAge >= 0 && c.ResponseStaleWhileRevalidate >= 0 && c.ResponseStaleIfError >= 0,
 		"response cache directives must not be negative")

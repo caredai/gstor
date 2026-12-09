@@ -188,12 +188,12 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Options: width, height, resize, quality, format, gravity and offsets | `src/storage/renderer/image.ts`, `src/http/schemas/transformations.ts` | libs/transform | logic done | |
-| Limits (min, max size, tenant max resolution) | same | libs/transform | logic done | |
-| imgproxy URL building, representation ETag, Accept negotiation | same | libs/transform | logic done | |
-| imgproxy error mapping to public messages | same | libs/transform | logic done | |
-| Render: authenticated, public, signed | `src/http/routes/render/` | apps/server | planned | |
-| Render rate limiting | `src/http/plugins/rate-limiter.ts` | apps/server | planned | In-process limiter; no Redis (§3) |
+| Options: width, height, resize, quality, format, gravity and offsets | `src/storage/renderer/image.ts`, `src/http/schemas/transformations.ts` | libs/transform | done | |
+| Limits (min, max size, tenant max resolution) | same | libs/transform | done | |
+| imgproxy URL building, representation ETag, Accept negotiation | same | libs/transform | done | |
+| imgproxy error mapping to public messages | same | libs/transform | done | |
+| Render: authenticated, public, signed | `src/http/routes/render/` | apps/server | done | Errors keep imgproxy's mapped status instead of collapsing to 400. Signed URLs with transformations point at the render route |
+| Render rate limiting | `src/http/plugins/rate-limiter.ts` | apps/server | done | In-process token bucket per tenant, client and path; no Redis (§3) |
 
 ### 1.13 Operations
 
@@ -201,7 +201,7 @@
 | :--- | :--- | :--- |
 | Bucket | `storage.bucket.{create, get, list, update, delete, empty, get_lifecycle, put_lifecycle, delete_lifecycle}` | done |
 | Object | `storage.object.{upload, upload_update, upload_signed, get_authenticated, get_public, get_signed, info_authenticated, info_public, list, list_v2, copy, move, delete, delete_many, sign, sign_many, sign_upload_url}` | done, except `list` |
-| Render | `storage.render.{image_authenticated, image_public, image_sign}` | planned |
+| Render | `storage.render.{image_authenticated, image_public, image_sign}` | done |
 | S3 | `storage.s3.bucket.{create, delete, get, head, list, get_location, get_versioning, put_versioning, get_lifecycle, put_lifecycle, delete_lifecycle}`, `storage.s3.object.{get, info, list, copy, delete, delete_many, get_attributes, get_tagging}`, `storage.s3.upload`, `storage.s3.upload.{create_multipart, part, part_copy, complete_multipart, abort_multipart, list_multipart, list_parts}` | done |
 | TUS | `storage.tus.{options, upload.create, upload.get, upload.part, upload.delete}` | done |
 | CDN | `storage.cdn.{purge_object_cache, purge_bucket_cache, purge_tenant_cache}` | done |

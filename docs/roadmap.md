@@ -71,7 +71,7 @@ Integration tests run against PostgreSQL and RustFS containers.
 | Admin API: tenants, S3 credentials, signing keys, migrations, pprof | done |
 | S3 protocol, tested with the AWS SDK for Go | done |
 | TUS, with signed uploads | done |
-| Render and rate limiting | planned |
+| Render and rate limiting | done |
 | CDN purge routes | done |
 | Lifecycle scheduler and executor | planned |
 | Telemetry: metrics and tracing | planned |
