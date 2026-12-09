@@ -28,7 +28,7 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | delivery | done |
 | listing | done |
 | lifecycle | done |
-| transform | planned |
+| transform | done |
 | tusproto | planned |
 | s3xml | planned |
 | token | done |

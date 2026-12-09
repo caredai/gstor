@@ -28,7 +28,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | delivery | 已完成 |
 | listing | 已完成 |
 | lifecycle | 已完成 |
-| transform | 计划中 |
+| transform | 已完成 |
 | tusproto | 计划中 |
 | s3xml | 计划中 |
 | token | 已完成 |

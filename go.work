@@ -9,4 +9,5 @@ use (
 	./libs/naming
 	./libs/sigv4
 	./libs/token
+	./libs/transform
 )

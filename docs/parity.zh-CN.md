@@ -182,9 +182,10 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| 选项：宽、高、缩放方式、质量、格式 | `src/storage/renderer/image.ts` | libs/transform | planned | |
-| 限制（最小、最大尺寸，租户最大分辨率） | 同上 | libs/transform | planned | |
-| imgproxy URL 构造 | 同上 | libs/transform | planned | |
+| 选项：宽、高、缩放方式、质量、格式、重心与偏移 | `src/storage/renderer/image.ts`、`src/http/schemas/transformations.ts` | libs/transform | logic done | |
+| 限制（最小、最大尺寸，租户最大分辨率） | 同上 | libs/transform | logic done | |
+| imgproxy URL 构造、表示 ETag、Accept 协商 | 同上 | libs/transform | logic done | |
+| imgproxy 错误映射为公开消息 | 同上 | libs/transform | logic done | |
 | 渲染：认证、公开、签名 | `src/http/routes/render/` | apps/server | planned | |
 | 渲染限流 | `src/http/plugins/rate-limiter.ts` | apps/server | planned | 进程内限流器，不用 Redis（见 §3） |
 

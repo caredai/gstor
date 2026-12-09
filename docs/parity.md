@@ -182,9 +182,10 @@
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Options: width, height, resize, quality, format | `src/storage/renderer/image.ts` | libs/transform | planned | |
-| Limits (min, max size, tenant max resolution) | same | libs/transform | planned | |
-| imgproxy URL building | same | libs/transform | planned | |
+| Options: width, height, resize, quality, format, gravity and offsets | `src/storage/renderer/image.ts`, `src/http/schemas/transformations.ts` | libs/transform | logic done | |
+| Limits (min, max size, tenant max resolution) | same | libs/transform | logic done | |
+| imgproxy URL building, representation ETag, Accept negotiation | same | libs/transform | logic done | |
+| imgproxy error mapping to public messages | same | libs/transform | logic done | |
 | Render: authenticated, public, signed | `src/http/routes/render/` | apps/server | planned | |
 | Render rate limiting | `src/http/plugins/rate-limiter.ts` | apps/server | planned | In-process limiter; no Redis (§3) |
 
