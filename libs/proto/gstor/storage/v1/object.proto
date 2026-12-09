@@ -1,0 +1,357 @@
+edition = "2023";
+
+package gstor.storage.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// ObjectService reads and changes object metadata and signs URLs of the
+// data plane.
+service ObjectService {
+  // Returns an object's metadata, or that of one of its versions.
+  rpc GetObject(GetObjectRequest) returns (GetObjectResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/buckets/{bucket_id}/objects/{name=**}"};
+  }
+
+  // Lists objects and folders, one page at a time.
+  rpc ListObjects(ListObjectsRequest) returns (ListObjectsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/buckets/{bucket_id}/objects"};
+  }
+
+  // Copies an object, within a bucket or to another one.
+  rpc CopyObject(CopyObjectRequest) returns (CopyObjectResponse) {
+    option (google.api.http) = {
+      post: "/v1/buckets/{bucket_id}/objects:copy"
+      body: "*"
+    };
+  }
+
+  // Moves an object, within a bucket or to another one.
+  rpc MoveObject(MoveObjectRequest) returns (MoveObjectResponse) {
+    option (google.api.http) = {
+      post: "/v1/buckets/{bucket_id}/objects:move"
+      body: "*"
+    };
+  }
+
+  // Deletes objects. In a versioned bucket, deleting a key without a
+  // version writes a delete marker.
+  rpc DeleteObjects(DeleteObjectsRequest) returns (DeleteObjectsResponse) {
+    option (google.api.http) = {
+      post: "/v1/buckets/{bucket_id}/objects:delete"
+      body: "*"
+    };
+  }
+
+  // Signs download URLs of objects.
+  rpc SignDownloadURLs(SignDownloadURLsRequest) returns (SignDownloadURLsResponse) {
+    option (google.api.http) = {
+      post: "/v1/buckets/{bucket_id}/objects:sign"
+      body: "*"
+    };
+  }
+
+  // Signs a URL that uploads one object.
+  rpc SignUploadURL(SignUploadURLRequest) returns (SignUploadURLResponse) {
+    option (google.api.http) = {
+      post: "/v1/buckets/{bucket_id}/objects:sign_upload"
+      body: "*"
+    };
+  }
+}
+
+// Object is an object's metadata: the current version of a key or, in a
+// versioned bucket, a noncurrent version or a delete marker.
+message Object {
+  // The object ID.
+  string id = 1;
+  // The bucket ID.
+  string bucket_id = 2;
+  // The object key.
+  string name = 3;
+  // The version ID.
+  string version = 4;
+  // The ID of the user that wrote the object.
+  string owner_id = 5;
+  // The size in bytes.
+  int64 size = 6;
+  // The content type.
+  string content_type = 7;
+  // The Cache-Control header served with the object.
+  string cache_control = 8;
+  // The Content-Encoding header served with the object.
+  string content_encoding = 9;
+  // The entity tag.
+  string etag = 10;
+  // The metadata the writer attached.
+  google.protobuf.Struct user_metadata = 11;
+  // Whether the row is a delete marker.
+  bool delete_marker = 12;
+  // Whether the row is the current version of its key.
+  bool current = 13;
+  // When the object was created.
+  google.protobuf.Timestamp create_time = 14;
+  // When the object last changed.
+  google.protobuf.Timestamp update_time = 15;
+  // When the object was last read.
+  google.protobuf.Timestamp last_access_time = 16;
+}
+
+// GetObjectRequest is the request of GetObject.
+message GetObjectRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The object key.
+  string name = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The version; the current version when empty.
+  string version = 3;
+}
+
+// GetObjectResponse is the response of GetObject.
+message GetObjectResponse {
+  // The object.
+  Object object = 1;
+}
+
+// Filter says whether a listing includes, excludes or only returns some
+// rows.
+enum Filter {
+  // Unspecified means EXCLUDE.
+  FILTER_UNSPECIFIED = 0;
+  // Leaves the rows out.
+  FILTER_EXCLUDE = 1;
+  // Lists the rows with the others.
+  FILTER_INCLUDE = 2;
+  // Lists only these rows.
+  FILTER_ONLY = 3;
+}
+
+// ListObjectsRequest is the request of ListObjects.
+message ListObjectsRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // Restricts the listing to keys starting with it.
+  string prefix = 2;
+  // Folds keys into folders at this delimiter; a flat listing when empty.
+  string delimiter = 3;
+  // The page size, at most 1000; 1000 when zero.
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1000
+  }];
+  // The next_page_token of the previous page.
+  string page_token = 5;
+  // Starts the first page after this key.
+  string start_after = 6;
+  // The column to sort by: name, created_at or updated_at; name when empty.
+  string sort_column = 7 [(buf.validate.field).string = {
+    in: [
+      "",
+      "name",
+      "created_at",
+      "updated_at"
+    ]
+  }];
+  // Sorts in descending order.
+  bool descending = 8;
+  // Which noncurrent versions to list.
+  Filter noncurrent_versions = 9;
+  // Which delete markers to list.
+  Filter delete_markers = 10;
+  // Lists only the key equal to the prefix.
+  bool exact_match = 11;
+}
+
+// ListObjectsResponse is the response of ListObjects.
+message ListObjectsResponse {
+  // The folders, each ending in the delimiter.
+  repeated string folders = 1;
+  // The objects.
+  repeated Object objects = 2;
+  // Continues the listing; empty on the last page.
+  string next_page_token = 3;
+}
+
+// CopyObjectRequest is the request of CopyObject.
+message CopyObjectRequest {
+  // The source bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The source key.
+  string name = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The source version; the current version when empty.
+  string version = 3;
+  // The destination bucket ID; the source bucket when empty.
+  string destination_bucket_id = 4;
+  // The destination key.
+  string destination_name = 5 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // Overwrites an existing destination.
+  bool upsert = 6;
+  // Keeps the source's metadata; otherwise the fields below replace it.
+  bool copy_metadata = 7;
+  // The destination's content type.
+  string content_type = 8;
+  // The destination's Cache-Control.
+  string cache_control = 9;
+  // The destination's user metadata.
+  google.protobuf.Struct user_metadata = 10;
+}
+
+// CopyObjectResponse is the response of CopyObject.
+message CopyObjectResponse {
+  // The new object.
+  Object object = 1;
+}
+
+// MoveObjectRequest is the request of MoveObject.
+message MoveObjectRequest {
+  // The source bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The source key.
+  string name = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The destination bucket ID; the source bucket when empty.
+  string destination_bucket_id = 3;
+  // The destination key.
+  string destination_name = 4 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// MoveObjectResponse is the response of MoveObject.
+message MoveObjectResponse {
+  // The moved object.
+  Object object = 1;
+}
+
+// ObjectTarget names an object, or one of its versions.
+message ObjectTarget {
+  // The object key.
+  string name = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The version; the current version when empty.
+  string version = 2;
+}
+
+// DeleteObjectsRequest is the request of DeleteObjects.
+message DeleteObjectsRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The objects to delete.
+  repeated ObjectTarget objects = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 1000
+  }];
+}
+
+// DeleteObjectsResponse is the response of DeleteObjects.
+message DeleteObjectsResponse {
+  // The rows deleted and the delete markers written.
+  repeated Object objects = 1;
+}
+
+// SignDownloadURLsRequest is the request of SignDownloadURLs.
+message SignDownloadURLsRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The objects to sign.
+  repeated ObjectTarget objects = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 1000
+  }];
+  // The lifetime of the URLs in seconds.
+  int64 expires_in = 3 [(buf.validate.field).int64.gt = 0];
+  // Image transformations the downloads apply, such as width=200.
+  string transformations = 4;
+}
+
+// SignedURL is one signed URL, or the reason it was not signed.
+message SignedURL {
+  // The object key.
+  string name = 1;
+  // The URL path with its token, relative to the server.
+  string signed_url = 2;
+  // Why the object was not signed, such as that it does not exist.
+  string error = 3;
+}
+
+// SignDownloadURLsResponse is the response of SignDownloadURLs.
+message SignDownloadURLsResponse {
+  // The URLs, in the request's order.
+  repeated SignedURL urls = 1;
+}
+
+// SignUploadURLRequest is the request of SignUploadURL.
+message SignUploadURLRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The object key.
+  string name = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // Lets the upload overwrite an existing object.
+  bool upsert = 3;
+  // The lifetime of the URL in seconds; two hours when zero.
+  int64 expires_in = 4 [(buf.validate.field).int64.gte = 0];
+}
+
+// SignUploadURLResponse is the response of SignUploadURL.
+message SignUploadURLResponse {
+  // The URL path with its token, relative to the server.
+  string signed_url = 1;
+  // The token alone.
+  string token = 2;
+}

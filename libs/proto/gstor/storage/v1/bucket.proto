@@ -1,0 +1,320 @@
+edition = "2023";
+
+// Package gstor.storage.v1 is the management API of a tenant's buckets and
+// object metadata. Object bytes travel over the data plane, never here.
+package gstor.storage.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// BucketService manages buckets and their lifecycle configurations.
+service BucketService {
+  // Creates a bucket.
+  rpc CreateBucket(CreateBucketRequest) returns (CreateBucketResponse) {
+    option (google.api.http) = {
+      post: "/v1/buckets"
+      body: "bucket"
+    };
+  }
+
+  // Returns a bucket.
+  rpc GetBucket(GetBucketRequest) returns (GetBucketResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/buckets/{bucket_id}"};
+  }
+
+  // Lists the buckets the caller can see.
+  rpc ListBuckets(ListBucketsRequest) returns (ListBucketsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/buckets"};
+  }
+
+  // Updates a bucket's visibility, limits or versioning. Versioning never
+  // returns to DISABLED once enabled.
+  rpc UpdateBucket(UpdateBucketRequest) returns (UpdateBucketResponse) {
+    option (google.api.http) = {
+      patch: "/v1/buckets/{bucket.id}"
+      body: "bucket"
+    };
+  }
+
+  // Deletes an empty bucket.
+  rpc DeleteBucket(DeleteBucketRequest) returns (DeleteBucketResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {delete: "/v1/buckets/{bucket_id}"};
+  }
+
+  // Deletes every object of a bucket in the background.
+  rpc EmptyBucket(EmptyBucketRequest) returns (EmptyBucketResponse) {
+    option (google.api.http) = {
+      post: "/v1/buckets/{bucket_id}:empty"
+      body: "*"
+    };
+  }
+
+  // Returns a versioned bucket's lifecycle configuration.
+  rpc GetBucketLifecycle(GetBucketLifecycleRequest) returns (GetBucketLifecycleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/buckets/{bucket_id}/lifecycle"};
+  }
+
+  // Replaces a versioned bucket's lifecycle configuration.
+  rpc PutBucketLifecycle(PutBucketLifecycleRequest) returns (PutBucketLifecycleResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {
+      put: "/v1/buckets/{bucket_id}/lifecycle"
+      body: "lifecycle"
+    };
+  }
+
+  // Removes a bucket's lifecycle configuration.
+  rpc DeleteBucketLifecycle(DeleteBucketLifecycleRequest) returns (DeleteBucketLifecycleResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {delete: "/v1/buckets/{bucket_id}/lifecycle"};
+  }
+}
+
+// BucketType is the kind of a bucket.
+enum BucketType {
+  // Unspecified means STANDARD.
+  BUCKET_TYPE_UNSPECIFIED = 0;
+  // An object bucket.
+  BUCKET_TYPE_STANDARD = 1;
+  // An Iceberg analytics bucket.
+  BUCKET_TYPE_ANALYTICS = 2;
+  // A vector bucket.
+  BUCKET_TYPE_VECTOR = 3;
+}
+
+// Versioning is a bucket's versioning state.
+enum Versioning {
+  // Unspecified keeps the current state, or DISABLED on create.
+  VERSIONING_UNSPECIFIED = 0;
+  // Writes replace the current version.
+  VERSIONING_DISABLED = 1;
+  // Writes keep the previous versions.
+  VERSIONING_ENABLED = 2;
+  // Writes replace the null version; older versions stay.
+  VERSIONING_SUSPENDED = 3;
+}
+
+// Bucket is a container of objects.
+message Bucket {
+  // The bucket ID, which is also its name.
+  string id = 1 [
+    (google.api.field_behavior) = IMMUTABLE,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 100
+    }
+  ];
+  // The ID of the user that created the bucket.
+  string owner_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Whether anyone can download the bucket's objects.
+  bool public = 3;
+  // The largest object the bucket accepts, in bytes; unset for the tenant
+  // limit.
+  int64 file_size_limit = 4 [(buf.validate.field).int64.gt = 0];
+  // The MIME types the bucket accepts, with wildcards such as image/*;
+  // empty for any type.
+  repeated string allowed_mime_types = 5 [(buf.validate.field).repeated.items.string.min_len = 1];
+  // The kind of bucket.
+  BucketType type = 6 [(google.api.field_behavior) = IMMUTABLE];
+  // The versioning state.
+  Versioning versioning = 7;
+  // When the bucket was created.
+  google.protobuf.Timestamp create_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the bucket last changed.
+  google.protobuf.Timestamp update_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// CreateBucketRequest is the request of CreateBucket.
+message CreateBucketRequest {
+  // The bucket to create.
+  Bucket bucket = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+}
+
+// CreateBucketResponse is the response of CreateBucket.
+message CreateBucketResponse {
+  // The created bucket.
+  Bucket bucket = 1;
+}
+
+// GetBucketRequest is the request of GetBucket.
+message GetBucketRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// GetBucketResponse is the response of GetBucket.
+message GetBucketResponse {
+  // The bucket.
+  Bucket bucket = 1;
+}
+
+// ListBucketsRequest is the request of ListBuckets.
+message ListBucketsRequest {
+  // Matches bucket names containing the text, case-insensitively.
+  string search = 1;
+  // Matches bucket names starting with the text.
+  string prefix = 2;
+  // The column to sort by: id, name, created_at or updated_at; name when
+  // empty.
+  string sort_column = 3 [(buf.validate.field).string = {
+    in: [
+      "",
+      "id",
+      "name",
+      "created_at",
+      "updated_at"
+    ]
+  }];
+  // Sorts in descending order.
+  bool descending = 4;
+  // The page size; zero for every bucket.
+  int32 limit = 5 [(buf.validate.field).int32.gte = 0];
+  // How many buckets to skip.
+  int32 offset = 6 [(buf.validate.field).int32.gte = 0];
+  // The bucket types to list; STANDARD when empty.
+  repeated BucketType types = 7;
+}
+
+// ListBucketsResponse is the response of ListBuckets.
+message ListBucketsResponse {
+  // The buckets.
+  repeated Bucket buckets = 1;
+}
+
+// UpdateBucketRequest is the request of UpdateBucket.
+message UpdateBucketRequest {
+  // The bucket with its ID and the fields to change.
+  Bucket bucket = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+  // The fields to change, among public, file_size_limit,
+  // allowed_mime_types and versioning. A field in the mask but unset in
+  // the bucket is cleared.
+  google.protobuf.FieldMask update_mask = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+}
+
+// UpdateBucketResponse is the response of UpdateBucket.
+message UpdateBucketResponse {
+  // The updated bucket.
+  Bucket bucket = 1;
+}
+
+// DeleteBucketRequest is the request of DeleteBucket.
+message DeleteBucketRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// DeleteBucketResponse is the response of DeleteBucket.
+message DeleteBucketResponse {}
+
+// EmptyBucketRequest is the request of EmptyBucket.
+message EmptyBucketRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// EmptyBucketResponse is the response of EmptyBucket.
+message EmptyBucketResponse {}
+
+// LifecycleRule expires noncurrent versions.
+message LifecycleRule {
+  // The rule ID, unique in the configuration.
+  string id = 1 [(buf.validate.field).string.max_len = 255];
+  // Whether the rule applies.
+  bool enabled = 2;
+  // How many days a version stays after it became noncurrent.
+  int64 noncurrent_days = 3 [(buf.validate.field).int64 = {
+    gte: 1
+    lte: 2147483647
+  }];
+  // How many newer noncurrent versions are kept regardless of age; zero
+  // when unset.
+  int64 newer_noncurrent_versions = 4 [(buf.validate.field).int64 = {
+    gte: 0
+    lte: 100
+  }];
+}
+
+// Lifecycle is a bucket's lifecycle configuration.
+message Lifecycle {
+  // The rules.
+  repeated LifecycleRule rules = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 1000
+  }];
+}
+
+// GetBucketLifecycleRequest is the request of GetBucketLifecycle.
+message GetBucketLifecycleRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// GetBucketLifecycleResponse is the response of GetBucketLifecycle.
+message GetBucketLifecycleResponse {
+  // The configuration.
+  Lifecycle lifecycle = 1;
+}
+
+// PutBucketLifecycleRequest is the request of PutBucketLifecycle.
+message PutBucketLifecycleRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The configuration.
+  Lifecycle lifecycle = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+}
+
+// PutBucketLifecycleResponse is the response of PutBucketLifecycle.
+message PutBucketLifecycleResponse {}
+
+// DeleteBucketLifecycleRequest is the request of DeleteBucketLifecycle.
+message DeleteBucketLifecycleRequest {
+  // The bucket ID.
+  string bucket_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// DeleteBucketLifecycleResponse is the response of DeleteBucketLifecycle.
+message DeleteBucketLifecycleResponse {}

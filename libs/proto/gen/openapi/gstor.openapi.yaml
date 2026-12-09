@@ -1,0 +1,2422 @@
+openapi: 3.1.0
+info:
+  title: API
+  description: |-
+    ## gstor.admin.v1.TenantService
+
+    TenantService manages tenants, their S3 credentials, their URL-signing
+     keys and their database migrations.
+
+    ## gstor.storage.v1.BucketService
+
+    BucketService manages buckets and their lifecycle configurations.
+
+    ## gstor.storage.v1.ObjectService
+
+    ObjectService reads and changes object metadata and signs URLs of the
+     data plane.
+  version: 1.0.0
+paths:
+  /v1/buckets:
+    get:
+      tags:
+        - BucketService
+      summary: ListBuckets
+      description: Lists the buckets the caller can see.
+      operationId: gstor.storage.v1.BucketService.ListBuckets
+      parameters:
+        - name: search
+          in: query
+          description: Matches bucket names containing the text, case-insensitively.
+          schema:
+            type: string
+            title: search
+        - name: prefix
+          in: query
+          description: Matches bucket names starting with the text.
+          schema:
+            type: string
+            title: prefix
+        - name: sort_column
+          in: query
+          description: |-
+            The column to sort by: id, name, created_at or updated_at; name when
+             empty.
+          schema:
+            type: string
+            title: sort_column
+            enum:
+              - ""
+              - id
+              - name
+              - created_at
+              - updated_at
+        - name: descending
+          in: query
+          description: Sorts in descending order.
+          schema:
+            type: boolean
+            title: descending
+        - name: limit
+          in: query
+          description: The page size; zero for every bucket.
+          schema:
+            type: integer
+            title: limit
+            minimum: 0
+            format: int32
+        - name: offset
+          in: query
+          description: How many buckets to skip.
+          schema:
+            type: integer
+            title: offset
+            minimum: 0
+            format: int32
+        - name: types
+          in: query
+          description: The bucket types to list; STANDARD when empty.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/gstor.storage.v1.BucketType'
+            title: types
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.ListBucketsResponse'
+    post:
+      tags:
+        - BucketService
+      summary: CreateBucket
+      description: Creates a bucket.
+      operationId: gstor.storage.v1.BucketService.CreateBucket
+      requestBody:
+        description: The bucket to create.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+              title: bucket
+              description: The bucket to create.
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.CreateBucketResponse'
+  /v1/buckets/{bucket.id}:
+    patch:
+      tags:
+        - BucketService
+      summary: UpdateBucket
+      description: |-
+        Updates a bucket's visibility, limits or versioning. Versioning never
+         returns to DISABLED once enabled.
+      operationId: gstor.storage.v1.BucketService.UpdateBucket
+      parameters:
+        - name: bucket.id
+          in: path
+          description: (IMMUTABLE) The bucket ID, which is also its name.
+          required: true
+          schema:
+            type: string
+            title: id
+            maxLength: 100
+            minLength: 1
+        - name: update_mask
+          in: query
+          description: |-
+            The fields to change, among public, file_size_limit,
+             allowed_mime_types and versioning. A field in the mask but unset in
+             the bucket is cleared.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        description: The bucket with its ID and the fields to change.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+              title: bucket
+              description: The bucket with its ID and the fields to change.
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.UpdateBucketResponse'
+  /v1/buckets/{bucket_id}:
+    get:
+      tags:
+        - BucketService
+      summary: GetBucket
+      description: Returns a bucket.
+      operationId: gstor.storage.v1.BucketService.GetBucket
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.GetBucketResponse'
+    delete:
+      tags:
+        - BucketService
+      summary: DeleteBucket
+      description: Deletes an empty bucket.
+      operationId: gstor.storage.v1.BucketService.DeleteBucket
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.DeleteBucketResponse'
+  /v1/buckets/{bucket_id}/lifecycle:
+    get:
+      tags:
+        - BucketService
+      summary: GetBucketLifecycle
+      description: Returns a versioned bucket's lifecycle configuration.
+      operationId: gstor.storage.v1.BucketService.GetBucketLifecycle
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.GetBucketLifecycleResponse'
+    put:
+      tags:
+        - BucketService
+      summary: PutBucketLifecycle
+      description: Replaces a versioned bucket's lifecycle configuration.
+      operationId: gstor.storage.v1.BucketService.PutBucketLifecycle
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      requestBody:
+        description: The configuration.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/gstor.storage.v1.Lifecycle'
+              title: lifecycle
+              description: The configuration.
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.PutBucketLifecycleResponse'
+    delete:
+      tags:
+        - BucketService
+      summary: DeleteBucketLifecycle
+      description: Removes a bucket's lifecycle configuration.
+      operationId: gstor.storage.v1.BucketService.DeleteBucketLifecycle
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.DeleteBucketLifecycleResponse'
+  /v1/buckets/{bucket_id}/objects:
+    get:
+      tags:
+        - ObjectService
+      summary: ListObjects
+      description: Lists objects and folders, one page at a time.
+      operationId: gstor.storage.v1.ObjectService.ListObjects
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+        - name: prefix
+          in: query
+          description: Restricts the listing to keys starting with it.
+          schema:
+            type: string
+            title: prefix
+        - name: delimiter
+          in: query
+          description: Folds keys into folders at this delimiter; a flat listing when empty.
+          schema:
+            type: string
+            title: delimiter
+        - name: page_size
+          in: query
+          description: The page size, at most 1000; 1000 when zero.
+          schema:
+            type: integer
+            title: page_size
+            maximum: 1000
+            minimum: 0
+            format: int32
+        - name: page_token
+          in: query
+          description: The next_page_token of the previous page.
+          schema:
+            type: string
+            title: page_token
+        - name: start_after
+          in: query
+          description: Starts the first page after this key.
+          schema:
+            type: string
+            title: start_after
+        - name: sort_column
+          in: query
+          description: 'The column to sort by: name, created_at or updated_at; name when empty.'
+          schema:
+            type: string
+            title: sort_column
+            enum:
+              - ""
+              - name
+              - created_at
+              - updated_at
+        - name: descending
+          in: query
+          description: Sorts in descending order.
+          schema:
+            type: boolean
+            title: descending
+        - name: noncurrent_versions
+          in: query
+          description: Which noncurrent versions to list.
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+            title: noncurrent_versions
+        - name: delete_markers
+          in: query
+          description: Which delete markers to list.
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+            title: delete_markers
+        - name: exact_match
+          in: query
+          description: Lists only the key equal to the prefix.
+          schema:
+            type: boolean
+            title: exact_match
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.ListObjectsResponse'
+  /v1/buckets/{bucket_id}/objects/{name}:
+    get:
+      tags:
+        - ObjectService
+      summary: GetObject
+      description: Returns an object's metadata, or that of one of its versions.
+      operationId: gstor.storage.v1.ObjectService.GetObject
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+        - name: name
+          in: path
+          description: The object key.
+          required: true
+          schema:
+            type: string
+            title: name
+            minLength: 1
+        - name: version
+          in: query
+          description: The version; the current version when empty.
+          schema:
+            type: string
+            title: version
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.GetObjectResponse'
+  /v1/buckets/{bucket_id}/objects:copy:
+    post:
+      tags:
+        - ObjectService
+      summary: CopyObject
+      description: Copies an object, within a bucket or to another one.
+      operationId: gstor.storage.v1.ObjectService.CopyObject
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The source bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  title: name
+                  minLength: 1
+                  description: The source key.
+                version:
+                  type: string
+                  title: version
+                  description: The source version; the current version when empty.
+                destination_bucket_id:
+                  type: string
+                  title: destination_bucket_id
+                  description: The destination bucket ID; the source bucket when empty.
+                destination_name:
+                  type: string
+                  title: destination_name
+                  minLength: 1
+                  description: The destination key.
+                upsert:
+                  type: boolean
+                  title: upsert
+                  description: Overwrites an existing destination.
+                copy_metadata:
+                  type: boolean
+                  title: copy_metadata
+                  description: Keeps the source's metadata; otherwise the fields below replace it.
+                content_type:
+                  type: string
+                  title: content_type
+                  description: The destination's content type.
+                cache_control:
+                  type: string
+                  title: cache_control
+                  description: The destination's Cache-Control.
+                user_metadata:
+                  allOf:
+                    - $ref: '#/components/schemas/google.protobuf.Struct'
+                  title: user_metadata
+                  description: The destination's user metadata.
+              title: CopyObjectRequest
+              required:
+                - name
+                - destination_name
+              additionalProperties: false
+              description: CopyObjectRequest is the request of CopyObject.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.CopyObjectResponse'
+  /v1/buckets/{bucket_id}/objects:delete:
+    post:
+      tags:
+        - ObjectService
+      summary: DeleteObjects
+      description: |-
+        Deletes objects. In a versioned bucket, deleting a key without a
+         version writes a delete marker.
+      operationId: gstor.storage.v1.ObjectService.DeleteObjects
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                objects:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/gstor.storage.v1.ObjectTarget'
+                  title: objects
+                  maxItems: 1000
+                  minItems: 1
+                  description: The objects to delete.
+              title: DeleteObjectsRequest
+              additionalProperties: false
+              description: DeleteObjectsRequest is the request of DeleteObjects.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.DeleteObjectsResponse'
+  /v1/buckets/{bucket_id}/objects:move:
+    post:
+      tags:
+        - ObjectService
+      summary: MoveObject
+      description: Moves an object, within a bucket or to another one.
+      operationId: gstor.storage.v1.ObjectService.MoveObject
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The source bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  title: name
+                  minLength: 1
+                  description: The source key.
+                destination_bucket_id:
+                  type: string
+                  title: destination_bucket_id
+                  description: The destination bucket ID; the source bucket when empty.
+                destination_name:
+                  type: string
+                  title: destination_name
+                  minLength: 1
+                  description: The destination key.
+              title: MoveObjectRequest
+              required:
+                - name
+                - destination_name
+              additionalProperties: false
+              description: MoveObjectRequest is the request of MoveObject.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.MoveObjectResponse'
+  /v1/buckets/{bucket_id}/objects:sign:
+    post:
+      tags:
+        - ObjectService
+      summary: SignDownloadURLs
+      description: Signs download URLs of objects.
+      operationId: gstor.storage.v1.ObjectService.SignDownloadURLs
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                objects:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/gstor.storage.v1.ObjectTarget'
+                  title: objects
+                  maxItems: 1000
+                  minItems: 1
+                  description: The objects to sign.
+                expires_in:
+                  exclusiveMinimum: 0
+                  type: string
+                  title: expires_in
+                  format: int64
+                  description: The lifetime of the URLs in seconds.
+                transformations:
+                  type: string
+                  title: transformations
+                  description: Image transformations the downloads apply, such as width=200.
+              title: SignDownloadURLsRequest
+              additionalProperties: false
+              description: SignDownloadURLsRequest is the request of SignDownloadURLs.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.SignDownloadURLsResponse'
+  /v1/buckets/{bucket_id}/objects:sign_upload:
+    post:
+      tags:
+        - ObjectService
+      summary: SignUploadURL
+      description: Signs a URL that uploads one object.
+      operationId: gstor.storage.v1.ObjectService.SignUploadURL
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  title: name
+                  minLength: 1
+                  description: The object key.
+                upsert:
+                  type: boolean
+                  title: upsert
+                  description: Lets the upload overwrite an existing object.
+                expires_in:
+                  type: string
+                  title: expires_in
+                  minimum: 0
+                  format: int64
+                  description: The lifetime of the URL in seconds; two hours when zero.
+              title: SignUploadURLRequest
+              required:
+                - name
+              additionalProperties: false
+              description: SignUploadURLRequest is the request of SignUploadURL.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.SignUploadURLResponse'
+  /v1/buckets/{bucket_id}:empty:
+    post:
+      tags:
+        - BucketService
+      summary: EmptyBucket
+      description: Deletes every object of a bucket in the background.
+      operationId: gstor.storage.v1.BucketService.EmptyBucket
+      parameters:
+        - name: bucket_id
+          in: path
+          description: The bucket ID.
+          required: true
+          schema:
+            type: string
+            title: bucket_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.storage.v1.EmptyBucketResponse'
+  /v1/tenants:
+    get:
+      tags:
+        - TenantService
+      summary: ListTenants
+      description: Lists tenants in ID order.
+      operationId: gstor.admin.v1.TenantService.ListTenants
+      parameters:
+        - name: page_size
+          in: query
+          description: The page size, at most 1000; 100 when zero.
+          schema:
+            type: integer
+            title: page_size
+            maximum: 1000
+            minimum: 0
+            format: int32
+        - name: page_token
+          in: query
+          description: The next_page_token of the previous page.
+          schema:
+            type: string
+            title: page_token
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.ListTenantsResponse'
+  /v1/tenants/{tenant.id}:
+    put:
+      tags:
+        - TenantService
+      summary: PutTenant
+      description: |-
+        Creates or replaces a tenant. A replaced tenant keeps its migration
+         state.
+      operationId: gstor.admin.v1.TenantService.PutTenant
+      parameters:
+        - name: tenant.id
+          in: path
+          description: (IDENTIFIER) The tenant ID, used as the subdomain.
+          required: true
+          schema:
+            type: string
+            title: id
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      requestBody:
+        description: The tenant.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/gstor.admin.v1.Tenant'
+              title: tenant
+              description: The tenant.
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.PutTenantResponse'
+  /v1/tenants/{tenant_id}:
+    get:
+      tags:
+        - TenantService
+      summary: GetTenant
+      description: Returns a tenant.
+      operationId: gstor.admin.v1.TenantService.GetTenant
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.GetTenantResponse'
+    delete:
+      tags:
+        - TenantService
+      summary: DeleteTenant
+      description: Deletes a tenant and its credentials and keys. Its database is kept.
+      operationId: gstor.admin.v1.TenantService.DeleteTenant
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.DeleteTenantResponse'
+  /v1/tenants/{tenant_id}/s3_credentials:
+    get:
+      tags:
+        - TenantService
+      summary: ListS3Credentials
+      description: Lists a tenant's S3 credentials, without their secret keys.
+      operationId: gstor.admin.v1.TenantService.ListS3Credentials
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.ListS3CredentialsResponse'
+    post:
+      tags:
+        - TenantService
+      summary: CreateS3Credential
+      description: |-
+        Creates an S3 credential; its secret key is returned once. A tenant
+         has at most 50.
+      operationId: gstor.admin.v1.TenantService.CreateS3Credential
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description:
+                  type: string
+                  title: description
+                  maxLength: 2000
+                  minLength: 1
+                  description: A description of the credential.
+                claims:
+                  allOf:
+                    - $ref: '#/components/schemas/google.protobuf.Struct'
+                  title: claims
+                  description: |-
+                    The JWT claims; role defaults to service_role, and issuer and
+                     lifetime claims are dropped.
+              title: CreateS3CredentialRequest
+              required:
+                - description
+              additionalProperties: false
+              description: CreateS3CredentialRequest is the request of CreateS3Credential.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.CreateS3CredentialResponse'
+  /v1/tenants/{tenant_id}/s3_credentials/{credential_id}:
+    delete:
+      tags:
+        - TenantService
+      summary: DeleteS3Credential
+      description: Deletes an S3 credential.
+      operationId: gstor.admin.v1.TenantService.DeleteS3Credential
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+        - name: credential_id
+          in: path
+          description: The credential ID.
+          required: true
+          schema:
+            type: string
+            title: credential_id
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.DeleteS3CredentialResponse'
+  /v1/tenants/{tenant_id}/signing_keys:
+    get:
+      tags:
+        - TenantService
+      summary: ListSigningKeys
+      description: Lists a tenant's URL-signing keys, public parts only.
+      operationId: gstor.admin.v1.TenantService.ListSigningKeys
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.ListSigningKeysResponse'
+  /v1/tenants/{tenant_id}/signing_keys:roll:
+    post:
+      tags:
+        - TenantService
+      summary: RollSigningKey
+      description: |-
+        Creates a new active URL-signing key and retires the previous one,
+         which still verifies the URLs it signed.
+      operationId: gstor.admin.v1.TenantService.RollSigningKey
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                alg:
+                  type: string
+                  title: alg
+                  enum:
+                    - HS512
+                    - ES256
+                  description: HS512 or ES256.
+              title: RollSigningKeyRequest
+              required:
+                - alg
+              additionalProperties: false
+              description: RollSigningKeyRequest is the request of RollSigningKey.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.RollSigningKeyResponse'
+  /v1/tenants/{tenant_id}:migrate:
+    post:
+      tags:
+        - TenantService
+      summary: MigrateTenant
+      description: Migrates a tenant's database to the server's schema version.
+      operationId: gstor.admin.v1.TenantService.MigrateTenant
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.MigrateTenantResponse'
+components:
+  schemas:
+    google.protobuf.FieldMask:
+      type: string
+      description: Comma-separated field paths in lowerCamelCase (for example, `user.displayName,photo`).
+    google.protobuf.ListValue:
+      type: array
+      items:
+        $ref: '#/components/schemas/google.protobuf.Value'
+      description: A JSON array whose elements may be any JSON value.
+    google.protobuf.NullValue:
+      type: string
+      title: NullValue
+      enum:
+        - NULL_VALUE
+      description: |-
+        Represents a JSON `null`.
+
+         `NullValue` is a sentinel, using an enum with only one value to represent
+         the null value for the `Value` type union.
+
+         A field of type `NullValue` with any value other than `0` is considered
+         invalid. Most ProtoJSON serializers will emit a Value with a `null_value` set
+         as a JSON `null` regardless of the integer value, and so will round trip to
+         a `0` value.
+    google.protobuf.Struct:
+      type: object
+      additionalProperties:
+        $ref: '#/components/schemas/google.protobuf.Value'
+      description: A JSON object whose property values may be any JSON value.
+    google.protobuf.Timestamp:
+      type: string
+      examples:
+        - "2023-01-15T01:30:15.01Z"
+        - "2024-12-25T12:00:00Z"
+      format: date-time
+      description: A point in time in RFC 3339 format, with up to nanosecond precision. Output uses UTC (`Z`); input may use an offset from UTC.
+    google.protobuf.Value:
+      oneOf:
+        - type: "null"
+        - type: number
+        - type: string
+        - type: boolean
+        - type: array
+        - type: object
+          additionalProperties: true
+      description: 'Any JSON value: `null`, number, string, boolean, array, or object.'
+    gstor.admin.v1.CreateS3CredentialRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+        description:
+          type: string
+          title: description
+          maxLength: 2000
+          minLength: 1
+          description: A description of the credential.
+        claims:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Struct'
+          title: claims
+          description: |-
+            The JWT claims; role defaults to service_role, and issuer and
+             lifetime claims are dropped.
+      title: CreateS3CredentialRequest
+      required:
+        - tenant_id
+        - description
+      additionalProperties: false
+      description: CreateS3CredentialRequest is the request of CreateS3Credential.
+    gstor.admin.v1.CreateS3CredentialResponse:
+      type: object
+      properties:
+        credential:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.S3Credential'
+          title: credential
+          description: The credential with its secret key.
+      title: CreateS3CredentialResponse
+      additionalProperties: false
+      description: CreateS3CredentialResponse is the response of CreateS3Credential.
+    gstor.admin.v1.DeleteS3CredentialRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+        credential_id:
+          type: string
+          title: credential_id
+          format: uuid
+          description: The credential ID.
+      title: DeleteS3CredentialRequest
+      required:
+        - tenant_id
+        - credential_id
+      additionalProperties: false
+      description: DeleteS3CredentialRequest is the request of DeleteS3Credential.
+    gstor.admin.v1.DeleteS3CredentialResponse:
+      type: object
+      title: DeleteS3CredentialResponse
+      additionalProperties: false
+      description: DeleteS3CredentialResponse is the response of DeleteS3Credential.
+    gstor.admin.v1.DeleteTenantRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+      title: DeleteTenantRequest
+      required:
+        - tenant_id
+      additionalProperties: false
+      description: DeleteTenantRequest is the request of DeleteTenant.
+    gstor.admin.v1.DeleteTenantResponse:
+      type: object
+      title: DeleteTenantResponse
+      additionalProperties: false
+      description: DeleteTenantResponse is the response of DeleteTenant.
+    gstor.admin.v1.Features:
+      type: object
+      properties:
+        file_size_limit:
+          type: string
+          title: file_size_limit
+          minimum: 0
+          format: int64
+          description: The largest object, in bytes; 50 MiB when zero.
+        delete_objects_limit:
+          type: integer
+          title: delete_objects_limit
+          minimum: 0
+          format: int32
+          description: How many objects one request may delete; 1000 when zero.
+        image_transformation:
+          type: boolean
+          title: image_transformation
+          description: Enables image transformation.
+        max_resolution:
+          exclusiveMinimum: 0
+          type: number
+          title: max_resolution
+          format: double
+          description: |-
+            The largest image transformation output, in pixels; unlimited when
+             unset.
+        s3_protocol:
+          type: boolean
+          title: s3_protocol
+          description: Enables the S3 protocol.
+        purge_cache:
+          type: boolean
+          title: purge_cache
+          description: Purges the CDN cache when objects change.
+        object_versioning:
+          type: boolean
+          title: object_versioning
+          description: Enables versioned buckets.
+        iceberg_catalog:
+          type: boolean
+          title: iceberg_catalog
+          description: Enables Iceberg analytics buckets.
+        vector_buckets:
+          type: boolean
+          title: vector_buckets
+          description: Enables vector buckets.
+        lifecycle_api:
+          type: boolean
+          title: lifecycle_api
+          description: Enables the lifecycle API.
+        disabled_events:
+          type: array
+          items:
+            type: string
+          title: disabled_events
+          description: |-
+            Webhook events not sent, such as Webhook:ObjectCreated:Put or
+             Webhook:ObjectRemoved:Delete:bucket/key.
+      title: Features
+      additionalProperties: false
+      description: Features are a tenant's feature switches and limits.
+    gstor.admin.v1.GetTenantRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+      title: GetTenantRequest
+      required:
+        - tenant_id
+      additionalProperties: false
+      description: GetTenantRequest is the request of GetTenant.
+    gstor.admin.v1.GetTenantResponse:
+      type: object
+      properties:
+        tenant:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.Tenant'
+          title: tenant
+          description: The tenant, secrets left out.
+      title: GetTenantResponse
+      additionalProperties: false
+      description: GetTenantResponse is the response of GetTenant.
+    gstor.admin.v1.Limits:
+      type: object
+      properties:
+        iceberg_max_catalogs:
+          type: integer
+          title: iceberg_max_catalogs
+          minimum: 0
+          format: int32
+          description: The most Iceberg catalogs.
+        iceberg_max_namespaces:
+          type: integer
+          title: iceberg_max_namespaces
+          minimum: 0
+          format: int32
+          description: The most Iceberg namespaces.
+        iceberg_max_tables:
+          type: integer
+          title: iceberg_max_tables
+          minimum: 0
+          format: int32
+          description: The most Iceberg tables.
+        vector_max_buckets:
+          type: integer
+          title: vector_max_buckets
+          minimum: 0
+          format: int32
+          description: The most vector buckets.
+        vector_max_indexes:
+          type: integer
+          title: vector_max_indexes
+          minimum: 0
+          format: int32
+          description: The most vector indexes.
+      title: Limits
+      additionalProperties: false
+      description: |-
+        Limits bound a tenant's analytics and vector resources; zero means
+         unlimited.
+    gstor.admin.v1.ListS3CredentialsRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+      title: ListS3CredentialsRequest
+      required:
+        - tenant_id
+      additionalProperties: false
+      description: ListS3CredentialsRequest is the request of ListS3Credentials.
+    gstor.admin.v1.ListS3CredentialsResponse:
+      type: object
+      properties:
+        credentials:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.admin.v1.S3Credential'
+          title: credentials
+          description: The credentials, oldest first.
+      title: ListS3CredentialsResponse
+      additionalProperties: false
+      description: ListS3CredentialsResponse is the response of ListS3Credentials.
+    gstor.admin.v1.ListSigningKeysRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+      title: ListSigningKeysRequest
+      required:
+        - tenant_id
+      additionalProperties: false
+      description: ListSigningKeysRequest is the request of ListSigningKeys.
+    gstor.admin.v1.ListSigningKeysResponse:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.admin.v1.SigningKey'
+          title: keys
+          description: The keys, the active one first.
+      title: ListSigningKeysResponse
+      additionalProperties: false
+      description: ListSigningKeysResponse is the response of ListSigningKeys.
+    gstor.admin.v1.ListTenantsRequest:
+      type: object
+      properties:
+        page_size:
+          type: integer
+          title: page_size
+          maximum: 1000
+          minimum: 0
+          format: int32
+          description: The page size, at most 1000; 100 when zero.
+        page_token:
+          type: string
+          title: page_token
+          description: The next_page_token of the previous page.
+      title: ListTenantsRequest
+      additionalProperties: false
+      description: ListTenantsRequest is the request of ListTenants.
+    gstor.admin.v1.ListTenantsResponse:
+      type: object
+      properties:
+        tenants:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.admin.v1.Tenant'
+          title: tenants
+          description: The tenants, secrets left out.
+        next_page_token:
+          type: string
+          title: next_page_token
+          description: Continues the listing; empty on the last page.
+      title: ListTenantsResponse
+      additionalProperties: false
+      description: ListTenantsResponse is the response of ListTenants.
+    gstor.admin.v1.MigrateTenantRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+      title: MigrateTenantRequest
+      required:
+        - tenant_id
+      additionalProperties: false
+      description: MigrateTenantRequest is the request of MigrateTenant.
+    gstor.admin.v1.MigrateTenantResponse:
+      type: object
+      properties:
+        tenant:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.Tenant'
+          title: tenant
+          description: The tenant after the migration, secrets left out.
+      title: MigrateTenantResponse
+      additionalProperties: false
+      description: MigrateTenantResponse is the response of MigrateTenant.
+    gstor.admin.v1.MigrationStatus:
+      type: string
+      title: MigrationStatus
+      enum:
+        - MIGRATION_STATUS_UNSPECIFIED
+        - MIGRATION_STATUS_COMPLETED
+        - MIGRATION_STATUS_FAILED
+        - MIGRATION_STATUS_FAILED_STALE
+      description: MigrationStatus is the outcome of a tenant's last migration.
+    gstor.admin.v1.PutTenantRequest:
+      type: object
+      properties:
+        tenant:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.Tenant'
+          title: tenant
+          description: The tenant.
+      title: PutTenantRequest
+      required:
+        - tenant
+      additionalProperties: false
+      description: PutTenantRequest is the request of PutTenant.
+    gstor.admin.v1.PutTenantResponse:
+      type: object
+      properties:
+        tenant:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.Tenant'
+          title: tenant
+          description: The stored tenant, secrets left out.
+      title: PutTenantResponse
+      additionalProperties: false
+      description: PutTenantResponse is the response of PutTenant.
+    gstor.admin.v1.RollSigningKeyRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+        alg:
+          type: string
+          title: alg
+          enum:
+            - HS512
+            - ES256
+          description: HS512 or ES256.
+      title: RollSigningKeyRequest
+      required:
+        - tenant_id
+        - alg
+      additionalProperties: false
+      description: RollSigningKeyRequest is the request of RollSigningKey.
+    gstor.admin.v1.RollSigningKeyResponse:
+      type: object
+      properties:
+        key:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.SigningKey'
+          title: key
+          description: The new active key.
+      title: RollSigningKeyResponse
+      additionalProperties: false
+      description: RollSigningKeyResponse is the response of RollSigningKey.
+    gstor.admin.v1.S3Credential:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: The credential ID.
+        access_key:
+          type: string
+          title: access_key
+          description: The access key ID.
+        secret_key:
+          type: string
+          title: secret_key
+          description: The secret access key; set only when the credential is created.
+        description:
+          type: string
+          title: description
+          description: A description of the credential.
+        claims:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Struct'
+          title: claims
+          description: The JWT claims requests signed with the credential act with.
+        create_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: create_time
+          description: When the credential was created.
+      title: S3Credential
+      additionalProperties: false
+      description: S3Credential is a tenant's S3 access key.
+    gstor.admin.v1.SigningKey:
+      type: object
+      properties:
+        kid:
+          type: string
+          title: kid
+          description: The key ID.
+        alg:
+          type: string
+          title: alg
+          description: HS512 or ES256.
+        active:
+          type: boolean
+          title: active
+          description: Whether the key signs new URLs.
+        public_jwk:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Struct'
+          title: public_jwk
+          description: The public JWK; empty for HS512 keys.
+        create_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: create_time
+          description: When the key was created.
+      title: SigningKey
+      additionalProperties: false
+      description: SigningKey is the public part of a URL-signing key.
+    gstor.admin.v1.Tenant:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          description: (IDENTIFIER) The tenant ID, used as the subdomain.
+        database_url:
+          type: string
+          title: database_url
+          minLength: 1
+          description: The direct URL of the tenant database, used for migrations.
+          writeOnly: true
+        database_pool_url:
+          type: string
+          title: database_pool_url
+          description: The pooler URL of the tenant database; the direct URL when empty.
+          writeOnly: true
+        max_connections:
+          type: integer
+          title: max_connections
+          minimum: 0
+          format: int32
+          description: The connection pool size; the server default when zero.
+        jwt_secret:
+          type: string
+          title: jwt_secret
+          minLength: 1
+          description: The shared secret of user JWTs.
+          writeOnly: true
+        jwks:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Struct'
+          title: jwks
+          description: The JWKS of user JWTs, a JSON object with a keys array.
+          writeOnly: true
+        anon_key:
+          type: string
+          title: anon_key
+          minLength: 1
+          description: The anon API key.
+          writeOnly: true
+        service_key:
+          type: string
+          title: service_key
+          minLength: 1
+          description: The service API key.
+          writeOnly: true
+        features:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.Features'
+          title: features
+          description: The feature switches and limits.
+        limits:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.Limits'
+          title: limits
+          description: The analytics and vector limits.
+        migrations_version:
+          type: integer
+          title: migrations_version
+          format: int32
+          description: The schema version of the last migration.
+          readOnly: true
+        migrations_status:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.MigrationStatus'
+          title: migrations_status
+          description: The outcome of the last migration.
+          readOnly: true
+        create_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: create_time
+          description: When the tenant was created.
+          readOnly: true
+        update_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: update_time
+          description: When the tenant last changed.
+          readOnly: true
+      title: Tenant
+      required:
+        - id
+        - database_url
+        - jwt_secret
+        - anon_key
+        - service_key
+      additionalProperties: false
+      description: Tenant is a tenant of a multi-tenant deployment.
+    gstor.storage.v1.Bucket:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          maxLength: 100
+          minLength: 1
+          description: (IMMUTABLE) The bucket ID, which is also its name.
+        owner_id:
+          type: string
+          title: owner_id
+          description: The ID of the user that created the bucket.
+          readOnly: true
+        public:
+          type: boolean
+          title: public
+          description: Whether anyone can download the bucket's objects.
+        file_size_limit:
+          exclusiveMinimum: 0
+          type: string
+          title: file_size_limit
+          format: int64
+          description: |-
+            The largest object the bucket accepts, in bytes; unset for the tenant
+             limit.
+        allowed_mime_types:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          title: allowed_mime_types
+          description: |-
+            The MIME types the bucket accepts, with wildcards such as image/*;
+             empty for any type.
+        type:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.BucketType'
+          title: type
+          description: (IMMUTABLE) The kind of bucket.
+        versioning:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Versioning'
+          title: versioning
+          description: The versioning state.
+        create_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: create_time
+          description: When the bucket was created.
+          readOnly: true
+        update_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: update_time
+          description: When the bucket last changed.
+          readOnly: true
+      title: Bucket
+      required:
+        - id
+      additionalProperties: false
+      description: Bucket is a container of objects.
+    gstor.storage.v1.BucketType:
+      type: string
+      title: BucketType
+      enum:
+        - BUCKET_TYPE_UNSPECIFIED
+        - BUCKET_TYPE_STANDARD
+        - BUCKET_TYPE_ANALYTICS
+        - BUCKET_TYPE_VECTOR
+      description: BucketType is the kind of a bucket.
+    gstor.storage.v1.CopyObjectRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The source bucket ID.
+        name:
+          type: string
+          title: name
+          minLength: 1
+          description: The source key.
+        version:
+          type: string
+          title: version
+          description: The source version; the current version when empty.
+        destination_bucket_id:
+          type: string
+          title: destination_bucket_id
+          description: The destination bucket ID; the source bucket when empty.
+        destination_name:
+          type: string
+          title: destination_name
+          minLength: 1
+          description: The destination key.
+        upsert:
+          type: boolean
+          title: upsert
+          description: Overwrites an existing destination.
+        copy_metadata:
+          type: boolean
+          title: copy_metadata
+          description: Keeps the source's metadata; otherwise the fields below replace it.
+        content_type:
+          type: string
+          title: content_type
+          description: The destination's content type.
+        cache_control:
+          type: string
+          title: cache_control
+          description: The destination's Cache-Control.
+        user_metadata:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Struct'
+          title: user_metadata
+          description: The destination's user metadata.
+      title: CopyObjectRequest
+      required:
+        - bucket_id
+        - name
+        - destination_name
+      additionalProperties: false
+      description: CopyObjectRequest is the request of CopyObject.
+    gstor.storage.v1.CopyObjectResponse:
+      type: object
+      properties:
+        object:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Object'
+          title: object
+          description: The new object.
+      title: CopyObjectResponse
+      additionalProperties: false
+      description: CopyObjectResponse is the response of CopyObject.
+    gstor.storage.v1.CreateBucketRequest:
+      type: object
+      properties:
+        bucket:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+          title: bucket
+          description: The bucket to create.
+      title: CreateBucketRequest
+      required:
+        - bucket
+      additionalProperties: false
+      description: CreateBucketRequest is the request of CreateBucket.
+    gstor.storage.v1.CreateBucketResponse:
+      type: object
+      properties:
+        bucket:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+          title: bucket
+          description: The created bucket.
+      title: CreateBucketResponse
+      additionalProperties: false
+      description: CreateBucketResponse is the response of CreateBucket.
+    gstor.storage.v1.DeleteBucketLifecycleRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+      title: DeleteBucketLifecycleRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: DeleteBucketLifecycleRequest is the request of DeleteBucketLifecycle.
+    gstor.storage.v1.DeleteBucketLifecycleResponse:
+      type: object
+      title: DeleteBucketLifecycleResponse
+      additionalProperties: false
+      description: DeleteBucketLifecycleResponse is the response of DeleteBucketLifecycle.
+    gstor.storage.v1.DeleteBucketRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+      title: DeleteBucketRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: DeleteBucketRequest is the request of DeleteBucket.
+    gstor.storage.v1.DeleteBucketResponse:
+      type: object
+      title: DeleteBucketResponse
+      additionalProperties: false
+      description: DeleteBucketResponse is the response of DeleteBucket.
+    gstor.storage.v1.DeleteObjectsRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.ObjectTarget'
+          title: objects
+          maxItems: 1000
+          minItems: 1
+          description: The objects to delete.
+      title: DeleteObjectsRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: DeleteObjectsRequest is the request of DeleteObjects.
+    gstor.storage.v1.DeleteObjectsResponse:
+      type: object
+      properties:
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.Object'
+          title: objects
+          description: The rows deleted and the delete markers written.
+      title: DeleteObjectsResponse
+      additionalProperties: false
+      description: DeleteObjectsResponse is the response of DeleteObjects.
+    gstor.storage.v1.EmptyBucketRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+      title: EmptyBucketRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: EmptyBucketRequest is the request of EmptyBucket.
+    gstor.storage.v1.EmptyBucketResponse:
+      type: object
+      title: EmptyBucketResponse
+      additionalProperties: false
+      description: EmptyBucketResponse is the response of EmptyBucket.
+    gstor.storage.v1.Filter:
+      type: string
+      title: Filter
+      enum:
+        - FILTER_UNSPECIFIED
+        - FILTER_EXCLUDE
+        - FILTER_INCLUDE
+        - FILTER_ONLY
+      description: |-
+        Filter says whether a listing includes, excludes or only returns some
+         rows.
+    gstor.storage.v1.GetBucketLifecycleRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+      title: GetBucketLifecycleRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: GetBucketLifecycleRequest is the request of GetBucketLifecycle.
+    gstor.storage.v1.GetBucketLifecycleResponse:
+      type: object
+      properties:
+        lifecycle:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Lifecycle'
+          title: lifecycle
+          description: The configuration.
+      title: GetBucketLifecycleResponse
+      additionalProperties: false
+      description: GetBucketLifecycleResponse is the response of GetBucketLifecycle.
+    gstor.storage.v1.GetBucketRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+      title: GetBucketRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: GetBucketRequest is the request of GetBucket.
+    gstor.storage.v1.GetBucketResponse:
+      type: object
+      properties:
+        bucket:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+          title: bucket
+          description: The bucket.
+      title: GetBucketResponse
+      additionalProperties: false
+      description: GetBucketResponse is the response of GetBucket.
+    gstor.storage.v1.GetObjectRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+        name:
+          type: string
+          title: name
+          minLength: 1
+          description: The object key.
+        version:
+          type: string
+          title: version
+          description: The version; the current version when empty.
+      title: GetObjectRequest
+      required:
+        - bucket_id
+        - name
+      additionalProperties: false
+      description: GetObjectRequest is the request of GetObject.
+    gstor.storage.v1.GetObjectResponse:
+      type: object
+      properties:
+        object:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Object'
+          title: object
+          description: The object.
+      title: GetObjectResponse
+      additionalProperties: false
+      description: GetObjectResponse is the response of GetObject.
+    gstor.storage.v1.Lifecycle:
+      type: object
+      properties:
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.LifecycleRule'
+          title: rules
+          maxItems: 1000
+          minItems: 1
+          description: The rules.
+      title: Lifecycle
+      additionalProperties: false
+      description: Lifecycle is a bucket's lifecycle configuration.
+    gstor.storage.v1.LifecycleRule:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          maxLength: 255
+          description: The rule ID, unique in the configuration.
+        enabled:
+          type: boolean
+          title: enabled
+          description: Whether the rule applies.
+        noncurrent_days:
+          type: string
+          title: noncurrent_days
+          maximum: 2147483647
+          minimum: 1
+          format: int64
+          description: How many days a version stays after it became noncurrent.
+        newer_noncurrent_versions:
+          type: string
+          title: newer_noncurrent_versions
+          maximum: 100
+          minimum: 0
+          format: int64
+          description: |-
+            How many newer noncurrent versions are kept regardless of age; zero
+             when unset.
+      title: LifecycleRule
+      additionalProperties: false
+      description: LifecycleRule expires noncurrent versions.
+    gstor.storage.v1.ListBucketsRequest:
+      type: object
+      properties:
+        search:
+          type: string
+          title: search
+          description: Matches bucket names containing the text, case-insensitively.
+        prefix:
+          type: string
+          title: prefix
+          description: Matches bucket names starting with the text.
+        sort_column:
+          type: string
+          title: sort_column
+          enum:
+            - ""
+            - id
+            - name
+            - created_at
+            - updated_at
+          description: |-
+            The column to sort by: id, name, created_at or updated_at; name when
+             empty.
+        descending:
+          type: boolean
+          title: descending
+          description: Sorts in descending order.
+        limit:
+          type: integer
+          title: limit
+          minimum: 0
+          format: int32
+          description: The page size; zero for every bucket.
+        offset:
+          type: integer
+          title: offset
+          minimum: 0
+          format: int32
+          description: How many buckets to skip.
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.BucketType'
+          title: types
+          description: The bucket types to list; STANDARD when empty.
+      title: ListBucketsRequest
+      additionalProperties: false
+      description: ListBucketsRequest is the request of ListBuckets.
+    gstor.storage.v1.ListBucketsResponse:
+      type: object
+      properties:
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+          title: buckets
+          description: The buckets.
+      title: ListBucketsResponse
+      additionalProperties: false
+      description: ListBucketsResponse is the response of ListBuckets.
+    gstor.storage.v1.ListObjectsRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+        prefix:
+          type: string
+          title: prefix
+          description: Restricts the listing to keys starting with it.
+        delimiter:
+          type: string
+          title: delimiter
+          description: Folds keys into folders at this delimiter; a flat listing when empty.
+        page_size:
+          type: integer
+          title: page_size
+          maximum: 1000
+          minimum: 0
+          format: int32
+          description: The page size, at most 1000; 1000 when zero.
+        page_token:
+          type: string
+          title: page_token
+          description: The next_page_token of the previous page.
+        start_after:
+          type: string
+          title: start_after
+          description: Starts the first page after this key.
+        sort_column:
+          type: string
+          title: sort_column
+          enum:
+            - ""
+            - name
+            - created_at
+            - updated_at
+          description: 'The column to sort by: name, created_at or updated_at; name when empty.'
+        descending:
+          type: boolean
+          title: descending
+          description: Sorts in descending order.
+        noncurrent_versions:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+          title: noncurrent_versions
+          description: Which noncurrent versions to list.
+        delete_markers:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Filter'
+          title: delete_markers
+          description: Which delete markers to list.
+        exact_match:
+          type: boolean
+          title: exact_match
+          description: Lists only the key equal to the prefix.
+      title: ListObjectsRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: ListObjectsRequest is the request of ListObjects.
+    gstor.storage.v1.ListObjectsResponse:
+      type: object
+      properties:
+        folders:
+          type: array
+          items:
+            type: string
+          title: folders
+          description: The folders, each ending in the delimiter.
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.Object'
+          title: objects
+          description: The objects.
+        next_page_token:
+          type: string
+          title: next_page_token
+          description: Continues the listing; empty on the last page.
+      title: ListObjectsResponse
+      additionalProperties: false
+      description: ListObjectsResponse is the response of ListObjects.
+    gstor.storage.v1.MoveObjectRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The source bucket ID.
+        name:
+          type: string
+          title: name
+          minLength: 1
+          description: The source key.
+        destination_bucket_id:
+          type: string
+          title: destination_bucket_id
+          description: The destination bucket ID; the source bucket when empty.
+        destination_name:
+          type: string
+          title: destination_name
+          minLength: 1
+          description: The destination key.
+      title: MoveObjectRequest
+      required:
+        - bucket_id
+        - name
+        - destination_name
+      additionalProperties: false
+      description: MoveObjectRequest is the request of MoveObject.
+    gstor.storage.v1.MoveObjectResponse:
+      type: object
+      properties:
+        object:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Object'
+          title: object
+          description: The moved object.
+      title: MoveObjectResponse
+      additionalProperties: false
+      description: MoveObjectResponse is the response of MoveObject.
+    gstor.storage.v1.Object:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: The object ID.
+        bucket_id:
+          type: string
+          title: bucket_id
+          description: The bucket ID.
+        name:
+          type: string
+          title: name
+          description: The object key.
+        version:
+          type: string
+          title: version
+          description: The version ID.
+        owner_id:
+          type: string
+          title: owner_id
+          description: The ID of the user that wrote the object.
+        size:
+          type: string
+          title: size
+          format: int64
+          description: The size in bytes.
+        content_type:
+          type: string
+          title: content_type
+          description: The content type.
+        cache_control:
+          type: string
+          title: cache_control
+          description: The Cache-Control header served with the object.
+        content_encoding:
+          type: string
+          title: content_encoding
+          description: The Content-Encoding header served with the object.
+        etag:
+          type: string
+          title: etag
+          description: The entity tag.
+        user_metadata:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Struct'
+          title: user_metadata
+          description: The metadata the writer attached.
+        delete_marker:
+          type: boolean
+          title: delete_marker
+          description: Whether the row is a delete marker.
+        current:
+          type: boolean
+          title: current
+          description: Whether the row is the current version of its key.
+        create_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: create_time
+          description: When the object was created.
+        update_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: update_time
+          description: When the object last changed.
+        last_access_time:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Timestamp'
+          title: last_access_time
+          description: When the object was last read.
+      title: Object
+      additionalProperties: false
+      description: |-
+        Object is an object's metadata: the current version of a key or, in a
+         versioned bucket, a noncurrent version or a delete marker.
+    gstor.storage.v1.ObjectTarget:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          minLength: 1
+          description: The object key.
+        version:
+          type: string
+          title: version
+          description: The version; the current version when empty.
+      title: ObjectTarget
+      required:
+        - name
+      additionalProperties: false
+      description: ObjectTarget names an object, or one of its versions.
+    gstor.storage.v1.PutBucketLifecycleRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+        lifecycle:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Lifecycle'
+          title: lifecycle
+          description: The configuration.
+      title: PutBucketLifecycleRequest
+      required:
+        - bucket_id
+        - lifecycle
+      additionalProperties: false
+      description: PutBucketLifecycleRequest is the request of PutBucketLifecycle.
+    gstor.storage.v1.PutBucketLifecycleResponse:
+      type: object
+      title: PutBucketLifecycleResponse
+      additionalProperties: false
+      description: PutBucketLifecycleResponse is the response of PutBucketLifecycle.
+    gstor.storage.v1.SignDownloadURLsRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.ObjectTarget'
+          title: objects
+          maxItems: 1000
+          minItems: 1
+          description: The objects to sign.
+        expires_in:
+          exclusiveMinimum: 0
+          type: string
+          title: expires_in
+          format: int64
+          description: The lifetime of the URLs in seconds.
+        transformations:
+          type: string
+          title: transformations
+          description: Image transformations the downloads apply, such as width=200.
+      title: SignDownloadURLsRequest
+      required:
+        - bucket_id
+      additionalProperties: false
+      description: SignDownloadURLsRequest is the request of SignDownloadURLs.
+    gstor.storage.v1.SignDownloadURLsResponse:
+      type: object
+      properties:
+        urls:
+          type: array
+          items:
+            $ref: '#/components/schemas/gstor.storage.v1.SignedURL'
+          title: urls
+          description: The URLs, in the request's order.
+      title: SignDownloadURLsResponse
+      additionalProperties: false
+      description: SignDownloadURLsResponse is the response of SignDownloadURLs.
+    gstor.storage.v1.SignUploadURLRequest:
+      type: object
+      properties:
+        bucket_id:
+          type: string
+          title: bucket_id
+          minLength: 1
+          description: The bucket ID.
+        name:
+          type: string
+          title: name
+          minLength: 1
+          description: The object key.
+        upsert:
+          type: boolean
+          title: upsert
+          description: Lets the upload overwrite an existing object.
+        expires_in:
+          type: string
+          title: expires_in
+          minimum: 0
+          format: int64
+          description: The lifetime of the URL in seconds; two hours when zero.
+      title: SignUploadURLRequest
+      required:
+        - bucket_id
+        - name
+      additionalProperties: false
+      description: SignUploadURLRequest is the request of SignUploadURL.
+    gstor.storage.v1.SignUploadURLResponse:
+      type: object
+      properties:
+        signed_url:
+          type: string
+          title: signed_url
+          description: The URL path with its token, relative to the server.
+        token:
+          type: string
+          title: token
+          description: The token alone.
+      title: SignUploadURLResponse
+      additionalProperties: false
+      description: SignUploadURLResponse is the response of SignUploadURL.
+    gstor.storage.v1.SignedURL:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: The object key.
+        signed_url:
+          type: string
+          title: signed_url
+          description: The URL path with its token, relative to the server.
+        error:
+          type: string
+          title: error
+          description: Why the object was not signed, such as that it does not exist.
+      title: SignedURL
+      additionalProperties: false
+      description: SignedURL is one signed URL, or the reason it was not signed.
+    gstor.storage.v1.UpdateBucketRequest:
+      type: object
+      properties:
+        bucket:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+          title: bucket
+          description: The bucket with its ID and the fields to change.
+        update_mask:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.FieldMask'
+          title: update_mask
+          description: |-
+            The fields to change, among public, file_size_limit,
+             allowed_mime_types and versioning. A field in the mask but unset in
+             the bucket is cleared.
+      title: UpdateBucketRequest
+      required:
+        - bucket
+        - update_mask
+      additionalProperties: false
+      description: UpdateBucketRequest is the request of UpdateBucket.
+    gstor.storage.v1.UpdateBucketResponse:
+      type: object
+      properties:
+        bucket:
+          allOf:
+            - $ref: '#/components/schemas/gstor.storage.v1.Bucket'
+          title: bucket
+          description: The updated bucket.
+      title: UpdateBucketResponse
+      additionalProperties: false
+      description: UpdateBucketResponse is the response of UpdateBucket.
+    gstor.storage.v1.Versioning:
+      type: string
+      title: Versioning
+      enum:
+        - VERSIONING_UNSPECIFIED
+        - VERSIONING_DISABLED
+        - VERSIONING_ENABLED
+        - VERSIONING_SUSPENDED
+      description: Versioning is a bucket's versioning state.
+security: []
+tags:
+  - name: TenantService
+    description: |-
+      TenantService manages tenants, their S3 credentials, their URL-signing
+       keys and their database migrations.
+  - name: BucketService
+    description: BucketService manages buckets and their lifecycle configurations.
+  - name: ObjectService
+    description: |-
+      ObjectService reads and changes object metadata and signs URLs of the
+       data plane.

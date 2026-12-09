@@ -10,6 +10,7 @@ use (
 	./libs/listing
 	./libs/media
 	./libs/naming
+	./libs/proto
 	./libs/s3xml
 	./libs/sigv4
 	./libs/storage

@@ -13,7 +13,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | 0. 基础 | Monorepo、Nx 插件、mise、CI、检查规则、`libs/dockertest`、文档 | 已完成 |
 | 1. 纯库 | `sigv4`、`naming`、`media`、`delivery`、`listing`、`lifecycle`、`transform`、`tusproto`、`s3xml`、`token` | 已完成 |
 | 2. 领域核心 | `core` 的实体、错误与接口；基于替身的 `storage` 服务 | logic done |
-| 3. 基础设施 | `store`（模式、RLS 作用域、版本化写入、列举、租户注册表、迁移）、`backend`（S3、文件）、`jobs`、`webhooks`、`proto` | 进行中 |
+| 3. 基础设施 | `store`（模式、RLS 作用域、版本化写入、列举、租户注册表、迁移）、`backend`（S3、文件）、`jobs`、`webhooks`、`proto` | 已完成 |
 | 4. 服务器 | 管理 API、对象数据平面、渲染、S3、TUS、管理后台 API、多租户、生命周期调度器、遥测 | 计划中 |
 | 5. 分析与向量 | Iceberg REST 目录代理、分片、向量存储桶（S3 Vectors、pgvector） | 计划中 |
 | 6. 超越对齐 | 针对 AWS SDK 的一致性测试套件、性能优化、部署产物 | 计划中 |
@@ -56,4 +56,4 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | backend：S3、文件 | logic done |
 | jobs：River 工作者、发件箱中继 | logic done |
 | webhooks | logic done |
-| proto | 计划中 |
+| proto | logic done |

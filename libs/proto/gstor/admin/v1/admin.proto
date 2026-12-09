@@ -1,0 +1,409 @@
+edition = "2023";
+
+// Package gstor.admin.v1 is the admin API of a multi-tenant deployment,
+// served on the admin port and authorized by the admin API key.
+package gstor.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// TenantService manages tenants, their S3 credentials, their URL-signing
+// keys and their database migrations.
+service TenantService {
+  // Creates or replaces a tenant. A replaced tenant keeps its migration
+  // state.
+  rpc PutTenant(PutTenantRequest) returns (PutTenantResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {
+      put: "/v1/tenants/{tenant.id}"
+      body: "tenant"
+    };
+  }
+
+  // Returns a tenant.
+  rpc GetTenant(GetTenantRequest) returns (GetTenantResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/tenants/{tenant_id}"};
+  }
+
+  // Lists tenants in ID order.
+  rpc ListTenants(ListTenantsRequest) returns (ListTenantsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/tenants"};
+  }
+
+  // Deletes a tenant and its credentials and keys. Its database is kept.
+  rpc DeleteTenant(DeleteTenantRequest) returns (DeleteTenantResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {delete: "/v1/tenants/{tenant_id}"};
+  }
+
+  // Migrates a tenant's database to the server's schema version.
+  rpc MigrateTenant(MigrateTenantRequest) returns (MigrateTenantResponse) {
+    option (google.api.http) = {
+      post: "/v1/tenants/{tenant_id}:migrate"
+      body: "*"
+    };
+  }
+
+  // Creates an S3 credential; its secret key is returned once. A tenant
+  // has at most 50.
+  rpc CreateS3Credential(CreateS3CredentialRequest) returns (CreateS3CredentialResponse) {
+    option (google.api.http) = {
+      post: "/v1/tenants/{tenant_id}/s3_credentials"
+      body: "*"
+    };
+  }
+
+  // Lists a tenant's S3 credentials, without their secret keys.
+  rpc ListS3Credentials(ListS3CredentialsRequest) returns (ListS3CredentialsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/tenants/{tenant_id}/s3_credentials"};
+  }
+
+  // Deletes an S3 credential.
+  rpc DeleteS3Credential(DeleteS3CredentialRequest) returns (DeleteS3CredentialResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (google.api.http) = {delete: "/v1/tenants/{tenant_id}/s3_credentials/{credential_id}"};
+  }
+
+  // Lists a tenant's URL-signing keys, public parts only.
+  rpc ListSigningKeys(ListSigningKeysRequest) returns (ListSigningKeysResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/v1/tenants/{tenant_id}/signing_keys"};
+  }
+
+  // Creates a new active URL-signing key and retires the previous one,
+  // which still verifies the URLs it signed.
+  rpc RollSigningKey(RollSigningKeyRequest) returns (RollSigningKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/tenants/{tenant_id}/signing_keys:roll"
+      body: "*"
+    };
+  }
+}
+
+// MigrationStatus is the outcome of a tenant's last migration.
+enum MigrationStatus {
+  // The tenant was never migrated.
+  MIGRATION_STATUS_UNSPECIFIED = 0;
+  // The migration finished.
+  MIGRATION_STATUS_COMPLETED = 1;
+  // The migration failed.
+  MIGRATION_STATUS_FAILED = 2;
+  // The migration failed and was not retried in time.
+  MIGRATION_STATUS_FAILED_STALE = 3;
+}
+
+// Features are a tenant's feature switches and limits.
+message Features {
+  // The largest object, in bytes; 50 MiB when zero.
+  int64 file_size_limit = 1 [(buf.validate.field).int64.gte = 0];
+  // How many objects one request may delete; 1000 when zero.
+  int32 delete_objects_limit = 2 [(buf.validate.field).int32.gte = 0];
+  // Enables image transformation.
+  bool image_transformation = 3;
+  // The largest image transformation output, in pixels; unlimited when
+  // unset.
+  double max_resolution = 4 [(buf.validate.field).double.gt = 0];
+  // Enables the S3 protocol.
+  bool s3_protocol = 5;
+  // Purges the CDN cache when objects change.
+  bool purge_cache = 6;
+  // Enables versioned buckets.
+  bool object_versioning = 7;
+  // Enables Iceberg analytics buckets.
+  bool iceberg_catalog = 8;
+  // Enables vector buckets.
+  bool vector_buckets = 9;
+  // Enables the lifecycle API.
+  bool lifecycle_api = 10;
+  // Webhook events not sent, such as Webhook:ObjectCreated:Put or
+  // Webhook:ObjectRemoved:Delete:bucket/key.
+  repeated string disabled_events = 11;
+}
+
+// Limits bound a tenant's analytics and vector resources; zero means
+// unlimited.
+message Limits {
+  // The most Iceberg catalogs.
+  int32 iceberg_max_catalogs = 1 [(buf.validate.field).int32.gte = 0];
+  // The most Iceberg namespaces.
+  int32 iceberg_max_namespaces = 2 [(buf.validate.field).int32.gte = 0];
+  // The most Iceberg tables.
+  int32 iceberg_max_tables = 3 [(buf.validate.field).int32.gte = 0];
+  // The most vector buckets.
+  int32 vector_max_buckets = 4 [(buf.validate.field).int32.gte = 0];
+  // The most vector indexes.
+  int32 vector_max_indexes = 5 [(buf.validate.field).int32.gte = 0];
+}
+
+// Tenant is a tenant of a multi-tenant deployment.
+message Tenant {
+  // The tenant ID, used as the subdomain.
+  string id = 1 [
+    (google.api.field_behavior) = IDENTIFIER,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,62}$"
+  ];
+  // The direct URL of the tenant database, used for migrations.
+  string database_url = 2 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The pooler URL of the tenant database; the direct URL when empty.
+  string database_pool_url = 3 [(google.api.field_behavior) = INPUT_ONLY];
+  // The connection pool size; the server default when zero.
+  int32 max_connections = 4 [(buf.validate.field).int32.gte = 0];
+  // The shared secret of user JWTs.
+  string jwt_secret = 5 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The JWKS of user JWTs, a JSON object with a keys array.
+  google.protobuf.Struct jwks = 6 [(google.api.field_behavior) = INPUT_ONLY];
+  // The anon API key.
+  string anon_key = 7 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The service API key.
+  string service_key = 8 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The feature switches and limits.
+  Features features = 9;
+  // The analytics and vector limits.
+  Limits limits = 14;
+  // The schema version of the last migration.
+  int32 migrations_version = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The outcome of the last migration.
+  MigrationStatus migrations_status = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the tenant was created.
+  google.protobuf.Timestamp create_time = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the tenant last changed.
+  google.protobuf.Timestamp update_time = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// PutTenantRequest is the request of PutTenant.
+message PutTenantRequest {
+  // The tenant.
+  Tenant tenant = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+}
+
+// PutTenantResponse is the response of PutTenant.
+message PutTenantResponse {
+  // The stored tenant, secrets left out.
+  Tenant tenant = 1;
+}
+
+// GetTenantRequest is the request of GetTenant.
+message GetTenantRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// GetTenantResponse is the response of GetTenant.
+message GetTenantResponse {
+  // The tenant, secrets left out.
+  Tenant tenant = 1;
+}
+
+// ListTenantsRequest is the request of ListTenants.
+message ListTenantsRequest {
+  // The page size, at most 1000; 100 when zero.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1000
+  }];
+  // The next_page_token of the previous page.
+  string page_token = 2;
+}
+
+// ListTenantsResponse is the response of ListTenants.
+message ListTenantsResponse {
+  // The tenants, secrets left out.
+  repeated Tenant tenants = 1;
+  // Continues the listing; empty on the last page.
+  string next_page_token = 2;
+}
+
+// DeleteTenantRequest is the request of DeleteTenant.
+message DeleteTenantRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// DeleteTenantResponse is the response of DeleteTenant.
+message DeleteTenantResponse {}
+
+// MigrateTenantRequest is the request of MigrateTenant.
+message MigrateTenantRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// MigrateTenantResponse is the response of MigrateTenant.
+message MigrateTenantResponse {
+  // The tenant after the migration, secrets left out.
+  Tenant tenant = 1;
+}
+
+// S3Credential is a tenant's S3 access key.
+message S3Credential {
+  // The credential ID.
+  string id = 1;
+  // The access key ID.
+  string access_key = 2;
+  // The secret access key; set only when the credential is created.
+  string secret_key = 3;
+  // A description of the credential.
+  string description = 4;
+  // The JWT claims requests signed with the credential act with.
+  google.protobuf.Struct claims = 5;
+  // When the credential was created.
+  google.protobuf.Timestamp create_time = 6;
+}
+
+// CreateS3CredentialRequest is the request of CreateS3Credential.
+message CreateS3CredentialRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // A description of the credential.
+  string description = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 2000
+    }
+  ];
+  // The JWT claims; role defaults to service_role, and issuer and
+  // lifetime claims are dropped.
+  google.protobuf.Struct claims = 3;
+}
+
+// CreateS3CredentialResponse is the response of CreateS3Credential.
+message CreateS3CredentialResponse {
+  // The credential with its secret key.
+  S3Credential credential = 1;
+}
+
+// ListS3CredentialsRequest is the request of ListS3Credentials.
+message ListS3CredentialsRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// ListS3CredentialsResponse is the response of ListS3Credentials.
+message ListS3CredentialsResponse {
+  // The credentials, oldest first.
+  repeated S3Credential credentials = 1;
+}
+
+// DeleteS3CredentialRequest is the request of DeleteS3Credential.
+message DeleteS3CredentialRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The credential ID.
+  string credential_id = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// DeleteS3CredentialResponse is the response of DeleteS3Credential.
+message DeleteS3CredentialResponse {}
+
+// SigningKey is the public part of a URL-signing key.
+message SigningKey {
+  // The key ID.
+  string kid = 1;
+  // HS512 or ES256.
+  string alg = 2;
+  // Whether the key signs new URLs.
+  bool active = 3;
+  // The public JWK; empty for HS512 keys.
+  google.protobuf.Struct public_jwk = 4;
+  // When the key was created.
+  google.protobuf.Timestamp create_time = 5;
+}
+
+// ListSigningKeysRequest is the request of ListSigningKeys.
+message ListSigningKeysRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+}
+
+// ListSigningKeysResponse is the response of ListSigningKeys.
+message ListSigningKeysResponse {
+  // The keys, the active one first.
+  repeated SigningKey keys = 1;
+}
+
+// RollSigningKeyRequest is the request of RollSigningKey.
+message RollSigningKeyRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // HS512 or ES256.
+  string alg = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string = {
+      in: [
+        "HS512",
+        "ES256"
+      ]
+    }
+  ];
+}
+
+// RollSigningKeyResponse is the response of RollSigningKey.
+message RollSigningKeyResponse {
+  // The new active key.
+  SigningKey key = 1;
+}
