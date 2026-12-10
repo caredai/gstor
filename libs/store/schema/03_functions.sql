@@ -127,6 +127,16 @@ CREATE FUNCTION storage.wake_lifecycle_state()
     SET search_path = pg_catalog
 AS $$
 BEGIN
+    -- A new policy generation fences the run in flight: its claim is
+    -- released, so its next progress write, and the delete batch that makes
+    -- it, fail. A removed policy also clears the schedule.
+    IF TG_OP = 'UPDATE' AND OLD.lifecycle_configuration_generation IS DISTINCT FROM NEW.lifecycle_configuration_generation THEN
+        UPDATE storage.bucket_lifecycle_states
+        SET claim_id = NULL, claim_until = NULL,
+            next_run_at = CASE WHEN NEW.lifecycle_configuration IS NULL THEN NULL ELSE next_run_at END,
+            updated_at = clock_timestamp()
+        WHERE bucket_id = NEW.id;
+    END IF;
     IF NEW.lifecycle_configuration IS NULL OR NEW.versioning_status = 'DISABLED' THEN
         RETURN NULL;
     END IF;
