@@ -686,6 +686,10 @@ func (s *Iceberg) purgeRemoteNamespace(ctx context.Context, warehouse, namespace
 // ParseCreateTable reads the name and stage-create flag of a
 // CreateTableRequest and checks its required fields. The body is kept as
 // sent, but for warehouse and namespace, which belong to the path.
+//
+// A location is refused: the catalog assigns it. Locations are unique only
+// within a tenant's database, so a location chosen by the client could
+// name another tenant's table data in a shared warehouse.
 func ParseCreateTable(body []byte) (CreateTableRequest, error) {
 	var fields map[string]json.RawMessage
 	d := json.NewDecoder(bytes.NewReader(body))
@@ -703,6 +707,9 @@ func ParseCreateTable(body []byte) (CreateTableRequest, error) {
 		return r, core.InvalidRequest("body must have required property 'schema'")
 	} else if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
 		return r, core.InvalidRequest("body/schema must be object")
+	}
+	if raw, ok := fields["location"]; ok && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return r, core.InvalidRequest("body/location is not supported: the catalog assigns table locations")
 	}
 	if raw, ok := fields["stage-create"]; ok {
 		if err := json.Unmarshal(raw, &r.StageCreate); err != nil {

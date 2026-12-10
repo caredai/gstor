@@ -191,6 +191,7 @@ func TestIceberg(t *testing.T) {
 		{"create table", svc, "POST", ns + "/ns1/tables", `{"name":"t1","schema":{"type":"struct","fields":[]}}`, 200, `"current-snapshot-id":9223372036854775807`},
 		{"duplicate table", svc, "POST", ns + "/ns1/tables", `{"name":"t1","schema":{"type":"struct","fields":[]}}`, 409, `"type":"AlreadyExistsException"`},
 		{"table without schema", svc, "POST", ns + "/ns1/tables", `{"name":"t2"}`, 400, `"type":"InvalidRequest"`},
+		{"table with a location", svc, "POST", ns + "/ns1/tables", `{"name":"t2","schema":{"type":"struct","fields":[]},"location":"s3://abct1--table-s3"}`, 400, `body/location is not supported`},
 		{"list tables", svc, "GET", ns + "/ns1/tables", "", 200, `{"identifiers":[{"namespace":["ns1"],"name":"t1"}]}`},
 		{"load table", svc, "GET", ns + "/ns1/tables/t1", "", 200, `9223372036854775807`},
 		{"table exists", svc, "HEAD", ns + "/ns1/tables/t1", "", 204, ""},

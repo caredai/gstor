@@ -340,7 +340,7 @@
 | 错误状态码 | 数据库超时使用非标准的 `544`；`FeatureNotEnabled` 与 `NotSupported` 同为 409 | `DatabaseTimeout` 返回 `504`；其余错误保持上游的代码与状态码（libs/core） |
 | JWT 角色 | 任意角色字符串都传给 `SET ROLE` | 角色必须是小写 SQL 标识符；拒绝超级用户、`pg_*` 与 `none` 角色 |
 | 事件与字节清理 | 提交后发送 webhook 与 `ObjectAdminDelete`；发送失败只记日志 | 作业与元数据变更在同一事务中入队（River），不会丢失，也不会为回滚的变更发送 |
-| Iceberg 目录登记 | 多租户：目录、命名空间与表登记在控制数据库（`iceberg_catalogs`、`iceberg_namespaces`、`iceberg_tables`，按租户区分），与分片目录同库，并有清理孤立资源的管理路由；单租户：存于租户数据库 | 始终存于租户数据库，登记与存储桶在同一事务中变更，不会留下需要查找的孤立资源 |
+| Iceberg 目录登记 | 多租户：目录、命名空间与表登记在控制数据库（`iceberg_catalogs`、`iceberg_namespaces`、`iceberg_tables`，按租户区分），与分片目录同库，并有清理孤立资源的管理路由；单租户：存于租户数据库 | 始终存于租户数据库，登记与存储桶在同一事务中变更，不会留下需要查找的孤立资源。表位置只在租户内唯一，因此 `CreateTable` 拒绝客户端指定的 `location`，返回 `400 InvalidRequest`，由目录服务分配位置 |
 | Iceberg 配额 | 单租户使用服务器限制（`ICEBERG_MAX_*`）；多租户使用租户自己的限制，为零时不允许创建 | 相同，只是租户限制为零时采用服务器的值 |
 | Iceberg 列表 | 偏移分页 | 按名称的键集分页，返回 `next-page-token` |
 | Iceberg 分片回收 | `POST /tenants/iceberg/reclaim-shard-slots`，一次同步扫描 | `ReclaimIcebergShardSlots` 将作业加入队列；每个作业检查 100 条预留并排入下一个 |

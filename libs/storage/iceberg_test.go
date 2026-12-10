@@ -752,7 +752,13 @@ func TestParseCreateTable(t *testing.T) {
 	if r.Name != "t" || !r.StageCreate || string(r.Body) != `{"name":"t","schema":{"id":9223372036854775807},"stage-create":true}` {
 		t.Errorf("request = %+v %s", r, r.Body)
 	}
-	for _, bad := range []string{`[]`, `{"schema":{}}`, `{"name":"t"}`, `{"name":1,"schema":{}}`, `{"name":"t","schema":1}`} {
+	if _, err := ParseCreateTable([]byte(`{"name":"t","schema":{},"location":null}`)); err != nil {
+		t.Errorf("null location: err = %v, want = nil", err)
+	}
+	for _, bad := range []string{
+		`[]`, `{"schema":{}}`, `{"name":"t"}`, `{"name":1,"schema":{}}`, `{"name":"t","schema":1}`,
+		`{"name":"t","schema":{},"location":"s3://other--table-s3"}`, `{"name":"t","schema":{},"location":""}`,
+	} {
 		if _, err := ParseCreateTable([]byte(bad)); !core.HasCode(err, core.CodeInvalidRequest) {
 			t.Errorf("%s: err = %v, want = InvalidRequest", bad, err)
 		}
