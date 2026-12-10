@@ -89,8 +89,8 @@ func (o *Orphans) delete(w http.ResponseWriter, r *http.Request) {
 		Bytes  bool   `json:"bytes"`
 		Before string `json:"before"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
-		o.fail(w, r, core.InvalidParameter("", "the body must be a JSON object"))
+	if err := decodeBody(r.Body, &body); err != nil {
+		o.fail(w, r, core.InvalidParameter("", "the body must be a JSON object with rows, bytes and before only"))
 		return
 	}
 	if !body.Rows && !body.Bytes {
@@ -183,4 +183,21 @@ func (o *Orphans) fail(w http.ResponseWriter, r *http.Request, err error) {
 		o.Logger.ErrorContext(r.Context(), "orphan scan failed", "path", r.URL.Path, "error", err)
 	}
 	api.WriteJSON(w, ce.Status, api.ErrorBody{Code: ce.Code, Message: ce.Message, Resource: ce.Resource})
+}
+
+// decodeBody decodes an optional JSON object into v, refusing unknown
+// fields and anything after the object.
+func decodeBody(r io.Reader, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("data after the JSON object")
+	}
+	return nil
 }
