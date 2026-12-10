@@ -135,7 +135,7 @@ func (v *view) InsertObject(ctx context.Context, w core.ObjectWrite) (core.Objec
 	err = v.attempt(ctx, func(v *view) error {
 		_, err := v.exec(ctx, `INSERT INTO storage.objects
 			(id, bucket_id, name, version, owner_id, metadata, user_metadata, is_versioned)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, true)`,
 			id, w.BucketID, w.Name, w.Version, nullable(w.OwnerID), md, umd)
 		return err
 	})
@@ -165,7 +165,7 @@ func (v *view) UpsertCurrent(ctx context.Context, w core.ObjectWrite) (core.Obje
 	err = v.attempt(ctx, func(v *view) error {
 		_, err := v.exec(ctx, `INSERT INTO storage.objects
 		(id, bucket_id, name, version, owner_id, metadata, user_metadata, is_versioned)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, false)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, true)
 		ON CONFLICT (bucket_id, name) WHERE archived_at IS NULL DO UPDATE SET
 			version = excluded.version,
 			owner_id = excluded.owner_id,

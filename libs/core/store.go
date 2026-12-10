@@ -161,7 +161,9 @@ type Tx interface {
 	FindVersions(ctx context.Context, bucketID string, targets []ObjectTarget, lock Lock) ([]Object, error)
 	// InsertObject inserts a new current row and fails with
 	// KeyAlreadyExists when the key has one. Probes use it to check INSERT
-	// policies.
+	// policies. The probe rows of InsertObject and UpsertCurrent are
+	// versioned, so that only the current row conflicts with them, never an
+	// archived null version.
 	InsertObject(ctx context.Context, w ObjectWrite) (Object, error)
 	// UpsertCurrent writes the key's current row with INSERT ... ON
 	// CONFLICT DO UPDATE, so that probes check INSERT and UPDATE policies.
