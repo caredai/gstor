@@ -330,8 +330,9 @@ func TestFileKeys(t *testing.T) {
 	}
 }
 
-// TestFilePut checks that Put describes the object as Head does, and that
-// a failed Put leaves nothing behind.
+// TestFilePut checks that Put describes the object as Head does, that a
+// failed Put leaves nothing behind, and that files without headers are
+// served.
 func TestFilePut(t *testing.T) {
 	dir := t.TempDir()
 	f, err := backend.NewFile(dir, nil)
@@ -365,8 +366,25 @@ func TestFilePut(t *testing.T) {
 		}
 		return nil
 	})
-	if len(files) != 2 {
-		t.Errorf("files after failed Put: got = %q, want = the object and its sidecar", files)
+	if len(files) != 1 {
+		t.Errorf("files after failed Put: got = %q, want = the first object only", files)
+	}
+
+	// A file placed without headers gets defaults and a weak ETag.
+	plain := loc("plain.bin", "v1")
+	name := filepath.Join(dir, "data", filepath.FromSlash(plain.BackendKey()))
+	if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte("raw"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	head, err = f.Head(ctx, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(head.ETag, `W/"`) || head.Mimetype != "application/octet-stream" || head.Size != 3 {
+		t.Errorf("Head of a plain file: got = %+v, want = a weak ETag and the default type", head)
 	}
 }
 

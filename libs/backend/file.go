@@ -19,7 +19,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/caredai/gstor/libs/core"
@@ -30,15 +29,16 @@ import (
 // The file backend's layout under its root.
 const (
 	dataDir      = "data"
-	metaDir      = "meta"
 	multipartDir = "multiparts"
-	metaSuffix   = ".json"
+	uploadFile   = "upload.json"
+	// metaAttr is the extended attribute holding an object's headers.
+	metaAttr = "user.gstor.meta"
 )
 
 // File is a core.Backend on a local directory. Object bytes live under
-// data/<backend key>, their headers in a JSON sidecar under
-// meta/<backend key>.json, and multipart uploads under multiparts/<id>.
-// Every path is opened through an os.Root, so no key escapes the root.
+// data/<backend key> with their headers, as JSON, in the metaAttr
+// extended attribute; multipart uploads live under multiparts/<id>. Every
+// path is opened through an os.Root, so no key escapes the root.
 type File struct {
 	root *os.Root
 	now  func() time.Time
@@ -46,7 +46,7 @@ type File struct {
 
 var _ core.Backend = (*File)(nil)
 
-// fileMeta is the sidecar of an object or an upload.
+// fileMeta is the headers of an object or an upload.
 type fileMeta struct {
 	ETag            string `json:"etag,omitempty"`
 	ContentType     string `json:"content_type,omitempty"`
@@ -55,7 +55,7 @@ type fileMeta struct {
 }
 
 // NewFile returns the file backend rooted at dir, creating it if needed.
-// now may be nil.
+// The file system must support user extended attributes. now may be nil.
 func NewFile(dir string, now func() time.Time) (*File, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("backend: create %s: %w", dir, err)
@@ -67,27 +67,48 @@ func NewFile(dir string, now func() time.Time) (*File, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &File{root: root, now: now}, nil
+	f := &File{root: root, now: now}
+	if err := f.probe(); err != nil {
+		_ = root.Close()
+		return nil, fmt.Errorf("backend: %s: %w", dir, err)
+	}
+	return f, nil
+}
+
+// probe checks that the root's file system keeps extended attributes.
+func (f *File) probe() error {
+	name := tempName("probe")
+	file, err := f.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
+		return fmt.Errorf("create %s: %w", name, err)
+	}
+	defer func() {
+		_ = file.Close()
+		_ = f.root.Remove(name)
+	}()
+	if err := setAttr(file, metaAttr, []byte("{}")); err != nil {
+		return fmt.Errorf("the file system does not support extended attributes: %w", err)
+	}
+	return nil
 }
 
 // Close releases the root.
 func (f *File) Close() error { return f.root.Close() }
 
-// objectPath validates a backend key and returns its data and sidecar
-// paths.
-func objectPath(key string) (data, meta string, err error) {
+// objectPath validates a backend key and returns its data path.
+func objectPath(key string) (string, error) {
 	if key == "" || strings.HasPrefix(key, "/") {
-		return "", "", fmt.Errorf("backend: invalid key %q", key)
+		return "", fmt.Errorf("backend: invalid key %q", key)
 	}
 	for seg := range strings.SplitSeq(key, "/") {
 		if seg == "" || seg == "." || seg == ".." || strings.ContainsRune(seg, 0) {
-			return "", "", fmt.Errorf("backend: invalid key %q", key)
+			return "", fmt.Errorf("backend: invalid key %q", key)
 		}
 	}
-	return dataDir + "/" + key, metaDir + "/" + key + metaSuffix, nil
+	return dataDir + "/" + key, nil
 }
 
-func (f *File) paths(loc naming.Location) (data, meta string, err error) {
+func (f *File) path(loc naming.Location) (string, error) {
 	return objectPath(loc.BackendKey())
 }
 
@@ -96,21 +117,6 @@ func notExist(err error, loc naming.Location) error {
 		return core.NoSuchKey(loc.Key).Wrap(err)
 	}
 	return fmt.Errorf("backend: %s: %w", loc.BackendKey(), err)
-}
-
-func (f *File) readMeta(name string) (fileMeta, error) {
-	var m fileMeta
-	b, err := f.root.ReadFile(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return m, nil
-	}
-	if err != nil {
-		return m, fmt.Errorf("backend: read %s: %w", name, err)
-	}
-	if err := json.Unmarshal(b, &m); err != nil {
-		return m, fmt.Errorf("backend: decode %s: %w", name, err)
-	}
-	return m, nil
 }
 
 func (m fileMeta) object(info fs.FileInfo) core.ObjectMetadata {
@@ -123,16 +129,15 @@ func (m fileMeta) object(info fs.FileInfo) core.ObjectMetadata {
 		md.Mimetype = defaultMIME
 	}
 	if md.ETag == "" {
-		// An object written without a sidecar: a weak validator from its
+		// A file written without headers: a weak validator from its
 		// modification time and size.
 		md.ETag = fmt.Sprintf(`W/"%x-%x"`, info.ModTime().UnixNano(), info.Size())
 	}
 	return md
 }
 
-// Head implements core.Backend.
-// describe returns the metadata of an open data file and its sidecar.
-func (f *File) describe(file *os.File, meta string, loc naming.Location) (core.ObjectMetadata, error) {
+// describe returns the metadata of an open data file.
+func describe(file *os.File, loc naming.Location) (core.ObjectMetadata, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return core.ObjectMetadata{}, fmt.Errorf("backend: stat %s: %w", loc.BackendKey(), err)
@@ -140,47 +145,52 @@ func (f *File) describe(file *os.File, meta string, loc naming.Location) (core.O
 	if info.IsDir() {
 		return core.ObjectMetadata{}, core.NoSuchKey(loc.Key)
 	}
-	m, err := f.readMeta(meta)
+	var m fileMeta
+	b, err := getAttr(file, metaAttr)
 	if err != nil {
-		return core.ObjectMetadata{}, err
+		return core.ObjectMetadata{}, fmt.Errorf("backend: read headers of %s: %w", loc.BackendKey(), err)
+	}
+	if b != nil {
+		if err := json.Unmarshal(b, &m); err != nil {
+			return core.ObjectMetadata{}, fmt.Errorf("backend: decode headers of %s: %w", loc.BackendKey(), err)
+		}
 	}
 	return m.object(info), nil
 }
 
-func (f *File) Head(_ context.Context, loc naming.Location) (core.ObjectMetadata, error) {
-	data, meta, err := f.paths(loc)
+// open opens the data file of loc and describes it.
+func (f *File) open(loc naming.Location) (*os.File, core.ObjectMetadata, error) {
+	data, err := f.path(loc)
 	if err != nil {
-		return core.ObjectMetadata{}, err
+		return nil, core.ObjectMetadata{}, err
 	}
-	info, err := f.root.Stat(data)
-	if err != nil {
-		return core.ObjectMetadata{}, notExist(err, loc)
-	}
-	if info.IsDir() {
-		return core.ObjectMetadata{}, core.NoSuchKey(loc.Key)
-	}
-	m, err := f.readMeta(meta)
-	if err != nil {
-		return core.ObjectMetadata{}, err
-	}
-	return m.object(info), nil
-}
-
-// Get implements core.Backend.
-func (f *File) Get(_ context.Context, loc naming.Location, opts core.GetOptions) (*core.ObjectReader, error) {
-	data, meta, err := f.paths(loc)
-	if err != nil {
-		return nil, err
-	}
-	// Open first and stat the open file: the bytes read are the ones
-	// described, and the path is resolved once.
 	file, err := f.root.Open(data)
 	if err != nil {
-		return nil, notExist(err, loc)
+		return nil, core.ObjectMetadata{}, notExist(err, loc)
 	}
-	md, err := f.describe(file, meta, loc)
+	md, err := describe(file, loc)
 	if err != nil {
 		_ = file.Close()
+		return nil, core.ObjectMetadata{}, err
+	}
+	return file, md, nil
+}
+
+// Head implements core.Backend.
+func (f *File) Head(_ context.Context, loc naming.Location) (core.ObjectMetadata, error) {
+	file, md, err := f.open(loc)
+	if err != nil {
+		return core.ObjectMetadata{}, err
+	}
+	_ = file.Close()
+	return md, nil
+}
+
+// Get implements core.Backend. The open file is described, so the bytes
+// read are the ones described.
+func (f *File) Get(_ context.Context, loc naming.Location, opts core.GetOptions) (*core.ObjectReader, error) {
+	file, md, err := f.open(loc)
+	if err != nil {
 		return nil, err
 	}
 	switch opts.Preconditions.EvaluateRead(md.ETag, *md.LastModified) {
@@ -201,7 +211,7 @@ func (f *File) Get(_ context.Context, loc naming.Location, opts core.GetOptions)
 		end := min(rg.End, md.Size-1)
 		if _, err := file.Seek(rg.Start, io.SeekStart); err != nil {
 			_ = file.Close()
-			return nil, fmt.Errorf("backend: seek %s: %w", data, err)
+			return nil, fmt.Errorf("backend: seek %s: %w", loc.BackendKey(), err)
 		}
 		clamped := delivery.ByteRange{Start: rg.Start, End: end}
 		r.Body = readCloser{io.LimitReader(file, clamped.Length()), file}
@@ -225,129 +235,59 @@ func tempName(name string) string {
 	return path.Join(path.Dir(name), "."+hex.EncodeToString(b[:])+".tmp")
 }
 
-// staged is a file written under a temporary name and not yet durable.
-type staged struct {
-	name, tmp string
-	file      *os.File
-	sum       string
-}
-
-// stage writes r beside name under a temporary name, computing the MD5 of
-// the bytes.
-func (f *File) stage(name string, r io.Reader) (*staged, error) {
+// writeAtomic writes r to name through a temporary file, with one sync,
+// and returns the MD5 of the bytes and the file's description. When meta
+// is not nil it is stored, with the MD5 as its ETag, on the file before
+// the sync, so the bytes and their headers become durable together.
+func (f *File) writeAtomic(name string, r io.Reader, meta *fileMeta) (string, fs.FileInfo, error) {
 	if err := f.root.MkdirAll(path.Dir(name), 0o750); err != nil {
-		return nil, fmt.Errorf("backend: create directory of %s: %w", name, err)
+		return "", nil, fmt.Errorf("backend: create directory of %s: %w", name, err)
 	}
 	tmp := tempName(name)
 	file, err := f.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 	if err != nil {
-		return nil, fmt.Errorf("backend: create %s: %w", tmp, err)
+		return "", nil, fmt.Errorf("backend: create %s: %w", tmp, err)
 	}
 	h := md5.New()
-	if _, err := io.Copy(io.MultiWriter(file, h), r); err != nil {
-		_ = file.Close()
+	_, err = io.Copy(io.MultiWriter(file, h), r)
+	sum := hex.EncodeToString(h.Sum(nil))
+	if err == nil && meta != nil {
+		meta.ETag = `"` + sum + `"`
+		var b []byte
+		if b, err = json.Marshal(meta); err == nil {
+			err = setAttr(file, metaAttr, b)
+		}
+	}
+	var info fs.FileInfo
+	if err == nil {
+		err = file.Sync()
+	}
+	if err == nil {
+		// The modification time survives the rename.
+		info, err = file.Stat()
+	}
+	if cerr := file.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = f.root.Rename(tmp, name)
+	}
+	if err != nil {
 		_ = f.root.Remove(tmp)
-		return nil, fmt.Errorf("backend: write %s: %w", name, err)
+		return "", nil, fmt.Errorf("backend: write %s: %w", name, err)
 	}
-	return &staged{name: name, tmp: tmp, file: file, sum: hex.EncodeToString(h.Sum(nil))}, nil
+	return sum, info, nil
 }
 
-// discard removes staged files.
-func (f *File) discard(files ...*staged) {
-	for _, s := range files {
-		_ = s.file.Close()
-		_ = f.root.Remove(s.tmp)
-	}
-}
-
-// commit makes staged files durable, then renames them into place in
-// order. The files are synced concurrently, which overlaps the full cache
-// flushes macOS makes for each sync; on Linux it costs the same as syncing
-// them in turn.
-func (f *File) commit(files ...*staged) error {
-	errs := make([]error, len(files))
-	if len(files) == 1 {
-		errs[0] = files[0].file.Sync()
-	} else {
-		var wg sync.WaitGroup
-		for i, s := range files {
-			wg.Go(func() { errs[i] = s.file.Sync() })
-		}
-		wg.Wait()
-	}
-	for i, s := range files {
-		if err := s.file.Close(); errs[i] == nil {
-			errs[i] = err
-		}
-	}
-	for i, s := range files {
-		if errs[i] != nil {
-			f.discard(files...)
-			return fmt.Errorf("backend: write %s: %w", s.name, errs[i])
-		}
-	}
-	for i, s := range files {
-		if err := f.root.Rename(s.tmp, s.name); err != nil {
-			f.discard(files[i:]...)
-			return fmt.Errorf("backend: write %s: %w", s.name, err)
-		}
-	}
-	return nil
-}
-
-// writeAtomic writes r to name through a temporary file, returning the
-// MD5 of the bytes.
-func (f *File) writeAtomic(name string, r io.Reader) (string, error) {
-	s, err := f.stage(name, r)
-	if err != nil {
-		return "", err
-	}
-	if err := f.commit(s); err != nil {
-		return "", err
-	}
-	return s.sum, nil
-}
-
-// encodeMeta encodes a sidecar.
-func encodeMeta(name string, m fileMeta) (io.Reader, error) {
-	b, err := json.Marshal(m)
-	if err != nil {
-		return nil, fmt.Errorf("backend: encode %s: %w", name, err)
-	}
-	return bytes.NewReader(b), nil
-}
-
-// Put implements core.Backend. The object and its sidecar are staged,
-// synced together and renamed into place, data first.
+// Put implements core.Backend.
 func (f *File) Put(ctx context.Context, loc naming.Location, body io.Reader, opts core.PutOptions) (core.ObjectMetadata, error) {
-	data, meta, err := f.paths(loc)
+	data, err := f.path(loc)
 	if err != nil {
 		return core.ObjectMetadata{}, err
 	}
-	obj, err := f.stage(data, ctxReader{ctx, body})
+	m := fileMeta{ContentType: opts.ContentType, CacheControl: opts.CacheControl, ContentEncoding: opts.ContentEncoding}
+	_, info, err := f.writeAtomic(data, ctxReader{ctx, body}, &m)
 	if err != nil {
-		return core.ObjectMetadata{}, err
-	}
-	// The modification time survives the rename.
-	info, err := obj.file.Stat()
-	if err != nil {
-		f.discard(obj)
-		return core.ObjectMetadata{}, fmt.Errorf("backend: stat %s: %w", obj.tmp, err)
-	}
-	m := fileMeta{
-		ETag: `"` + obj.sum + `"`, ContentType: opts.ContentType, CacheControl: opts.CacheControl, ContentEncoding: opts.ContentEncoding,
-	}
-	r, err := encodeMeta(meta, m)
-	if err != nil {
-		f.discard(obj)
-		return core.ObjectMetadata{}, err
-	}
-	side, err := f.stage(meta, r)
-	if err != nil {
-		f.discard(obj)
-		return core.ObjectMetadata{}, err
-	}
-	if err := f.commit(obj, side); err != nil {
 		return core.ObjectMetadata{}, err
 	}
 	return m.object(info), nil
@@ -379,10 +319,9 @@ func (f *File) Copy(ctx context.Context, src, dst naming.Location, opts core.Cop
 	if opts.Metadata != nil {
 		put = *opts.Metadata
 	}
-	data, _, _ := f.paths(src)
-	file, err := f.root.Open(data)
+	file, _, err := f.open(src)
 	if err != nil {
-		return core.ObjectMetadata{}, notExist(err, src)
+		return core.ObjectMetadata{}, err
 	}
 	defer file.Close()
 	return f.Put(ctx, dst, file, put)
@@ -398,16 +337,14 @@ func (f *File) Delete(ctx context.Context, locs ...naming.Location) ([]core.Dele
 }
 
 func (f *File) deleteKey(key string) error {
-	data, meta, err := objectPath(key)
+	data, err := objectPath(key)
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{data, meta} {
-		if err := f.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("backend: delete %s: %w", name, err)
-		}
-		f.pruneDirs(path.Dir(name))
+	if err := f.root.Remove(data); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("backend: delete %s: %w", data, err)
 	}
+	f.pruneDirs(path.Dir(data))
 	return nil
 }
 
@@ -427,25 +364,23 @@ func (f *File) DeletePrefix(_ context.Context, prefix string) error {
 	if prefix == "" {
 		return errors.New("backend: refusing to delete an empty prefix")
 	}
-	for _, top := range []string{dataDir, metaDir} {
-		dir, rest := path.Split(top + "/" + prefix)
-		dir = strings.TrimSuffix(dir, "/")
-		entries, err := fs.ReadDir(f.root.FS(), dir)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("backend: list %s: %w", dir, err)
-		}
-		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), rest) {
-				if err := f.root.RemoveAll(dir + "/" + e.Name()); err != nil {
-					return fmt.Errorf("backend: delete %s/%s: %w", dir, e.Name(), err)
-				}
+	dir, rest := path.Split(dataDir + "/" + prefix)
+	dir = strings.TrimSuffix(dir, "/")
+	entries, err := fs.ReadDir(f.root.FS(), dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("backend: list %s: %w", dir, err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), rest) {
+			if err := f.root.RemoveAll(dir + "/" + e.Name()); err != nil {
+				return fmt.Errorf("backend: delete %s/%s: %w", dir, e.Name(), err)
 			}
 		}
-		f.pruneDirs(dir)
 	}
+	f.pruneDirs(dir)
 	return nil
 }
 
@@ -509,14 +444,13 @@ func (f *File) CreateMultipart(_ context.Context, _ naming.Location, opts core.P
 	_, _ = rand.Read(b[:])
 	id := hex.EncodeToString(b[:])
 	dir, _ := uploadDir(id)
-	name := dir + "/upload" + metaSuffix
-	r, err := encodeMeta(name, fileMeta{
+	enc, err := json.Marshal(fileMeta{
 		ContentType: opts.ContentType, CacheControl: opts.CacheControl, ContentEncoding: opts.ContentEncoding,
 	})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("backend: encode upload %s: %w", id, err)
 	}
-	if _, err := f.writeAtomic(name, r); err != nil {
+	if _, _, err := f.writeAtomic(dir+"/"+uploadFile, bytes.NewReader(enc), nil); err != nil {
 		return "", err
 	}
 	return id, nil
@@ -527,7 +461,7 @@ func (f *File) upload(id string) (string, fileMeta, error) {
 	if err != nil {
 		return "", fileMeta{}, err
 	}
-	b, err := f.root.ReadFile(dir + "/upload" + metaSuffix)
+	b, err := f.root.ReadFile(dir + "/" + uploadFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", fileMeta{}, core.NoSuchUpload(id)
 	}
@@ -547,7 +481,7 @@ func (f *File) UploadPart(ctx context.Context, _ naming.Location, uploadID strin
 	if err != nil {
 		return "", err
 	}
-	sum, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, body})
+	sum, _, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, body}, nil)
 	if err != nil {
 		return "", err
 	}
@@ -565,7 +499,7 @@ func (f *File) UploadPartCopy(ctx context.Context, _ naming.Location, uploadID s
 		return "", time.Time{}, err
 	}
 	defer obj.Body.Close()
-	sum, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, obj.Body})
+	sum, _, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, obj.Body}, nil)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -633,7 +567,7 @@ func (f *File) AbortMultipart(_ context.Context, _ naming.Location, uploadID str
 // directory, which imgproxy reads with IMGPROXY_LOCAL_FILESYSTEM_ROOT set
 // to it.
 func (f *File) PresignGet(_ context.Context, loc naming.Location, _ time.Duration) (string, error) {
-	if _, _, err := f.paths(loc); err != nil {
+	if _, err := f.path(loc); err != nil {
 		return "", err
 	}
 	return (&url.URL{Scheme: "local", Path: "/" + loc.BackendKey()}).String(), nil

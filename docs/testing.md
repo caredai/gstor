@@ -63,4 +63,4 @@ go test -run TestStreaming -v ./...       # one test
 cd libs/sigv4 && go test -run '^$' -bench .
 cd apps/server && go test -run '^$' -bench BenchmarkObjects -cpuprofile cpu.out ./internal/app
 ```
-- Signed aws-chunked decoding is bound by SHA-256 (about 2 GB/s on an Apple M-series core); MD5 bounds uploads to the file backend, and the file backend's fsync dominates small uploads. A Put syncs the object and its sidecar concurrently: on macOS, where every sync flushes the drive cache, a 1 KiB Put drops from about 15 ms to 12.5 ms; on Linux ext4 the two cost the same either way, about 1.5 ms.
+- Signed aws-chunked decoding is bound by SHA-256 (about 2 GB/s on an Apple M-series core); MD5 bounds uploads to the file backend, and the file backend's fsync dominates small uploads. The headers live in an extended attribute, so a Put syncs one file: a 1 KiB Put takes about 1.3 ms on Linux ext4 (2.3 ms with a sidecar file) and 7.5 ms on macOS, where every sync flushes the drive cache (15 ms with a sidecar file).

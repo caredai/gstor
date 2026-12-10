@@ -63,4 +63,4 @@ go test -run TestStreaming -v ./...       # 单个测试
 cd libs/sigv4 && go test -run '^$' -bench .
 cd apps/server && go test -run '^$' -bench BenchmarkObjects -cpuprofile cpu.out ./internal/app
 ```
-- 带签名的 aws-chunked 解码受 SHA-256 限制（Apple M 系列单核约 2 GB/s）；MD5 限制文件后端的上传速度，小对象上传的耗时主要来自文件后端的 fsync。Put 会并发同步对象及其 sidecar：在每次同步都会刷新磁盘缓存的 macOS 上，1 KiB 的 Put 从约 15 ms 降到 12.5 ms；在 Linux ext4 上，并发与否耗时相同，约 1.5 ms。
+- 带签名的 aws-chunked 解码受 SHA-256 限制（Apple M 系列单核约 2 GB/s）；MD5 限制文件后端的上传速度，小对象上传的耗时主要来自文件后端的 fsync。响应头存放在扩展属性中，因此一次 Put 只需同步一个文件：1 KiB 的 Put 在 Linux ext4 上约 1.3 ms（使用旁路文件时为 2.3 ms），在每次同步都会刷新磁盘缓存的 macOS 上约 7.5 ms（使用旁路文件时为 15 ms）。

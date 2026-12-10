@@ -119,7 +119,7 @@
 | Move | `moveObject.ts` | libs/storage | done | |
 | Delete, delete-many | `deleteObject.ts`, `deleteObjects.ts` | libs/storage | done | |
 | S3 backend: PutObject up to 5 GiB, streamed multipart beyond, batched deletes with per-key outcomes, conditional reads, presigned reads | `src/storage/backend/s3/adapter.ts` | libs/backend | done | Tested against RustFS |
-| File backend: atomic writes, MD5 ETags, multipart parts, traversal-safe paths | `src/storage/backend/file.ts`, `secure-path.ts` | libs/backend | done | Headers in a JSON sidecar instead of extended attributes; paths through `os.Root` |
+| File backend: atomic writes, MD5 ETags, multipart parts, traversal-safe paths | `src/storage/backend/file.ts`, `secure-path.ts` | libs/backend | done | Headers as JSON in one extended attribute; paths through `os.Root` |
 | Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | done | Skipped when a row references the version again |
 | Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | done | |
 | Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | done | |

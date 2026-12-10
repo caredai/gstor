@@ -119,7 +119,7 @@
 | 移动 | `moveObject.ts` | libs/storage | done | |
 | 删除、批量删除 | `deleteObject.ts`、`deleteObjects.ts` | libs/storage | done | |
 | S3 后端：5 GiB 以内用 PutObject，超出则流式分片上传；批量删除并逐键报告结果；条件读取；预签名读取 | `src/storage/backend/s3/adapter.ts` | libs/backend | done | 在 RustFS 上测试 |
-| 文件后端：原子写入、MD5 ETag、分片、防路径穿越 | `src/storage/backend/file.ts`、`secure-path.ts` | libs/backend | done | 响应头存于 JSON 旁路文件而非扩展属性；路径经由 `os.Root` |
+| 文件后端：原子写入、MD5 ETag、分片、防路径穿越 | `src/storage/backend/file.ts`、`secure-path.ts` | libs/backend | done | 响应头以 JSON 存于单个扩展属性；路径经由 `os.Root` |
 | 延迟删除后端字节 | `src/storage/events/` | libs/jobs | done | 若某行重新引用该版本则跳过 |
 | 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | done | |
 | 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | done | |

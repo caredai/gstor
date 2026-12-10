@@ -270,7 +270,7 @@ type Backend interface {
 ```
 - Backend keys are laid out as `<tenant>/<bucket>/<key>/<version>`.
 - The S3 backend uses multipart uploads for streamed bodies, with a configurable part size and concurrency.
-- The file backend stores metadata in extended attributes or a sidecar file, writes atomically, and rejects paths that escape its root.
+- The file backend stores an object's headers as JSON in the `user.gstor.meta` extended attribute of its file, so the bytes and the headers become durable with one sync. It writes atomically and rejects paths that escape its root. Its directory must be on a file system with user extended attributes (ext4, XFS, btrfs, ZFS, APFS); the server checks this at startup.
 
 ## 8. Versioning and Lifecycle
 - Versioning follows S3 semantics on top of the `objects` table ([domain §4](domain.md#4-versioning)).

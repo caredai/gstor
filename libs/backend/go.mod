@@ -12,6 +12,7 @@ require (
 	github.com/caredai/gstor/libs/dockertest v0.0.0
 	github.com/caredai/gstor/libs/naming v0.0.0
 	github.com/caredai/gstor/libs/vector v0.0.0
+	golang.org/x/sys v0.50.0
 )
 
 require (
