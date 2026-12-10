@@ -151,7 +151,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Rule model and validation, deterministic rule IDs | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | done | |
 | S3 XML normalization and error categories | same | libs/lifecycle | done | |
-| Get / put / delete configuration (REST and S3), generation | `src/http/routes/bucket/lifecycle.ts`, S3 handlers | libs/storage | done | |
+| Get / put / delete configuration (REST and S3), generation | `src/http/routes/bucket/lifecycle.ts`, S3 handlers | libs/storage | done | The database checks that the configuration and its generation are set together, that it has 1 to 1000 rules and that the bucket is Standard; only the service role writes or inserts it |
 | Cutoff, rule domination, delete batches, run continuation | `src/storage/lifecycle/` | libs/lifecycle | done | Eligibility queries belong to libs/store |
 | Executor: claim, continuation, batches | `src/storage/lifecycle/executor.ts`, `src/storage/database/lifecycle.ts` | libs/storage, libs/store | done | |
 | Scheduler and tenant dispatch | `src/storage/events/lifecycle-rules/` | libs/jobs | done | |

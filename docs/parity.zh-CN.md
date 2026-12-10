@@ -151,7 +151,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 规则模型与校验，确定性的规则 ID | `src/storage/lifecycle/configuration.ts` | libs/lifecycle | done | |
 | S3 XML 归一化与错误分类 | 同上 | libs/lifecycle | done | |
-| 获取 / 设置 / 删除配置（REST 与 S3），代际 | `src/http/routes/bucket/lifecycle.ts`、S3 处理函数 | libs/storage | done | |
+| 获取 / 设置 / 删除配置（REST 与 S3），代际 | `src/http/routes/bucket/lifecycle.ts`、S3 处理函数 | libs/storage | done | 数据库检查配置与代际同时设置、规则数为 1 到 1000、桶为标准桶；只有服务角色能写入或插入配置 |
 | 截止时间、规则支配、删除批次、运行续传 | `src/storage/lifecycle/` | libs/lifecycle | done | 资格判定查询属于 libs/store |
 | 执行器：认领、续传、批次 | `src/storage/lifecycle/executor.ts`、`src/storage/database/lifecycle.ts` | libs/storage、libs/store | done | |
 | 调度器与租户分派 | `src/storage/events/lifecycle-rules/` | libs/jobs | done | |

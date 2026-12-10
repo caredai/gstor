@@ -117,6 +117,14 @@ CREATE TRIGGER protect_lifecycle_columns
     FOR EACH ROW
     EXECUTE FUNCTION storage.protect_lifecycle_columns();
 
+-- Other roles insert buckets without a lifecycle configuration and
+-- configure it through the API afterward.
+CREATE TRIGGER protect_lifecycle_columns_insert
+    AFTER INSERT ON storage.buckets
+    FOR EACH ROW
+    WHEN (NEW.lifecycle_configuration IS NOT NULL OR NEW.lifecycle_configuration_generation IS NOT NULL)
+    EXECUTE FUNCTION storage.protect_lifecycle_columns();
+
 -- A bucket whose lifecycle rules or versioning change is due for a
 -- lifecycle run now. The run itself notices a new generation and starts
 -- over, and drops the schedule of a bucket without rules.

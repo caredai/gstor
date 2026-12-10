@@ -15,7 +15,17 @@ CREATE TABLE storage.buckets (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT buckets_versioning_standard
-        CHECK (versioning_status = 'DISABLED' OR type = 'STANDARD')
+        CHECK (versioning_status = 'DISABLED' OR type = 'STANDARD'),
+    -- A lifecycle configuration and its generation are set together.
+    CONSTRAINT buckets_lifecycle_pair
+        CHECK ((lifecycle_configuration IS NULL) = (lifecycle_configuration_generation IS NULL)),
+    -- A stored configuration has 1 to 1000 rules.
+    CONSTRAINT buckets_lifecycle_shape
+        CHECK (lifecycle_configuration IS NULL
+            OR (jsonb_typeof(lifecycle_configuration -> 'rules') = 'array'
+                AND jsonb_array_length(lifecycle_configuration -> 'rules') BETWEEN 1 AND 1000)),
+    CONSTRAINT buckets_lifecycle_standard
+        CHECK (lifecycle_configuration IS NULL OR type = 'STANDARD')
 );
 
 CREATE UNIQUE INDEX buckets_name ON storage.buckets (name);

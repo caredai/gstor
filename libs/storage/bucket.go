@@ -360,6 +360,13 @@ func (s *Service) DeleteLifecycle(ctx context.Context, bucketID string) error {
 		return err
 	}
 	return s.store.Caller(ctx, func(ctx context.Context, tx core.Tx) error {
+		l, err := tx.FindLifecycle(ctx, bucketID)
+		if err != nil {
+			return err
+		}
+		if l.Type != core.BucketStandard {
+			return core.LifecycleRequiresStandardBucket()
+		}
 		if _, err := tx.DeleteLifecycle(ctx, bucketID); err != nil {
 			return err
 		}
