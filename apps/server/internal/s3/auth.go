@@ -3,6 +3,7 @@ package s3
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -65,7 +66,7 @@ func (c *call) hoist() error {
 			continue
 		}
 		if len(v) > 1 {
-			return core.InvalidRequest("Duplicate presigned query parameter " + k)
+			return core.InvalidRequest(fmt.Sprintf("The %q query parameter must have a single string value", k))
 		}
 		c.r.Header.Set(name, v[0])
 		c.signed[name] = true
