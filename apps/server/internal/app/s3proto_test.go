@@ -2858,3 +2858,133 @@ func TestS3ProtocolResponseOverrides(t *testing.T) {
 		}
 	})
 }
+
+func TestS3BucketVersioning(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	create := func(t *testing.T, status types.BucketVersioningStatus) string {
+		t.Helper()
+		b := "versioning-" + uid()
+		if _, err := c.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: &b}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = c.DeleteBucket(context.Background(), &s3.DeleteBucketInput{Bucket: &b}) })
+		if status != "" {
+			if _, err := c.PutBucketVersioning(t.Context(), &s3.PutBucketVersioningInput{
+				Bucket: &b, VersioningConfiguration: &types.VersioningConfiguration{Status: status},
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return b
+	}
+	statusOf := func(t *testing.T, b string) types.BucketVersioningStatus {
+		t.Helper()
+		out, err := c.GetBucketVersioning(t.Context(), &s3.GetBucketVersioningInput{Bucket: &b})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Status
+	}
+	putXML := func(t *testing.T, b, xml string) (int, string) {
+		t.Helper()
+		code, _, out := f.signed(t, http.MethodPut, "/s3/"+b, url.Values{"versioning": {""}}, nil, []byte(xml))
+		return code, out
+	}
+	const ns = `xmlns="http://s3.amazonaws.com/doc/2006-03-01/"`
+
+	// source: src/test/s3-object-versioning.test.ts:84
+	t.Run("reports a never-configured bucket as empty", func(t *testing.T) {
+		b := create(t, "")
+		out, err := c.GetBucketVersioning(t.Context(), &s3.GetBucketVersioningInput{Bucket: &b})
+		if err != nil || out.Status != "" || out.MFADelete != "" {
+			t.Fatalf("got = %+v %v", out, err)
+		}
+		code, _, body := fetch(t, http.MethodGet, f.presign(t, http.MethodGet, "/s3/"+b, url.Values{"versioning": {""}}), http.Header{"Accept": {"application/xml"}}, nil)
+		// encoding/xml writes an empty element as a start and end tag, where
+		// upstream self-closes it; the documents are equal.
+		if body = body[strings.Index(body, "?>")+2:]; code != http.StatusOK || body != `<VersioningConfiguration `+ns+`></VersioningConfiguration>` {
+			t.Errorf("raw: got = %d %s", code, body)
+		}
+	})
+
+	// source: src/test/s3-object-versioning.test.ts:100
+	t.Run("enables and suspends versioning", func(t *testing.T) {
+		b := create(t, types.BucketVersioningStatusEnabled)
+		if got := statusOf(t, b); got != types.BucketVersioningStatusEnabled {
+			t.Errorf("got = %q, want = Enabled", got)
+		}
+		if _, err := c.PutBucketVersioning(t.Context(), &s3.PutBucketVersioningInput{
+			Bucket: &b, VersioningConfiguration: &types.VersioningConfiguration{Status: types.BucketVersioningStatusSuspended},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := statusOf(t, b); got != types.BucketVersioningStatusSuspended {
+			t.Errorf("got = %q, want = Suspended", got)
+		}
+	})
+
+	// source: src/test/s3-object-versioning.test.ts:117
+	t.Run("rejects an unknown status", func(t *testing.T) {
+		b := create(t, "")
+		_, err := c.PutBucketVersioning(t.Context(), &s3.PutBucketVersioningInput{
+			Bucket: &b, VersioningConfiguration: &types.VersioningConfiguration{Status: "Disabled"},
+		})
+		if status(err) != http.StatusBadRequest || apiCode(err) != "MalformedXML" {
+			t.Errorf("got = %v, want = 400 MalformedXML", err)
+		}
+	})
+
+	// source: src/test/s3-object-versioning.test.ts:157
+	for name, xml := range map[string]string{
+		"text content":                     `<VersioningConfiguration ` + ns + `>garbage</VersioningConfiguration>`,
+		"an unknown element":               `<VersioningConfiguration ` + ns + `><Foo/></VersioningConfiguration>`,
+		"an unknown element beside Status": `<VersioningConfiguration ` + ns + `><Status>Enabled</Status><Foo/></VersioningConfiguration>`,
+		"a padded Status":                  `<VersioningConfiguration ` + ns + `><Status> Enabled </Status></VersioningConfiguration>`,
+		"an invalid MfaDelete":             `<VersioningConfiguration ` + ns + `><Status>Enabled</Status><MfaDelete>garbage</MfaDelete></VersioningConfiguration>`,
+		"an invalid MfaDelete alone":       `<VersioningConfiguration ` + ns + `><MfaDelete>garbage</MfaDelete></VersioningConfiguration>`,
+	} {
+		t.Run("rejects "+name+" as MalformedXML", func(t *testing.T) {
+			b := create(t, "")
+			if code, out := putXML(t, b, xml); code != http.StatusBadRequest || !strings.Contains(out, "<Code>MalformedXML</Code>") {
+				t.Errorf("got = %d %s, want = 400 MalformedXML", code, out)
+			}
+			if got := statusOf(t, b); got != "" {
+				t.Errorf("status: got = %q, want = none", got)
+			}
+		})
+	}
+
+	// source: src/test/s3-object-versioning.test.ts:186
+	for name, xml := range map[string]string{
+		"an empty configuration":   `<VersioningConfiguration ` + ns + `/>`,
+		"an empty unqualified one": `<VersioningConfiguration/>`,
+		"only whitespace":          "<VersioningConfiguration " + ns + ">\n  </VersioningConfiguration>",
+		"only MfaDelete":           `<VersioningConfiguration ` + ns + `><MfaDelete>Disabled</MfaDelete></VersioningConfiguration>`,
+	} {
+		t.Run("rejects "+name+" without a Status", func(t *testing.T) {
+			b := create(t, "")
+			code, out := putXML(t, b, xml)
+			if code != http.StatusBadRequest || !strings.Contains(out, "<Code>IllegalVersioningConfigurationException</Code>") ||
+				!strings.Contains(out, "<Message>The Versioning element must be specified</Message>") {
+				t.Errorf("got = %d %s", code, out)
+			}
+		})
+	}
+
+	// source: src/test/s3-object-versioning.test.ts:203, 214
+	for name, xml := range map[string]string{
+		"MfaDelete Disabled beside a Status": `<VersioningConfiguration ` + ns + `><Status>Enabled</Status><MfaDelete>Disabled</MfaDelete></VersioningConfiguration>`,
+		"whitespace between elements":        "<VersioningConfiguration " + ns + ">\n  <Status>Enabled</Status>\n</VersioningConfiguration>",
+	} {
+		t.Run("accepts "+name, func(t *testing.T) {
+			b := create(t, "")
+			if code, out := putXML(t, b, xml); code != http.StatusOK {
+				t.Fatalf("got = %d %s", code, out)
+			}
+			if got := statusOf(t, b); got != types.BucketVersioningStatusEnabled {
+				t.Errorf("status: got = %q, want = Enabled", got)
+			}
+		})
+	}
+}
