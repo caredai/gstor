@@ -80,10 +80,12 @@ func (s *Service) List(ctx context.Context, bucketID string, r listing.Request) 
 		return listing.Page[core.Object]{}, core.InvalidParameter("", err.Error()).Wrap(err)
 	}
 	var rows []core.Object
+	// The bucket's own policies do not hide its objects, as upstream
+	// looks the bucket up as the superuser.
+	if err := s.serviceBucket(ctx, bucketID); err != nil {
+		return listing.Page[core.Object]{}, err
+	}
 	err = s.store.Caller(ctx, func(ctx context.Context, tx core.Tx) error {
-		if _, err := tx.FindBucket(ctx, bucketID, core.LockNone); err != nil {
-			return err
-		}
 		var err error
 		rows, err = tx.ListObjects(ctx, bucketID, q)
 		return err

@@ -123,14 +123,14 @@
 | File backend: atomic writes, MD5 ETags, multipart parts, traversal-safe paths | `src/storage/backend/file.ts`, `secure-path.ts` | libs/backend | done | Headers as JSON in one extended attribute; paths through `os.Root` |
 | Deferred deletion of backend bytes | `src/storage/events/` | libs/jobs | done | Skipped when a row references the version again |
 | Signed URL and signed URLs (batch) | `getSignedURL.ts`, `getSignedURLs.ts` | libs/storage | done | |
-| Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | done | |
+| Signed upload URL and upload to it | `getSignedUploadURL.ts`, `uploadSignedObject.ts` | libs/storage | done | The insert policy check sees the content type, length and user metadata the request declares, as upstream's `Content-Type`, `Content-Length` and `x-metadata` |
 
 ### 1.7 Listing
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | List with prefix, search, sort, limit, offset | `listObjects.ts`, `storage.search` | libs/storage, libs/store | done | `ObjectService.SearchObjects`; entries carry the relative name and the object under its full key |
-| Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | done | Tokens, folding and paging are done in libs/listing |
+| Cursor-paginated list with delimiter folding | `listObjectsV2.ts`, `storage.search_v2`, `list_objects_with_delimiter` | libs/listing, libs/store | done | Tokens, folding and paging are done in libs/listing. Like upstream, the bucket is looked up as the service role, so bucket policies do not hide its objects; a missing bucket answers 404 |
 | Sort by name, `updated_at`, `created_at` | `search_by_timestamp` | libs/store | done | |
 | Version and delete-marker filters, cursor-locked | `src/storage/object.ts` | libs/listing | done | |
 

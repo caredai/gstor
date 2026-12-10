@@ -123,14 +123,14 @@
 | 文件后端：原子写入、MD5 ETag、分片、防路径穿越 | `src/storage/backend/file.ts`、`secure-path.ts` | libs/backend | done | 响应头以 JSON 存于单个扩展属性；路径经由 `os.Root` |
 | 延迟删除后端字节 | `src/storage/events/` | libs/jobs | done | 若某行重新引用该版本则跳过 |
 | 签名 URL 与批量签名 URL | `getSignedURL.ts`、`getSignedURLs.ts` | libs/storage | done | |
-| 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | done | |
+| 签名上传 URL 及向其上传 | `getSignedUploadURL.ts`、`uploadSignedObject.ts` | libs/storage | done | INSERT 策略检查使用请求声明的内容类型、长度和用户元数据，对应上游的 `Content-Type`、`Content-Length` 和 `x-metadata` |
 
 ### 1.7 列举
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 按前缀、搜索、排序、数量、偏移列举 | `listObjects.ts`、`storage.search` | libs/storage、libs/store | done | `ObjectService.SearchObjects`；条目带相对名称，以及完整键下的对象 |
-| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | done | 令牌、折叠与分页已在 libs/listing 中完成 |
+| 游标分页列举，带分隔符折叠 | `listObjectsV2.ts`、`storage.search_v2`、`list_objects_with_delimiter` | libs/listing、libs/store | done | 令牌、折叠与分页已在 libs/listing 中完成。与上游一样，桶以服务角色查找，桶的策略不会隐藏其中的对象；桶不存在时返回 404 |
 | 按名称、`updated_at`、`created_at` 排序 | `search_by_timestamp` | libs/store | done | |
 | 版本与删除标记过滤，由游标锁定 | `src/storage/object.ts` | libs/listing | done | |
 

@@ -392,10 +392,12 @@ func (s *Service) ListMultipartUploads(ctx context.Context, bucketID string, opt
 		opts.Limit = 1000
 	}
 	var rows []core.MultipartUpload
+	// The bucket's own policies do not hide its objects, as upstream
+	// looks the bucket up as the superuser.
+	if err := s.serviceBucket(ctx, bucketID); err != nil {
+		return UploadsPage{}, err
+	}
 	err := s.store.Caller(ctx, func(ctx context.Context, tx core.Tx) error {
-		if _, err := tx.FindBucket(ctx, bucketID, core.LockNone); err != nil {
-			return err
-		}
 		var err error
 		rows, err = tx.ListMultipartUploads(ctx, bucketID, opts)
 		return err

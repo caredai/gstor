@@ -55,10 +55,12 @@ func (s *Service) Search(ctx context.Context, bucketID string, r SearchRequest) 
 		return nil, err
 	}
 	var rows []core.Object
+	// The bucket's own policies do not hide its objects, as upstream
+	// looks the bucket up as the superuser.
+	if err := s.serviceBucket(ctx, bucketID); err != nil {
+		return nil, err
+	}
 	err = s.store.Caller(ctx, func(ctx context.Context, tx core.Tx) error {
-		if _, err := tx.FindBucket(ctx, bucketID, core.LockNone); err != nil {
-			return err
-		}
 		var err error
 		rows, err = tx.SearchObjects(ctx, bucketID, q)
 		return err
