@@ -241,7 +241,7 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` 取被移动对象的元数据；不发送 `sbReqId` |
+| Webhook 事件与负载（`$version: v1`） | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` 取被移动对象的元数据。`reqId` 为请求 ID，设置了 `server_request_id_header` 时取自该请求头，因此网关的 ID 会出现在这里；不发送上游的第二个字段 `sbReqId`（Supabase 网关的 `sb-request-id`） |
 | Webhook 投递：Bearer 密钥、超时、指数退避重试 | 同上 | libs/webhooks、libs/jobs | done | |
 | 对象管理删除、批量删除、删除某时间之前的全部对象 | `src/storage/events/` | libs/jobs | done | 每个版本一个任务而非批量消息；删除某时间之前的任务在最后一个事务中重新入队自身 |
 | 删除孤儿字节前先备份 | 同上 | libs/jobs | done | 上游只在孤儿扫描中使用备份事件；副本写入 `__internal` 租户 |
@@ -291,7 +291,7 @@
 
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| HTTP、数据库、缓存、上传、队列和生命周期指标 | `src/internal/monitoring/` | apps/server | done | 来自 otelhttp、otelpgx 与 otelriver 的 OpenTelemetry 语义约定指标名，外加 `gstor.lifecycle.*`；上传按 HTTP 请求计量，租户缓存不计量 |
+| HTTP、数据库、缓存、上传、队列和生命周期指标 | `src/internal/monitoring/` | apps/server | done | 来自 otelhttp、otelpgx 与 otelriver 的 OpenTelemetry 语义约定指标名，外加 `gstor.lifecycle.*`，以及多租户服务器上的 `gstor.tenant_cache.*`（按条目类型与结果 `hit`/`miss`/`shared` 统计的查找、加载失败、失效次数与条目数）；上传按 HTTP 请求计量 |
 | 追踪 | 同上 | apps/server | done | OTLP/HTTP、W3C 追踪上下文；span 带有请求 ID 与租户 ID |
 | 健康检查 | `src/http/routes/health/` | apps/server | done | |
 

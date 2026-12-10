@@ -11,8 +11,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/caredai/gstor/apps/server/internal/telemetry"
+	"github.com/caredai/gstor/libs/store/control"
 )
 
 // setupTelemetry creates the providers and the database tracer, and
@@ -65,4 +67,50 @@ func (a *App) instrument(h http.Handler, port string) http.Handler {
 		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return port + " " + r.Method }),
 		otelhttp.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" && r.URL.Path != "/metrics" }),
 	)
+}
+
+// measureTenantCache exports the counters of the tenant cache.
+func (a *App) measureTenantCache() error {
+	m := a.tel.Meter.Meter("github.com/caredai/gstor/apps/server")
+	lookups, err := m.Int64ObservableCounter("gstor.tenant_cache.lookups", metric.WithDescription(
+		"Tenant cache lookups by entry kind and outcome: hit, miss (loaded from the control database) or shared (waited for another lookup's load)."))
+	if err != nil {
+		return fmt.Errorf("app: tenant cache metrics: %w", err)
+	}
+	loadErrors, err := m.Int64ObservableCounter("gstor.tenant_cache.load_errors",
+		metric.WithDescription("Tenant cache loads from the control database that failed, by entry kind."))
+	if err != nil {
+		return fmt.Errorf("app: tenant cache metrics: %w", err)
+	}
+	invalidations, err := m.Int64ObservableCounter("gstor.tenant_cache.invalidations",
+		metric.WithDescription("Tenant cache invalidations: of one tenant (scope tenant) or of every tenant (scope all)."))
+	if err != nil {
+		return fmt.Errorf("app: tenant cache metrics: %w", err)
+	}
+	entries, err := m.Int64ObservableGauge("gstor.tenant_cache.entries",
+		metric.WithDescription("Entries in the tenant cache, by entry kind."))
+	if err != nil {
+		return fmt.Errorf("app: tenant cache metrics: %w", err)
+	}
+	_, err = m.RegisterCallback(func(_ context.Context, o metric.Observer) error {
+		s := a.cache.Stats()
+		for _, e := range []struct {
+			kind string
+			st   control.EntryStats
+		}{{"tenant", s.Tenants}, {"credential", s.Credentials}, {"signing_keys", s.SigningKeys}} {
+			kind := attribute.String("entry", e.kind)
+			for outcome, n := range map[string]uint64{"hit": e.st.Hits, "miss": e.st.Misses, "shared": e.st.Shared} {
+				o.ObserveInt64(lookups, int64(n), metric.WithAttributes(kind, attribute.String("outcome", outcome))) //nolint:gosec // counts stay far below 2^63
+			}
+			o.ObserveInt64(loadErrors, int64(e.st.Errors), metric.WithAttributes(kind)) //nolint:gosec // counts stay far below 2^63
+			o.ObserveInt64(entries, int64(e.st.Entries), metric.WithAttributes(kind))
+		}
+		o.ObserveInt64(invalidations, int64(s.Invalidations), metric.WithAttributes(attribute.String("scope", "tenant"))) //nolint:gosec // counts stay far below 2^63
+		o.ObserveInt64(invalidations, int64(s.Clears), metric.WithAttributes(attribute.String("scope", "all")))           //nolint:gosec // counts stay far below 2^63
+		return nil
+	}, lookups, loadErrors, invalidations, entries)
+	if err != nil {
+		return fmt.Errorf("app: tenant cache metrics: %w", err)
+	}
+	return nil
 }

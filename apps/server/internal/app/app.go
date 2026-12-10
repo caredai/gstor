@@ -321,6 +321,9 @@ func (a *App) wireMulti(ctx context.Context) error {
 	a.queuePool = a.controlPool
 	a.registry = control.NewRegistry(a.controlPool, cipher)
 	a.cache = control.NewCache(a.registry)
+	if err := a.measureTenantCache(); err != nil {
+		return err
+	}
 	pc := control.PoolsConfig{
 		MaxConnections: cfg.DatabaseMaxConnections, IdleTimeout: cfg.TenancyPoolIdleTimeout, Logger: a.logger,
 		Tracer: a.pgTracer,

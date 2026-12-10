@@ -28,6 +28,28 @@ type Cache struct {
 	keys     map[string][]SigningKey
 	loads    map[any]*load
 	onChange []func(tenantID string)
+	stats    CacheStats
+}
+
+// CacheStats counts a cache's work since it was made.
+type CacheStats struct {
+	Tenants     EntryStats
+	Credentials EntryStats
+	SigningKeys EntryStats
+	// Invalidations counts the invalidations of one tenant, Clears those of
+	// every tenant, as when the notification connection breaks.
+	Invalidations, Clears uint64
+}
+
+// EntryStats counts the lookups of one kind of entry.
+type EntryStats struct {
+	// Hits were answered from the cache, Misses started a registry load
+	// and Shared waited for another lookup's load.
+	Hits, Misses, Shared uint64
+	// Errors counts the loads that failed.
+	Errors uint64
+	// Entries is the number of entries cached now.
+	Entries int
 }
 
 // load is a registry read in flight, shared by the lookups that wait for it.
@@ -53,6 +75,15 @@ func NewCache(reg *Registry) *Cache {
 	}
 }
 
+// Stats returns the cache's counters.
+func (c *Cache) Stats() CacheStats {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.stats
+	s.Tenants.Entries, s.Credentials.Entries, s.SigningKeys.Entries = len(c.tenants), len(c.creds), len(c.keys)
+	return s
+}
+
 // Registry returns the registry the cache reads.
 func (c *Cache) Registry() *Registry { return c.reg }
 
@@ -66,19 +97,19 @@ func (c *Cache) OnChange(fn func(tenantID string)) {
 
 // Tenant returns a tenant's entry.
 func (c *Cache) Tenant(ctx context.Context, id string) (Tenant, error) {
-	return cached(ctx, c, c.tenants, id, func(ctx context.Context) (Tenant, error) { return c.reg.Tenant(ctx, id) })
+	return cached(ctx, c, c.tenants, &c.stats.Tenants, id, func(ctx context.Context) (Tenant, error) { return c.reg.Tenant(ctx, id) })
 }
 
 // Credential returns the S3 credential of an access key.
 func (c *Cache) Credential(ctx context.Context, tenantID, accessKey string) (Credential, error) {
-	return cached(ctx, c, c.creds, [2]string{tenantID, accessKey}, func(ctx context.Context) (Credential, error) {
+	return cached(ctx, c, c.creds, &c.stats.Credentials, [2]string{tenantID, accessKey}, func(ctx context.Context) (Credential, error) {
 		return c.reg.FindCredential(ctx, tenantID, accessKey)
 	})
 }
 
 // SigningKeys returns a tenant's URL-signing keys.
 func (c *Cache) SigningKeys(ctx context.Context, tenantID string) ([]SigningKey, error) {
-	return cached(ctx, c, c.keys, tenantID, func(ctx context.Context) ([]SigningKey, error) {
+	return cached(ctx, c, c.keys, &c.stats.SigningKeys, tenantID, func(ctx context.Context) ([]SigningKey, error) {
 		return c.reg.SigningKeys(ctx, tenantID)
 	})
 }
@@ -86,11 +117,14 @@ func (c *Cache) SigningKeys(ctx context.Context, tenantID string) ([]SigningKey,
 // loadKey names an entry of one of the cache's maps.
 type loadKey[K comparable] struct{ k K }
 
-func cached[K comparable, V any](ctx context.Context, c *Cache, m map[K]V, k K, fetch func(context.Context) (V, error)) (V, error) {
+// cached returns the entry k of m, loading it with fetch on a miss. st
+// counts the lookups; it is guarded by c.mu.
+func cached[K comparable, V any](ctx context.Context, c *Cache, m map[K]V, st *EntryStats, k K, fetch func(context.Context) (V, error)) (V, error) {
 	key := loadKey[K]{k}
 	for attempt := 0; ; attempt++ {
 		c.mu.Lock()
 		if v, ok := m[k]; ok {
+			st.Hits++
 			c.mu.Unlock()
 			return v, nil
 		}
@@ -99,6 +133,9 @@ func cached[K comparable, V any](ctx context.Context, c *Cache, m map[K]V, k K, 
 			l = &load{done: make(chan struct{}), gen: c.gen}
 			c.loads[key] = l
 			shared = false
+			st.Misses++
+		} else {
+			st.Shared++
 		}
 		c.mu.Unlock()
 		if !shared {
@@ -111,6 +148,9 @@ func cached[K comparable, V any](ctx context.Context, c *Cache, m map[K]V, k K, 
 			}
 			if err == nil && l.gen == c.gen {
 				m[k] = v
+			}
+			if err != nil {
+				st.Errors++
 			}
 			c.mu.Unlock()
 			close(l.done)
@@ -137,10 +177,12 @@ func (c *Cache) Invalidate(tenantID string) {
 	c.mu.Lock()
 	c.gen++
 	if tenantID == "" {
+		c.stats.Clears++
 		clear(c.tenants)
 		clear(c.creds)
 		clear(c.keys)
 	} else {
+		c.stats.Invalidations++
 		delete(c.tenants, tenantID)
 		delete(c.keys, tenantID)
 		for k := range c.creds {

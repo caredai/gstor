@@ -241,7 +241,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` is the moved object's metadata; `sbReqId` is not sent |
+| Webhook events and payload (`$version: v1`) | `src/storage/events/webhooks/` | libs/webhooks | done | `oldObject.metadata` is the moved object's metadata. `reqId` is the request ID, taken from `server_request_id_header` when set, so a gateway's ID arrives there; upstream's second field `sbReqId`, the Supabase gateway's `sb-request-id`, is not sent |
 | Webhook delivery: bearer key, timeout, exponential retry | same | libs/webhooks, libs/jobs | done | |
 | Object admin delete, delete batch, delete all before | `src/storage/events/` | libs/jobs | done | One job per version instead of batch messages; delete-all-before re-queues itself in its last transaction |
 | Back up orphan bytes before deleting them | same | libs/jobs | done | Upstream uses the backup event only for the orphan scan; the copy goes to the `__internal` tenant |
@@ -291,7 +291,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| HTTP, database, cache, upload, queue and lifecycle metrics | `src/internal/monitoring/` | apps/server | done | OpenTelemetry semantic-convention names from otelhttp, otelpgx and otelriver, plus `gstor.lifecycle.*`; uploads are measured as HTTP requests, the tenant cache is not measured |
+| HTTP, database, cache, upload, queue and lifecycle metrics | `src/internal/monitoring/` | apps/server | done | OpenTelemetry semantic-convention names from otelhttp, otelpgx and otelriver, plus `gstor.lifecycle.*` and, on a multi-tenant server, `gstor.tenant_cache.*` (lookups by entry and outcome `hit`/`miss`/`shared`, load errors, invalidations, entries); uploads are measured as HTTP requests |
 | Tracing | same | apps/server | done | OTLP/HTTP, W3C trace context; spans carry the request and tenant IDs |
 | Health check | `src/http/routes/health/` | apps/server | done | |
 

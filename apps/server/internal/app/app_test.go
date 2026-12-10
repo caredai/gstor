@@ -665,6 +665,20 @@ func TestMultiTenant(t *testing.T) {
 		t.Errorf("replay of an unknown queue = %d, want 404", code)
 	}
 
+	// The tenant cache served the requests above.
+	if resp, body := adm.do("GET", "/metrics", nil, nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("metrics = %d", resp.StatusCode)
+	} else {
+		for _, want := range []string{
+			`gstor_tenant_cache_lookups_total{entry="tenant",`, `outcome="hit"`, `outcome="miss"`,
+			`gstor_tenant_cache_entries{entry="tenant",`, `gstor_tenant_cache_invalidations_total{`, `scope="tenant"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("metrics lack %q", want)
+			}
+		}
+	}
+
 	if code := adm.json("POST", "/gstor.admin.v1.TenantService/DeleteTenant", map[string]any{"tenant_id": "acme"}, nil); code != http.StatusOK {
 		t.Errorf("delete tenant = %d", code)
 	}

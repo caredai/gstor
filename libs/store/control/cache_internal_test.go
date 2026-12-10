@@ -27,7 +27,7 @@ func TestCached(t *testing.T) {
 		got := make([]string, 8)
 		for i := range got {
 			wg.Go(func() {
-				v, err := cached(ctx, c, m, "k", fetch)
+				v, err := cached(ctx, c, m, &c.stats.Tenants, "k", fetch)
 				if err != nil {
 					t.Error(err)
 				}
@@ -47,8 +47,12 @@ func TestCached(t *testing.T) {
 				t.Errorf("value = %q, want = v", v)
 			}
 		}
-		if v, err := cached(ctx, c, m, "k", func(context.Context) (string, error) { return "", errors.New("loaded again") }); err != nil || v != "v" {
+		if v, err := cached(ctx, c, m, &c.stats.Tenants, "k", func(context.Context) (string, error) { return "", errors.New("loaded again") }); err != nil || v != "v" {
 			t.Errorf("cached lookup = %q, %v", v, err)
+		}
+		// Lookups that came after the load ended are hits.
+		if st := c.Stats().Tenants; st.Misses != 1 || st.Hits+st.Shared != 8 || st.Errors != 0 {
+			t.Errorf("stats = %+v, want = 1 miss and 8 hits or shared lookups", st)
 		}
 	})
 
@@ -72,7 +76,7 @@ func TestCached(t *testing.T) {
 				}
 				return "new", nil
 			}
-			v, err := cached(ctx, c, m, "k", fetch)
+			v, err := cached(ctx, c, m, &c.stats.Tenants, "k", fetch)
 			if err != nil || v != "new" {
 				t.Errorf("lookup = %q, %v, want = new", v, err)
 			}
@@ -89,7 +93,7 @@ func TestCached(t *testing.T) {
 		c := NewCache(nil)
 		m := map[string]string{}
 		var loads atomic.Int32
-		v, err := cached(ctx, c, m, "k", func(context.Context) (string, error) {
+		v, err := cached(ctx, c, m, &c.stats.Tenants, "k", func(context.Context) (string, error) {
 			loads.Add(1)
 			c.Invalidate("")
 			return "v", nil
@@ -114,7 +118,7 @@ func TestCached(t *testing.T) {
 			return "", errors.New("not found")
 		}
 		for range 2 {
-			if _, err := cached(ctx, c, m, "k", fetch); err == nil {
+			if _, err := cached(ctx, c, m, &c.stats.Tenants, "k", fetch); err == nil {
 				t.Error("lookup = nil error")
 			}
 		}
@@ -122,4 +126,30 @@ func TestCached(t *testing.T) {
 			t.Errorf("loads = %d, want = 2", n)
 		}
 	})
+}
+
+func TestCacheStats(t *testing.T) {
+	ctx := t.Context()
+	c := NewCache(nil)
+	if _, err := cached(ctx, c, c.tenants, &c.stats.Tenants, "a", func(context.Context) (Tenant, error) { return Tenant{}, errors.New("down") }); err == nil {
+		t.Fatal("failing load returned no error")
+	}
+	for range 2 {
+		if _, err := cached(ctx, c, c.tenants, &c.stats.Tenants, "a", func(context.Context) (Tenant, error) { return Tenant{ID: "a"}, nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := cached(ctx, c, c.keys, &c.stats.SigningKeys, "a", func(context.Context) ([]SigningKey, error) { return nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	st := c.Stats()
+	want := EntryStats{Hits: 1, Misses: 2, Errors: 1, Entries: 1}
+	if st.Tenants != want || st.SigningKeys.Misses != 1 || st.SigningKeys.Entries != 1 {
+		t.Errorf("stats = %+v, want tenants = %+v", st, want)
+	}
+	c.Invalidate("a")
+	c.Invalidate("")
+	if st := c.Stats(); st.Invalidations != 1 || st.Clears != 1 || st.Tenants.Entries != 0 || st.SigningKeys.Entries != 0 {
+		t.Errorf("stats after invalidation = %+v", st)
+	}
 }
