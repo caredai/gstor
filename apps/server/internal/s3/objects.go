@@ -290,7 +290,11 @@ func (h *Handler) copyObject(c *call) error {
 	if err != nil {
 		return err
 	}
-	directive := cmpOr(c.r.Header.Get("X-Amz-Metadata-Directive"), "COPY")
+	// A present but empty directive is invalid, not the default.
+	directive := "COPY"
+	if v, ok := c.r.Header["X-Amz-Metadata-Directive"]; ok {
+		directive = strings.Join(v, ",")
+	}
 	if directive != "COPY" && directive != "REPLACE" {
 		return core.InvalidRequest("Headers, x-amz-metadata-directive must be equal to one of the allowed values")
 	}
