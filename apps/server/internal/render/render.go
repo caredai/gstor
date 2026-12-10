@@ -225,6 +225,9 @@ func (h *Handler) render(w http.ResponseWriter, r *http.Request, req *api.Reques
 		if etag != "" {
 			w.Header().Set("ETag", etag)
 		}
+		if len(segments) > 0 {
+			w.Header().Set("X-Transformations", strings.Join(segments, ","))
+		}
 		w.WriteHeader(http.StatusNotModified)
 		return nil
 	case delivery.PreconditionFailed:
@@ -260,8 +263,14 @@ func (h *Handler) render(w http.ResponseWriter, r *http.Request, req *api.Reques
 	}
 	status := h.cfg.Cache.WriteHeaders(w.Header(), r.Header, a, d)
 	w.WriteHeader(status)
-	if _, err := io.Copy(w, resp.Body); err != nil && r.Context().Err() == nil {
-		h.env.Logger.WarnContext(r.Context(), "render interrupted", "request_id", req.ID, "error", err)
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		if r.Context().Err() == nil {
+			h.env.Logger.WarnContext(r.Context(), "render interrupted", "request_id", req.ID, "error", err)
+		}
+		// Send what was rendered, then abort the connection so the client
+		// cannot take a truncated render for a whole one.
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
 	}
 	return nil
 }
