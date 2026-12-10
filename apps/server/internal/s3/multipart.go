@@ -89,7 +89,10 @@ func (c *call) completedParts() ([]core.CompletedPart, error) {
 	}
 	if strings.TrimSpace(string(data)) != "" {
 		if err := s3xml.Decode(strings.NewReader(string(data)), "CompleteMultipartUpload", &in); err != nil {
-			return nil, core.MalformedXML("The XML you provided was not well-formed or did not validate against our published schema").Wrap(err)
+			if errors.Is(err, s3xml.ErrInvalidPart) {
+				return nil, core.InvalidRequest("Body/CompleteMultipartUpload/Part/PartNumber must be an integer").Wrap(err)
+			}
+			return nil, malformedXML(err)
 		}
 	}
 	if err := in.Check(); err != nil {

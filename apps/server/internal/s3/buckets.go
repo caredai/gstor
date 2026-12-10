@@ -140,7 +140,7 @@ func (h *Handler) getVersioning(c *call) error {
 func (h *Handler) putVersioning(c *call) error {
 	var in s3xml.VersioningRequest
 	if err := s3xml.Decode(c.r.Body, "VersioningConfiguration", &in); err != nil {
-		return core.MalformedXML("The XML you provided was not well-formed or did not validate against our published schema").Wrap(err)
+		return malformedXML(err)
 	}
 	status, verr := in.Check()
 	switch verr {

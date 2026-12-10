@@ -456,7 +456,7 @@ func (h *Handler) deleteObject(c *call) error {
 func (h *Handler) deleteObjects(c *call) error {
 	var in s3xml.Delete
 	if err := s3xml.Decode(io.LimitReader(c.r.Body, 4<<20), "Delete", &in); err != nil {
-		return core.MalformedXML("The XML you provided was not well-formed or did not validate against our published schema").Wrap(err)
+		return malformedXML(err)
 	}
 	if len(in.Objects) == 0 {
 		return core.InvalidRequest("Body, Delete, Object must NOT have fewer than 1 items")

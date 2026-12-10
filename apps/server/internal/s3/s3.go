@@ -1,7 +1,12 @@
 package s3
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
@@ -98,6 +103,9 @@ func (h *Handler) serve(c *call) error {
 			return err
 		}
 	}
+	if err := c.checkJSON(); err != nil {
+		return err
+	}
 	if h.cfg.Iceberg != nil && strings.HasSuffix(c.bucket, storage.IcebergBucketSuffix) {
 		if done, err := h.serveIceberg(c, form); done || err != nil {
 			return err
@@ -114,6 +122,49 @@ func (h *Handler) serve(c *call) error {
 		return core.InvalidRequest("Multipart form data not supported")
 	}
 	return c.cmd.run(c)
+}
+
+// malformedXML reports a body that is not an XML document as upstream's
+// parser does, and one with an unexpected shape as not matching the schema.
+func malformedXML(err error) error {
+	if errors.Is(err, s3xml.ErrMalformedXML) {
+		detail := strings.TrimPrefix(err.Error(), s3xml.ErrMalformedXML.Error()+": ")
+		return core.MalformedXML("Invalid XML payload: " + detail).Wrap(err)
+	}
+	return core.MalformedXML("The XML you provided was not well-formed or did not validate against our published schema").Wrap(err)
+}
+
+// maxJSONBody bounds a JSON request body, as Fastify's default body limit.
+const maxJSONBody = 1 << 20
+
+// checkJSON rejects a POST whose Content-Type is application/json but whose
+// body is empty or not JSON, before any command runs. Only CreateMultipartUpload
+// (?uploads) may send an empty JSON body.
+func (c *call) checkJSON() error {
+	if c.r.Method != http.MethodPost {
+		return nil
+	}
+	mt, _, _ := mime.ParseMediaType(c.r.Header.Get("Content-Type"))
+	if mt != "application/json" {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(c.r.Body, maxJSONBody+1))
+	if err != nil {
+		return fmt.Errorf("read body: %w", err)
+	}
+	if len(data) > maxJSONBody {
+		return core.EntityTooLarge("body", "1MB")
+	}
+	c.r.Body = io.NopCloser(bytes.NewReader(data))
+	switch {
+	case len(data) == 0 && c.q.Has("uploads"):
+		return nil
+	case len(data) == 0:
+		return core.InvalidRequest("Body cannot be empty when content-type is set to 'application/json'")
+	case !json.Valid(data):
+		return core.InvalidRequest("Body is not valid JSON but content-type is set to 'application/json'")
+	}
+	return nil
 }
 
 // command is one S3 operation.
