@@ -343,9 +343,16 @@ func TestChunkReaderUnsignedTrailer(t *testing.T) {
 		t.Fatalf("trailers: got = %v", tr)
 	}
 
-	r, _ = NewChunkReader(strings.NewReader("0\r\nx-amz-checksum-crc32:x\r\n"), ChunkOptions{Algorithm: StreamingUnsignedTrailer, MaxChunkSize: 1024})
-	if _, err := io.ReadAll(r); codeOf(err) != CodeInvalidRequest {
-		t.Fatalf("incomplete trailer: got = %v, want = %s", err, CodeInvalidRequest)
+	// source: src/test/s3-protocol.test.ts:2425
+	for _, body := range []string{"0\r\nx-amz-checksum-crc32:x\r\n", "0\r\n\r\n"} {
+		r, _ = NewChunkReader(strings.NewReader(body), ChunkOptions{Algorithm: StreamingUnsignedTrailer, MaxChunkSize: 1024})
+		if _, err := io.ReadAll(r); codeOf(err) != CodeInvalidRequest {
+			t.Errorf("incomplete trailer %q: got = %v, want = %s", body, err, CodeInvalidRequest)
+		}
+	}
+	r, _ = NewChunkReader(strings.NewReader("0\r\n\r\n\r\n"), ChunkOptions{Algorithm: StreamingUnsignedTrailer, MaxChunkSize: 1024})
+	if _, err := io.ReadAll(r); err != nil || len(r.Trailers()) != 0 {
+		t.Errorf("empty trailer section: got = %v %v, want = no trailers", err, r.Trailers())
 	}
 }
 

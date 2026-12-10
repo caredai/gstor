@@ -222,27 +222,26 @@ func (c *ChunkReader) expectCRLF() error {
 	return nil
 }
 
+// readTrailers reads the trailer section after the final chunk header: the
+// bytes up to the first CRLF CRLF, which must be present even when no trailer
+// follows.
 func (c *ChunkReader) readTrailers() error {
-	var block bytes.Buffer
-	for {
-		line, err := c.readLine(16*1024, "trailer section")
+	var block []byte
+	for !bytes.HasSuffix(block, []byte("\r\n\r\n")) {
+		b, err := c.r.ReadByte()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				return newError(CodeInvalidRequest, "Incomplete trailer section")
 			}
 			return err
 		}
-		if line == "" {
-			break
-		}
-		block.WriteString(line)
-		block.WriteByte('\n')
-		if block.Len() > 64*1024 {
+		block = append(block, b)
+		if len(block) > 64*1024 {
 			return newError(CodeEntityTooLarge, "Your trailer section exceeds the maximum allowed size")
 		}
 	}
 	parsed := map[string]string{}
-	for line := range strings.SplitSeq(strings.TrimSuffix(block.String(), "\n"), "\n") {
+	for line := range strings.SplitSeq(string(block[:len(block)-4]), "\r\n") {
 		k, v, ok := strings.Cut(line, ":")
 		if ok && k != "" {
 			parsed[strings.ToLower(k)] = strings.TrimPrefix(v, " ")
