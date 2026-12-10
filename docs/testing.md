@@ -56,10 +56,11 @@ go test -run TestStreaming -v ./...       # one test
 
 ## 5. Benchmarks
 - `libs/sigv4`: header verification and aws-chunked decoding, signed and unsigned.
+- `libs/backend`: `BenchmarkFilePut` measures durable writes to the file backend; set `GSTOR_BENCH_DIR` to measure a particular file system.
 - `apps/server/internal/app`: `BenchmarkObjects` measures uploads and downloads of 1 KiB, 1 MiB and 16 MiB through the object routes, and S3 HEAD and listing, end to end on PostgreSQL and the file backend.
 
 ```bash
 cd libs/sigv4 && go test -run '^$' -bench .
 cd apps/server && go test -run '^$' -bench BenchmarkObjects -cpuprofile cpu.out ./internal/app
 ```
-- Signed aws-chunked decoding is bound by SHA-256 (about 2 GB/s on an Apple M-series core); MD5 bounds uploads to the file backend, and the file backend's fsync dominates small uploads.
+- Signed aws-chunked decoding is bound by SHA-256 (about 2 GB/s on an Apple M-series core); MD5 bounds uploads to the file backend, and the file backend's fsync dominates small uploads. A Put syncs the object and its sidecar concurrently: on macOS, where every sync flushes the drive cache, a 1 KiB Put drops from about 15 ms to 12.5 ms; on Linux ext4 the two cost the same either way, about 1.5 ms.

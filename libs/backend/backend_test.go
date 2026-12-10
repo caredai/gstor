@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/caredai/gstor/libs/backend"
@@ -323,6 +327,46 @@ func TestFileKeys(t *testing.T) {
 		if err == nil {
 			t.Errorf("Put of key %q succeeded, want an error", key)
 		}
+	}
+}
+
+// TestFilePut checks that Put describes the object as Head does, and that
+// a failed Put leaves nothing behind.
+func TestFilePut(t *testing.T) {
+	dir := t.TempDir()
+	f, err := backend.NewFile(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	ctx := t.Context()
+	l := loc("a/b.txt", "v1")
+	md := put(t, f, l, "hello")
+	head, err := f.Head(ctx, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head.ETag != md.ETag || head.Mimetype != md.Mimetype || !head.LastModified.Equal(*md.LastModified) {
+		t.Errorf("Put = %+v, Head = %+v", md, head)
+	}
+
+	failed := loc("c/d.txt", "v1")
+	body := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(errors.New("client went away")))
+	if _, err := f.Put(ctx, failed, body, core.PutOptions{Size: -1}); err == nil {
+		t.Fatal("Put with a failing body: got = nil, want an error")
+	}
+	if _, err := f.Head(ctx, failed); !core.HasCode(err, core.CodeNoSuchKey) {
+		t.Errorf("Head after failed Put: got = %v, want = NoSuchKey", err)
+	}
+	var files []string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, _ error) error {
+		if !d.IsDir() {
+			files = append(files, p)
+		}
+		return nil
+	})
+	if len(files) != 2 {
+		t.Errorf("files after failed Put: got = %q, want = the object and its sidecar", files)
 	}
 }
 

@@ -56,10 +56,11 @@ go test -run TestStreaming -v ./...       # 单个测试
 
 ## 5. 基准测试
 - `libs/sigv4`：请求头签名校验，以及带签名和不带签名的 aws-chunked 解码。
+- `libs/backend`：`BenchmarkFilePut` 测量文件后端的持久化写入；设置 `GSTOR_BENCH_DIR` 可测量指定的文件系统。
 - `apps/server/internal/app`：`BenchmarkObjects` 在 PostgreSQL 与文件后端上端到端测量经对象路由上传和下载 1 KiB、1 MiB、16 MiB 对象，以及 S3 HEAD 和列举。
 
 ```bash
 cd libs/sigv4 && go test -run '^$' -bench .
 cd apps/server && go test -run '^$' -bench BenchmarkObjects -cpuprofile cpu.out ./internal/app
 ```
-- 带签名的 aws-chunked 解码受 SHA-256 限制（Apple M 系列单核约 2 GB/s）；MD5 限制文件后端的上传速度，小对象上传的耗时主要来自文件后端的 fsync。
+- 带签名的 aws-chunked 解码受 SHA-256 限制（Apple M 系列单核约 2 GB/s）；MD5 限制文件后端的上传速度，小对象上传的耗时主要来自文件后端的 fsync。Put 会并发同步对象及其 sidecar：在每次同步都会刷新磁盘缓存的 macOS 上，1 KiB 的 Put 从约 15 ms 降到 12.5 ms；在 Linux ext4 上，并发与否耗时相同，约 1.5 ms。

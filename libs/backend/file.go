@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/rand"
@@ -18,6 +19,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/caredai/gstor/libs/core"
@@ -223,60 +225,132 @@ func tempName(name string) string {
 	return path.Join(path.Dir(name), "."+hex.EncodeToString(b[:])+".tmp")
 }
 
-// writeAtomic writes r to name through a temporary file, returning the
-// MD5 of the bytes and their count.
-func (f *File) writeAtomic(name string, r io.Reader) (string, int64, error) {
+// staged is a file written under a temporary name and not yet durable.
+type staged struct {
+	name, tmp string
+	file      *os.File
+	sum       string
+}
+
+// stage writes r beside name under a temporary name, computing the MD5 of
+// the bytes.
+func (f *File) stage(name string, r io.Reader) (*staged, error) {
 	if err := f.root.MkdirAll(path.Dir(name), 0o750); err != nil {
-		return "", 0, fmt.Errorf("backend: create directory of %s: %w", name, err)
+		return nil, fmt.Errorf("backend: create directory of %s: %w", name, err)
 	}
 	tmp := tempName(name)
 	file, err := f.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 	if err != nil {
-		return "", 0, fmt.Errorf("backend: create %s: %w", tmp, err)
+		return nil, fmt.Errorf("backend: create %s: %w", tmp, err)
 	}
 	h := md5.New()
-	n, err := io.Copy(io.MultiWriter(file, h), r)
-	if err == nil {
-		err = file.Sync()
-	}
-	if cerr := file.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = f.root.Rename(tmp, name)
-	}
-	if err != nil {
+	if _, err := io.Copy(io.MultiWriter(file, h), r); err != nil {
+		_ = file.Close()
 		_ = f.root.Remove(tmp)
-		return "", 0, fmt.Errorf("backend: write %s: %w", name, err)
+		return nil, fmt.Errorf("backend: write %s: %w", name, err)
 	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
+	return &staged{name: name, tmp: tmp, file: file, sum: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
-func (f *File) writeMeta(name string, m fileMeta) error {
+// discard removes staged files.
+func (f *File) discard(files ...*staged) {
+	for _, s := range files {
+		_ = s.file.Close()
+		_ = f.root.Remove(s.tmp)
+	}
+}
+
+// commit makes staged files durable, then renames them into place in
+// order. The files are synced concurrently, which overlaps the full cache
+// flushes macOS makes for each sync; on Linux it costs the same as syncing
+// them in turn.
+func (f *File) commit(files ...*staged) error {
+	errs := make([]error, len(files))
+	if len(files) == 1 {
+		errs[0] = files[0].file.Sync()
+	} else {
+		var wg sync.WaitGroup
+		for i, s := range files {
+			wg.Go(func() { errs[i] = s.file.Sync() })
+		}
+		wg.Wait()
+	}
+	for i, s := range files {
+		if err := s.file.Close(); errs[i] == nil {
+			errs[i] = err
+		}
+	}
+	for i, s := range files {
+		if errs[i] != nil {
+			f.discard(files...)
+			return fmt.Errorf("backend: write %s: %w", s.name, errs[i])
+		}
+	}
+	for i, s := range files {
+		if err := f.root.Rename(s.tmp, s.name); err != nil {
+			f.discard(files[i:]...)
+			return fmt.Errorf("backend: write %s: %w", s.name, err)
+		}
+	}
+	return nil
+}
+
+// writeAtomic writes r to name through a temporary file, returning the
+// MD5 of the bytes.
+func (f *File) writeAtomic(name string, r io.Reader) (string, error) {
+	s, err := f.stage(name, r)
+	if err != nil {
+		return "", err
+	}
+	if err := f.commit(s); err != nil {
+		return "", err
+	}
+	return s.sum, nil
+}
+
+// encodeMeta encodes a sidecar.
+func encodeMeta(name string, m fileMeta) (io.Reader, error) {
 	b, err := json.Marshal(m)
 	if err != nil {
-		return fmt.Errorf("backend: encode %s: %w", name, err)
+		return nil, fmt.Errorf("backend: encode %s: %w", name, err)
 	}
-	_, _, err = f.writeAtomic(name, strings.NewReader(string(b)))
-	return err
+	return bytes.NewReader(b), nil
 }
 
-// Put implements core.Backend.
+// Put implements core.Backend. The object and its sidecar are staged,
+// synced together and renamed into place, data first.
 func (f *File) Put(ctx context.Context, loc naming.Location, body io.Reader, opts core.PutOptions) (core.ObjectMetadata, error) {
 	data, meta, err := f.paths(loc)
 	if err != nil {
 		return core.ObjectMetadata{}, err
 	}
-	sum, _, err := f.writeAtomic(data, ctxReader{ctx, body})
+	obj, err := f.stage(data, ctxReader{ctx, body})
 	if err != nil {
 		return core.ObjectMetadata{}, err
 	}
-	if err := f.writeMeta(meta, fileMeta{
-		ETag: `"` + sum + `"`, ContentType: opts.ContentType, CacheControl: opts.CacheControl, ContentEncoding: opts.ContentEncoding,
-	}); err != nil {
+	// The modification time survives the rename.
+	info, err := obj.file.Stat()
+	if err != nil {
+		f.discard(obj)
+		return core.ObjectMetadata{}, fmt.Errorf("backend: stat %s: %w", obj.tmp, err)
+	}
+	m := fileMeta{
+		ETag: `"` + obj.sum + `"`, ContentType: opts.ContentType, CacheControl: opts.CacheControl, ContentEncoding: opts.ContentEncoding,
+	}
+	r, err := encodeMeta(meta, m)
+	if err != nil {
+		f.discard(obj)
 		return core.ObjectMetadata{}, err
 	}
-	return f.Head(ctx, loc)
+	side, err := f.stage(meta, r)
+	if err != nil {
+		f.discard(obj)
+		return core.ObjectMetadata{}, err
+	}
+	if err := f.commit(obj, side); err != nil {
+		return core.ObjectMetadata{}, err
+	}
+	return m.object(info), nil
 }
 
 // ctxReader stops reading once its context is done.
@@ -435,9 +509,14 @@ func (f *File) CreateMultipart(_ context.Context, _ naming.Location, opts core.P
 	_, _ = rand.Read(b[:])
 	id := hex.EncodeToString(b[:])
 	dir, _ := uploadDir(id)
-	if err := f.writeMeta(dir+"/upload"+metaSuffix, fileMeta{
+	name := dir + "/upload" + metaSuffix
+	r, err := encodeMeta(name, fileMeta{
 		ContentType: opts.ContentType, CacheControl: opts.CacheControl, ContentEncoding: opts.ContentEncoding,
-	}); err != nil {
+	})
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.writeAtomic(name, r); err != nil {
 		return "", err
 	}
 	return id, nil
@@ -468,7 +547,7 @@ func (f *File) UploadPart(ctx context.Context, _ naming.Location, uploadID strin
 	if err != nil {
 		return "", err
 	}
-	sum, _, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, body})
+	sum, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, body})
 	if err != nil {
 		return "", err
 	}
@@ -486,7 +565,7 @@ func (f *File) UploadPartCopy(ctx context.Context, _ naming.Location, uploadID s
 		return "", time.Time{}, err
 	}
 	defer obj.Body.Close()
-	sum, _, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, obj.Body})
+	sum, err := f.writeAtomic(partName(dir, part), ctxReader{ctx, obj.Body})
 	if err != nil {
 		return "", time.Time{}, err
 	}
