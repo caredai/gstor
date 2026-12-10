@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -13,6 +14,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // lifecycleRules mirrors upstream's two-rule test policy.
@@ -402,5 +405,144 @@ func TestLifecycleRESTNonStandardBucket(t *testing.T) {
 				t.Errorf("get = %d %s, want 400 InvalidRequest", resp.StatusCode, body)
 			}
 		})
+	}
+}
+
+// source: src/test/bucket-lifecycle-configuration.test.ts:316, :364, :575, :613
+func TestLifecycleSchema(t *testing.T) {
+	f := newS3Fix(t)
+	ctx := t.Context()
+	policy := `{"rules":[{"id":"expire-history","status":"Enabled","noncurrentDays":30}]}`
+	b := f.bucket(t, "lifecycle-schema", false)
+	if r := f.lifecycleRow(t, b); r.Config != nil || r.Generation != nil {
+		t.Errorf("new bucket lifecycle = %+v, want none", r)
+	}
+
+	// The table owner bypasses policies but not the checks.
+	for _, tc := range []struct {
+		name, typ, config string
+		gen               any
+		constraint        string
+	}{
+		{"missing generation", "STANDARD", policy, nil, "buckets_lifecycle_pair"},
+		{"no rules", "STANDARD", `{"rules":[]}`, uuid.NewString(), "buckets_lifecycle_shape"},
+		{"rules not an array", "STANDARD", `{"rules":{}}`, uuid.NewString(), "buckets_lifecycle_shape"},
+		{"analytics bucket", "ANALYTICS", policy, uuid.NewString(), "buckets_lifecycle_standard"},
+	} {
+		_, err := f.db.Exec(ctx, `INSERT INTO storage.buckets (id, name, type, lifecycle_configuration, lifecycle_configuration_generation)
+			VALUES ($1, $1, $2, $3::jsonb, $4::uuid)`, "invalid-"+uid(), tc.typ, tc.config, tc.gen)
+		if e, ok := errors.AsType[*pgconn.PgError](err); !ok || e.Code != "23514" || e.ConstraintName != tc.constraint {
+			t.Errorf("%s: insert = %v, want check %s", tc.name, err, tc.constraint)
+		}
+	}
+
+	// Other roles may not write the lifecycle columns directly.
+	asRole := func(t *testing.T, role, query string, args ...any) error {
+		t.Helper()
+		tx, err := f.db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		for _, q := range []string{
+			`CREATE POLICY lifecycle_insert ON storage.buckets FOR INSERT TO ` + role + ` WITH CHECK (true)`,
+			`CREATE POLICY lifecycle_select ON storage.buckets FOR SELECT TO ` + role + ` USING (true)`,
+			`CREATE POLICY lifecycle_update ON storage.buckets FOR UPDATE TO ` + role + ` USING (true) WITH CHECK (true)`,
+			`SET LOCAL ROLE ` + role,
+		} {
+			if _, err := tx.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err = tx.Exec(ctx, query, args...)
+		return err
+	}
+	for _, role := range []string{"anon", "authenticated"} {
+		t.Run(role, func(t *testing.T) {
+			if err := asRole(t, role, `INSERT INTO storage.buckets (id, name) VALUES ($1, $1)`, "plain-"+uid()); err != nil {
+				t.Errorf("insert without a lifecycle = %v", err)
+			}
+			err := asRole(t, role, `INSERT INTO storage.buckets (id, name, lifecycle_configuration, lifecycle_configuration_generation)
+				VALUES ($1, $1, $2::jsonb, $3::uuid)`, "protected-"+uid(), policy, uuid.NewString())
+			if e, ok := errors.AsType[*pgconn.PgError](err); !ok || e.Code != "PST01" {
+				t.Errorf("insert with a lifecycle = %v, want PST01", err)
+			}
+			err = asRole(t, role, `UPDATE storage.buckets SET lifecycle_configuration = $2::jsonb, lifecycle_configuration_generation = $3::uuid
+				WHERE id = $1`, b, policy, uuid.NewString())
+			if e, ok := errors.AsType[*pgconn.PgError](err); !ok || e.Code != "PST01" {
+				t.Errorf("update of the lifecycle = %v, want PST01", err)
+			}
+		})
+	}
+
+	// source: src/test/bucket-lifecycle-configuration.test.ts:655
+	for _, typ := range []string{"ANALYTICS", "VECTOR"} {
+		nb := f.bucket(t, "lifecycle-"+strings.ToLower(typ), false)
+		if _, err := f.db.Exec(ctx, `UPDATE storage.buckets SET type = $2 WHERE id = $1`, nb, typ); err != nil {
+			t.Fatal(err)
+		}
+		if resp, body := f.svc.do(http.MethodDelete, "/v1/buckets/"+nb+"/lifecycle", nil, nil); resp.StatusCode != http.StatusBadRequest || reason(body) != "InvalidRequest" {
+			t.Errorf("%s delete = %d %s, want 400 InvalidRequest", typ, resp.StatusCode, body)
+		}
+	}
+}
+
+// source: src/test/bucket-lifecycle.test.ts:86, :101, :120
+func TestLifecycleScheduling(t *testing.T) {
+	f := newS3Fix(t)
+	ctx := t.Context()
+	due := func(t *testing.T, b string) *bool {
+		t.Helper()
+		var d *bool
+		err := f.db.QueryRow(ctx, `SELECT next_run_at <= clock_timestamp() FROM storage.bucket_lifecycle_states WHERE bucket_id = $1`, b).Scan(&d)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d == nil {
+			d = new(bool)
+		}
+		return d
+	}
+
+	// A policy on a bucket without versioning stays dormant, until
+	// versioning is enabled.
+	b := f.bucket(t, "lifecycle-dormant", false)
+	if code, body := f.putLifecycle(f.svc, b, lifecycleRules); code != http.StatusOK {
+		t.Fatalf("put = %d %s", code, body)
+	}
+	if d := due(t, b); d != nil && *d {
+		t.Errorf("state of a bucket without versioning is due")
+	}
+	gen := *f.lifecycleRow(t, b).Generation
+	f.setVersioning(t, b, "VERSIONING_ENABLED")
+	if d := due(t, b); d == nil || !*d {
+		t.Errorf("state after enabling versioning = %v, want due", d)
+	}
+	if code, body := f.putLifecycle(f.svc, b, lifecycleRules); code != http.StatusOK || *f.lifecycleRow(t, b).Generation != gen {
+		t.Errorf("retried put = %d %s, rotated generation", code, body)
+	}
+	if d := due(t, b); d == nil || !*d {
+		t.Errorf("state after a retried put = %v, want due", d)
+	}
+
+	// Lifecycle state goes with its bucket.
+	for _, status := range []string{"VERSIONING_DISABLED", "VERSIONING_ENABLED"} {
+		nb := f.bucket(t, "lifecycle-delete", false)
+		if status != "VERSIONING_DISABLED" {
+			f.setVersioning(t, nb, status)
+		}
+		if code, body := f.putLifecycle(f.svc, nb, lifecycleRules); code != http.StatusOK {
+			t.Fatalf("put = %d %s", code, body)
+		}
+		if resp, body := f.svc.do(http.MethodDelete, "/v1/buckets/"+nb, nil, nil); resp.StatusCode != http.StatusOK {
+			t.Fatalf("delete bucket = %d %s", resp.StatusCode, body)
+		}
+		var n int
+		if err := f.db.QueryRow(ctx, `SELECT count(*) FROM storage.bucket_lifecycle_states WHERE bucket_id = $1`, nb).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: states left = %d, %v", status, n, err)
+		}
 	}
 }
