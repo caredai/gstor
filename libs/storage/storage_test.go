@@ -126,6 +126,9 @@ func TestBuckets(t *testing.T) {
 	wantCode(t, err, core.CodeEntityTooLarge)
 	_, err = e.svc.CreateBucket(ctx, storage.CreateBucketRequest{Name: "bad", FileSizeLimit: storage.SizeLimit{String: "ten"}})
 	wantCode(t, err, core.CodeInvalidRequest)
+	// source: src/test/object-versioning-bucket-status.test.ts:37
+	_, err = e.svc.CreateBucket(ctx, storage.CreateBucketRequest{Name: "suspended", Versioning: core.VersioningSuspended})
+	wantCode(t, err, core.CodeInvalidParameter)
 
 	_, err = e.svc.UpdateBucket(ctx, "docs", storage.UpdateBucketRequest{})
 	wantCode(t, err, core.CodeInvalidRequest)

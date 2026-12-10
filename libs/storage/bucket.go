@@ -108,6 +108,9 @@ func (s *Service) CreateBucket(ctx context.Context, r CreateBucketRequest) (core
 	if r.Versioning == "" {
 		r.Versioning = core.VersioningDisabled
 	}
+	if r.Versioning == core.VersioningSuspended {
+		return core.Bucket{}, core.InvalidParameter("versioning_status", "Cannot suspend versioning on a bucket that has never had it enabled")
+	}
 	if r.Versioning != core.VersioningDisabled {
 		if err := s.checkVersioning(r.ID, r.Type); err != nil {
 			return core.Bucket{}, err
