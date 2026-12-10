@@ -386,6 +386,27 @@ func TestSingleTenant(t *testing.T) {
 	if resp, _ = metrics.do("GET", "/v1/tenants/"+cfg.TenancyTenantID+"/buckets/docs/orphan-objects", nil, nil); resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("orphan scan without the admin key = %d", resp.StatusCode)
 	}
+	// source: src/test/admin-orphan-objects.test.ts:22, :37, :51, :145, :164
+	orphans := "/v1/tenants/" + cfg.TenancyTenantID + "/buckets/docs/orphan-objects"
+	service := &client{t: t, base: as.URL, token: jwt(t, map[string]any{"role": "service_role"})}
+	if resp, _ = service.do("DELETE", orphans, strings.NewReader(`{"rows":true}`), nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("orphan delete with a service key = %d, want = 401", resp.StatusCode)
+	}
+	if resp, body = adm.do("GET", orphans+"?before=not-a-date", nil, nil); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("orphan scan with a bad date = %d %s, want = 400", resp.StatusCode, body)
+	}
+	for name, payload := range map[string]string{
+		"a bad date":         `{"rows":true,"before":"not-a-date"}`,
+		"neither kind":       `{"before":"2020-01-01T00:00:00Z"}`,
+		"an empty body":      ``,
+		"an unknown field":   `{"rows":true,"table":"x"}`,
+		"a trailing value":   `{"rows":true} {"bytes":true}`,
+		"a trailing garbage": `{"rows":true};DROP TABLE x`,
+	} {
+		if resp, body = adm.do("DELETE", orphans, strings.NewReader(payload), nil); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("orphan delete with %s = %d %s, want = 400", name, resp.StatusCode, body)
+		}
+	}
 
 	// The background loops start and stop cleanly.
 	rctx, cancel := context.WithCancel(ctx)
