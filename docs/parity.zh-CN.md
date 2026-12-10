@@ -340,12 +340,12 @@
 | 错误状态码 | 数据库超时使用非标准的 `544`；`FeatureNotEnabled` 与 `NotSupported` 同为 409 | `DatabaseTimeout` 返回 `504`；其余错误保持上游的代码与状态码（libs/core） |
 | JWT 角色 | 任意角色字符串都传给 `SET ROLE` | 角色必须是小写 SQL 标识符；拒绝超级用户、`pg_*` 与 `none` 角色 |
 | 事件与字节清理 | 提交后发送 webhook 与 `ObjectAdminDelete`；发送失败只记日志 | 作业与元数据变更在同一事务中入队（River），不会丢失，也不会为回滚的变更发送 |
-| Iceberg 目录登记 | 多租户时目录存于控制数据库（`iceberg_catalogs`），并有孤立目录的管理路由 | 始终存于租户数据库；不存在孤立目录 |
-| Iceberg 配额 | 仅在多租户服务器上执行 | 两种模式都执行；租户限制为零时采用服务器的值 |
+| Iceberg 目录登记 | 多租户：目录、命名空间与表登记在控制数据库（`iceberg_catalogs`、`iceberg_namespaces`、`iceberg_tables`，按租户区分），与分片目录同库，并有清理孤立资源的管理路由；单租户：存于租户数据库 | 始终存于租户数据库，登记与存储桶在同一事务中变更，不会留下需要查找的孤立资源 |
+| Iceberg 配额 | 单租户使用服务器限制（`ICEBERG_MAX_*`）；多租户使用租户自己的限制，为零时不允许创建 | 相同，只是租户限制为零时采用服务器的值 |
 | Iceberg 列表 | 偏移分页 | 按名称的键集分页，返回 `next-page-token` |
 | Iceberg 分片回收 | `POST /tenants/iceberg/reclaim-shard-slots`，一次同步扫描 | `ReclaimIcebergShardSlots` 将作业加入队列；每个作业检查 100 条预留并排入下一个 |
 | 分片上传进度 | `upload_signature` 保存加密的进度，用于检测篡改 | 分片上传表对租户角色不可写，不需要签名；进度在事务中累加并检查 |
-| pgvector 存储 | 独立的向量数据库（`VECTOR_DATABASE_URL`），支持 OrioleDB | 表位于每个租户数据库的 `storage_vectors` 模式中，在索引元数据的事务里创建；`vector_provider` 默认为 `pgvector` |
+| pgvector 存储 | 多租户：表位于每个租户数据库，在元数据事务中写入。单租户：在 `VECTOR_DATABASE_URL` 所在服务器上创建独立的 `storage_vectors` 数据库，不在元数据事务内；该服务器默认使用 OrioleDB 时，此库也设为 OrioleDB | 两种模式下，表都位于每个租户数据库的 `storage_vectors` 模式中，在索引元数据的事务里创建；不支持 OrioleDB；`vector_provider` 默认为 `pgvector` |
 | 向量存储桶名称 | 从不校验 | 3 到 63 个 `[a-z0-9-]` 字符，与索引名规则一致 |
 | 不存在的向量资源 | 对未知存储桶，`DeleteVectorBucket` 成功、`ListIndexes` 返回空；消息为 `resource "<name>" not found` | 两者都返回 `404 NotFoundException`；消息写明资源：`vector bucket "<name>" not found` |
 | 向量维度 | 只有后端检查向量长度 | `PutVectors` 与 `QueryVectors` 按索引检查，返回 `400 InvalidParameter` |
