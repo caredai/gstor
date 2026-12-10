@@ -53,6 +53,7 @@ type s3fix struct {
 	c      *s3.Client
 	svc    *client
 	tenant string
+	app    *app.App
 }
 
 func newS3Fix(t *testing.T, opts ...func(*config.Config)) *s3fix {
@@ -89,6 +90,7 @@ func newS3Fix(t *testing.T, opts ...func(*config.Config)) *s3fix {
 		c:      newS3(hs.URL, "AKIDTEST", "secret-key", ""),
 		svc:    &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "service_role"})},
 		tenant: cfg.TenancyTenantID,
+		app:    a,
 	}
 }
 
