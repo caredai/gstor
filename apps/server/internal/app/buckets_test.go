@@ -143,6 +143,10 @@ func TestBuckets(t *testing.T) {
 			}
 		}
 		update("public", true)
+		// An empty PATCH body is refused rather than making the bucket private.
+		if resp, body := user.do(http.MethodPatch, "/v1/buckets/"+id+"?update_mask=public", nil, map[string]string{"Content-Type": "application/json"}); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("update with an empty body = %d %s, want = 400", resp.StatusCode, body)
+		}
 		if got := f.jobKinds(t, id); len(got) != 0 {
 			t.Errorf("jobs after making public = %v, want none", got)
 		}

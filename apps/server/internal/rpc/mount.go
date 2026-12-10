@@ -51,20 +51,18 @@ func Mount(mux *http.ServeMux, server *connect.Server, restPrefix string) error 
 	return nil
 }
 
-// emptyBody serves a REST write with an empty body as one with an empty
-// JSON object, so that a call whose fields are all in its path or query,
-// such as emptying a bucket, needs no body.
+// emptyBody serves a POST with an empty body as one with an empty JSON
+// object, so that a call whose fields are all in its path or query, such
+// as emptying a bucket, needs no body. PUT and PATCH bodies are the values
+// written, so an empty one stays an error instead of writing zero values.
 func emptyBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodPost, http.MethodPut, http.MethodPatch:
-			if r.ContentLength == 0 {
-				r = r.Clone(r.Context())
-				r.Body = io.NopCloser(strings.NewReader("{}"))
-				r.ContentLength = 2
-				if r.Header.Get("Content-Type") == "" {
-					r.Header.Set("Content-Type", "application/json")
-				}
+		if r.Method == http.MethodPost && r.ContentLength == 0 {
+			r = r.Clone(r.Context())
+			r.Body = io.NopCloser(strings.NewReader("{}"))
+			r.ContentLength = 2
+			if r.Header.Get("Content-Type") == "" {
+				r.Header.Set("Content-Type", "application/json")
 			}
 		}
 		next.ServeHTTP(w, r)
