@@ -3,6 +3,8 @@
 //	gstor serve    serves the API and, unless jobs_enabled is false, runs the job workers
 //	gstor worker   runs the job workers only
 //	gstor migrate  migrates the databases and exits
+//	gstor health   checks that the local server answers /healthz, for
+//	               container health checks
 //
 // Settings come from GSTOR_* environment variables and an optional YAML
 // file named by --config or GSTOR_CONFIG.
@@ -29,7 +31,7 @@ import (
 	"github.com/caredai/gstor/apps/server/internal/config"
 )
 
-const usage = `usage: gstor [--config file] <serve|worker|migrate>`
+const usage = `usage: gstor [--config file] <serve|worker|migrate|health>`
 
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Stderr); err != nil {
@@ -68,6 +70,8 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 		return serve(ctx, cfg, logger, false)
 	case "migrate":
 		return migrate(ctx, cfg, logger)
+	case "health":
+		return health(ctx, cfg)
 	}
 	return errors.New(usage)
 }
@@ -176,4 +180,24 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger) error 
 	}
 	defer a.Close()
 	return a.MigrateAll(ctx)
+}
+
+// health checks that the server on this host answers its health check.
+func health(ctx context.Context, cfg config.Config) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	target := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.ServerPort)) + "/healthz"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("health: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health: %s answered %s", target, resp.Status)
+	}
+	return nil
 }

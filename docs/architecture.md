@@ -311,12 +311,16 @@ type Backend interface {
 ## 11. Deployment and Configuration
 
 ### 11.1 Roles
-`gstor serve` runs the API, and the workers unless they are disabled. `gstor worker` runs the workers only. `gstor migrate` applies schema migrations.
+`gstor serve` runs the API, and the workers unless they are disabled. `gstor worker` runs the workers only. `gstor migrate` applies schema migrations. `gstor health` asks the local server's `/healthz`, for container health checks.
 
 ### 11.2 Configuration
 - Configuration is read from `GSTOR_*` environment variables and an optional YAML file. Each setting has one name; there are no fallback aliases.
 - Groups: server, tenancy, database, auth, upload, TUS, S3 protocol, backend, image transformation, rate limiting, CDN, lifecycle, queue, webhooks, vectors, Iceberg, telemetry.
 - [parity §1.14](parity.md#114-configuration) maps upstream variables to gstor settings.
+
+### 11.3 Artifacts
+- `apps/server/Dockerfile` builds a static binary (`CGO_ENABLED=0`) into a distroless, non-root image for `linux/amd64` and `linux/arm64`. Build it from the repository root; CI builds it on every change.
+- `deploy/compose/compose.yaml` runs a single-tenant server with PostgreSQL (pgvector), RustFS as the S3 backend and imgproxy. A one-shot `migrate` service migrates the database before `serve` starts. Its secrets are examples.
 
 ## 12. Security and Observability
 - The secrets stored in the control database are encrypted with AES-GCM under the configured key: tenant JWT secrets, service keys, database URLs, S3 secret keys and JWKs.

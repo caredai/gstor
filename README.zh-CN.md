@@ -14,7 +14,7 @@ gstor 是一个以 Go 服务器为核心的开源对象存储服务，包括：
 
 字节数据存放在兼容 S3 的后端或本地文件系统中。gstor 在现代技术栈上重新实现了 [Supabase Storage](https://github.com/supabase/storage)（v1.106.5 版本）的功能。它的管理 API 是带 REST 转码的 Protobuf / Connect，与 Supabase Storage 的 HTTP API 不兼容；S3 与 TUS 接口遵循各自的公开协议，因此标准客户端可以直接使用。
 
-状态：第 1 阶段（纯库）进行中，见[路线图](docs/roadmap.zh-CN.md)。
+状态：已与 Supabase Storage v1.106.5 功能对齐；第 6 阶段（超越对齐）进行中，见[路线图](docs/roadmap.zh-CN.md)。
 
 ## 文档
 
@@ -29,6 +29,16 @@ gstor 是一个以 Go 服务器为核心的开源对象存储服务，包括：
 | [AGENTS.zh-CN.md](AGENTS.zh-CN.md) | AI 编码代理与贡献者的工作规则 |
 
 ## 快速开始
+
+运行带 PostgreSQL、RustFS 与 imgproxy 的单租户服务器：
+
+```bash
+docker compose -f deploy/compose/compose.yaml up --build
+```
+
+公开 API 位于 http://localhost:8000（S3 位于 `/s3`），管理 API 位于 http://localhost:8001。示例密钥写在 compose 文件中。
+
+构建并检查代码：
 
 ```bash
 mise install

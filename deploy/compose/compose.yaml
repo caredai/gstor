@@ -1,0 +1,108 @@
+# A single-tenant gstor with PostgreSQL, RustFS as the S3 backend and
+# imgproxy for image transformation. For local use and evaluation: the
+# secrets below are examples; override them in a .env file beside this one.
+#
+#	docker compose -f deploy/compose/compose.yaml up --build
+#
+# The public API listens on http://localhost:8000 (S3 at /s3), the admin
+# API and /metrics on http://localhost:8001 (GSTOR_PUBLIC_PORT and
+# GSTOR_ADMIN_PORT change them).
+
+name: gstor
+
+# The anon and service keys are JWTs signed with the JWT secret (HS256,
+# roles anon and service_role); make new ones when you change the secret.
+x-secrets: &secrets
+  GSTOR_AUTH_JWT_SECRET: ${GSTOR_AUTH_JWT_SECRET:-change-me-to-a-jwt-secret-of-32-or-more-characters}
+  GSTOR_AUTH_ANON_KEY: ${GSTOR_AUTH_ANON_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6ImdzdG9yLWV4YW1wbGUiLCJpYXQiOjE3NjUzMjQ4MDAsImV4cCI6MjA4MDY4NDgwMH0.rjBphUjcVr_RKOZqr8_vjv0KcQ-ALRZkxJ2LuMQB5oM}
+  GSTOR_AUTH_SERVICE_KEY: ${GSTOR_AUTH_SERVICE_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoiZ3N0b3ItZXhhbXBsZSIsImlhdCI6MTc2NTMyNDgwMCwiZXhwIjoyMDgwNjg0ODAwfQ.ii0TF-gKqvcV1kJ1zdnZEpgJ-y4kIfBV7eZn0Gc4IkI}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: gstor
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "gstor"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-gstor}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-gstor-secret}
+    volumes:
+      - rustfs:/data
+
+  # Creates the backend bucket once RustFS answers.
+  rustfs-init:
+    image: amazon/aws-cli:2.27.0
+    depends_on: [rustfs]
+    environment:
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-gstor}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-gstor-secret}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until aws --endpoint-url http://rustfs:9000 s3api list-buckets >/dev/null 2>&1; do sleep 1; done
+        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket gstor 2>/dev/null ||
+          aws --endpoint-url http://rustfs:9000 s3api create-bucket --bucket gstor
+
+  imgproxy:
+    image: ghcr.io/imgproxy/imgproxy:v3
+    environment:
+      IMGPROXY_USE_ETAG: "true"
+      IMGPROXY_ENABLE_WEBP_DETECTION: "true"
+
+  migrate:
+    build: &build
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+    image: gstor:local
+    command: ["migrate"]
+    environment: &environment
+      <<: *secrets
+      GSTOR_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/gstor
+      GSTOR_BACKEND_TYPE: s3
+      GSTOR_BACKEND_S3_BUCKET: gstor
+      GSTOR_BACKEND_S3_ENDPOINT: http://rustfs:9000
+      GSTOR_BACKEND_S3_FORCE_PATH_STYLE: "true"
+      GSTOR_BACKEND_S3_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-gstor}
+      GSTOR_BACKEND_S3_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-gstor-secret}
+      GSTOR_S3_ACCESS_KEY_ID: ${GSTOR_S3_ACCESS_KEY_ID:-gstor-access-key}
+      GSTOR_S3_SECRET_ACCESS_KEY: ${GSTOR_S3_SECRET_ACCESS_KEY:-gstor-secret-key}
+      GSTOR_FEATURE_IMAGE_TRANSFORMATION: "true"
+      GSTOR_TRANSFORM_IMGPROXY_URL: http://imgproxy:8080
+      GSTOR_AUTH_ADMIN_API_KEYS: ${GSTOR_AUTH_ADMIN_API_KEYS:-admin-key}
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gstor:
+    build: *build
+    image: gstor:local
+    command: ["serve"]
+    environment: *environment
+    ports:
+      - "${GSTOR_PUBLIC_PORT:-8000}:5000"
+      - "${GSTOR_ADMIN_PORT:-8001}:5001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rustfs-init:
+        condition: service_completed_successfully
+      imgproxy:
+        condition: service_started
+
+volumes:
+  postgres:
+  rustfs:

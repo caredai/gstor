@@ -311,12 +311,16 @@ type Backend interface {
 ## 11. 部署与配置
 
 ### 11.1 角色
-`gstor serve` 运行 API，并在工作者未被禁用时同时运行工作者；`gstor worker` 只运行工作者；`gstor migrate` 执行模式迁移。
+`gstor serve` 运行 API，并在工作者未被禁用时同时运行工作者；`gstor worker` 只运行工作者；`gstor migrate` 执行模式迁移；`gstor health` 请求本机服务器的 `/healthz`，供容器健康检查使用。
 
 ### 11.2 配置
 - 配置从 `GSTOR_*` 环境变量和可选的 YAML 文件读取。每个设置只有一个名字，没有备用别名。
 - 分组：服务器、租户、数据库、认证、上传、TUS、S3 协议、后端、图片变换、限流、CDN、生命周期、队列、Webhook、向量、Iceberg、遥测。
 - [功能对齐 §1.14](parity.zh-CN.md#114-配置) 给出了上游变量到 gstor 设置的映射。
+
+### 11.3 制品
+- `apps/server/Dockerfile` 构建静态二进制（`CGO_ENABLED=0`），放入 distroless 的非 root 镜像，支持 `linux/amd64` 与 `linux/arm64`。须在仓库根目录构建；CI 在每次变更时构建它。
+- `deploy/compose/compose.yaml` 运行单租户服务器，带 PostgreSQL（pgvector）、作为 S3 后端的 RustFS 和 imgproxy。一次性的 `migrate` 服务在 `serve` 启动前迁移数据库。其中的密钥仅为示例。
 
 ## 12. 安全与可观测性
 - 存放在控制数据库中的密钥用配置的密钥以 AES-GCM 加密：租户 JWT 密钥、服务密钥、数据库 URL、S3 秘密密钥和 JWK。

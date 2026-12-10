@@ -1,0 +1,8 @@
+# Only the Go sources go into the image build.
+*
+!libs/
+!apps/server/
+**/*_test.go
+**/testdata/
+**/node_modules/
+**/.DS_Store
