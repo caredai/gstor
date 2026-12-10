@@ -154,6 +154,17 @@ func newErr(code Code, status int, msg string) *Error {
 	return &Error{Code: code, Status: status, Message: msg}
 }
 
+// BackendError reports an error the storage backend answered with status
+// and code: it keeps both, as S3 clients match on the code, and names the
+// code as its message. An empty code reports S3Error.
+func BackendError(status int, code string) *Error {
+	msg := code
+	if code == "" {
+		code, msg = string(CodeS3Error), "Unknown"
+	}
+	return newErr(Code(code), status, msg)
+}
+
 // NoSuchBucket reports a missing bucket.
 func NoSuchBucket(bucket string) *Error {
 	return newErr(CodeNoSuchBucket, http.StatusNotFound, "Bucket not found").WithResource(bucket)

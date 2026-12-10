@@ -617,6 +617,9 @@ func mapError(op string, err error, loc naming.Location, uploadID string) error 
 		e = core.InvalidRange()
 	case code == "SlowDown" || status(err) == http.StatusServiceUnavailable:
 		e = core.SlowDown(msg)
+	case status(err) != 0:
+		// Any other answer of the backend keeps its status and code.
+		e = core.BackendError(status(err), code)
 	default:
 		return fmt.Errorf("backend: %s %s: %w", op, loc.BackendKey(), err)
 	}
