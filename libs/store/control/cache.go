@@ -15,16 +15,32 @@ import (
 const Channel = "gstor_tenant_changes"
 
 // Cache caches registry entries until a change notification, received by
-// Listen, invalidates them. Not-found answers are not cached.
+// Listen, invalidates them. Not-found answers are not cached. Concurrent
+// lookups of one entry share a load, and a load that an invalidation
+// overtook is neither cached nor returned: the lookup loads again.
 type Cache struct {
 	reg *Registry
 
 	mu       sync.Mutex
+	gen      uint64 // counts invalidations
 	tenants  map[string]Tenant
 	creds    map[[2]string]Credential
 	keys     map[string][]SigningKey
+	loads    map[any]*load
 	onChange []func(tenantID string)
 }
+
+// load is a registry read in flight, shared by the lookups that wait for it.
+type load struct {
+	done chan struct{}
+	gen  uint64
+	v    any
+	err  error
+}
+
+// maxReloads bounds how often a lookup loads again because invalidations
+// keep overtaking its loads; the last load is then returned uncached.
+const maxReloads = 3
 
 // NewCache returns a cache over reg.
 func NewCache(reg *Registry) *Cache {
@@ -33,6 +49,7 @@ func NewCache(reg *Registry) *Cache {
 		tenants: map[string]Tenant{},
 		creds:   map[[2]string]Credential{},
 		keys:    map[string][]SigningKey{},
+		loads:   map[any]*load{},
 	}
 }
 
@@ -49,42 +66,76 @@ func (c *Cache) OnChange(fn func(tenantID string)) {
 
 // Tenant returns a tenant's entry.
 func (c *Cache) Tenant(ctx context.Context, id string) (Tenant, error) {
-	return cached(c, c.tenants, id, func() (Tenant, error) { return c.reg.Tenant(ctx, id) })
+	return cached(ctx, c, c.tenants, id, func(ctx context.Context) (Tenant, error) { return c.reg.Tenant(ctx, id) })
 }
 
 // Credential returns the S3 credential of an access key.
 func (c *Cache) Credential(ctx context.Context, tenantID, accessKey string) (Credential, error) {
-	return cached(c, c.creds, [2]string{tenantID, accessKey}, func() (Credential, error) {
+	return cached(ctx, c, c.creds, [2]string{tenantID, accessKey}, func(ctx context.Context) (Credential, error) {
 		return c.reg.FindCredential(ctx, tenantID, accessKey)
 	})
 }
 
 // SigningKeys returns a tenant's URL-signing keys.
 func (c *Cache) SigningKeys(ctx context.Context, tenantID string) ([]SigningKey, error) {
-	return cached(c, c.keys, tenantID, func() ([]SigningKey, error) { return c.reg.SigningKeys(ctx, tenantID) })
+	return cached(ctx, c, c.keys, tenantID, func(ctx context.Context) ([]SigningKey, error) {
+		return c.reg.SigningKeys(ctx, tenantID)
+	})
 }
 
-func cached[K comparable, V any](c *Cache, m map[K]V, k K, load func() (V, error)) (V, error) {
-	c.mu.Lock()
-	v, ok := m[k]
-	c.mu.Unlock()
-	if ok {
-		return v, nil
+// loadKey names an entry of one of the cache's maps.
+type loadKey[K comparable] struct{ k K }
+
+func cached[K comparable, V any](ctx context.Context, c *Cache, m map[K]V, k K, fetch func(context.Context) (V, error)) (V, error) {
+	key := loadKey[K]{k}
+	for attempt := 0; ; attempt++ {
+		c.mu.Lock()
+		if v, ok := m[k]; ok {
+			c.mu.Unlock()
+			return v, nil
+		}
+		l, shared := c.loads[key]
+		if !shared || l.gen != c.gen {
+			l = &load{done: make(chan struct{}), gen: c.gen}
+			c.loads[key] = l
+			shared = false
+		}
+		c.mu.Unlock()
+		if !shared {
+			// The load outlives a caller that gives up: others may share it.
+			v, err := fetch(context.WithoutCancel(ctx))
+			l.v, l.err = v, err
+			c.mu.Lock()
+			if c.loads[key] == l {
+				delete(c.loads, key)
+			}
+			if err == nil && l.gen == c.gen {
+				m[k] = v
+			}
+			c.mu.Unlock()
+			close(l.done)
+		}
+		select {
+		case <-l.done:
+		case <-ctx.Done():
+			var zero V
+			return zero, fmt.Errorf("tenant cache: %w", ctx.Err())
+		}
+		c.mu.Lock()
+		stale := l.gen != c.gen
+		c.mu.Unlock()
+		if !stale || attempt == maxReloads {
+			v, _ := l.v.(V)
+			return v, l.err
+		}
 	}
-	v, err := load()
-	if err != nil {
-		return v, err
-	}
-	c.mu.Lock()
-	m[k] = v
-	c.mu.Unlock()
-	return v, nil
 }
 
 // Invalidate drops a tenant's cached entries, or every entry when
 // tenantID is "", and runs the OnChange functions.
 func (c *Cache) Invalidate(tenantID string) {
 	c.mu.Lock()
+	c.gen++
 	if tenantID == "" {
 		clear(c.tenants)
 		clear(c.creds)
