@@ -89,6 +89,7 @@
 | Role from claims, `none` rejected, super-user rejection | `src/internal/database/pg-connection.ts` | libs/core | done | |
 | RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | done | |
 | Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | done | Savepoint instead of a thrown rollback |
+| Object writes a tenant trigger skips, reverts or redirects answer `AccessDenied` "Object write was rejected by a database trigger" and roll back | `src/storage/database/pg.ts` (`objectWriteRejected`, `assertStoredIdentity`) | libs/store | done | Every insert, update, archive, promotion and delete marker checks the row it left |
 | Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | done | Typed claims instead of arbitrary signed metadata |
 | Per-tenant URL-signing keys (HS512, ES256): roll, standby and promotion | `src/internal/auth/jwks/` | libs/token, libs/store | done | Changed synchronously by `libs/store/control`; standby and retired keys verify. Promotion takes the standby key's ID, like upstream's swap |
 | Public URL-signing keys at `/.well-known/jwks.json` | `src/app.ts`, `src/internal/database/tenant.ts` | apps/server | done | Public parts of the asymmetric keys, active, standby and retired; symmetric keys are never listed |

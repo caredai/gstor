@@ -271,6 +271,13 @@ func RowLevelSecurity() *Error {
 	return AccessDenied("new row violates row-level security policy")
 }
 
+// ObjectWriteRejected reports an object write that a database trigger
+// skipped (RETURN NULL), reverted (RETURN OLD) or redirected to another
+// key or version.
+func ObjectWriteRejected() *Error {
+	return AccessDenied("Object write was rejected by a database trigger")
+}
+
 // InvalidJWT reports a token that cannot be verified.
 func InvalidJWT(message string) *Error {
 	if message == "" {

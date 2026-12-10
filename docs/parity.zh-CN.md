@@ -89,6 +89,7 @@
 | 从声明取得角色，拒绝 `none`，拒绝超级用户 | `src/internal/database/pg-connection.ts` | libs/core | done | |
 | RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | done | |
 | 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | done | 用保存点代替抛错回滚 |
+| 被租户触发器跳过、还原或改写的对象写入返回 `AccessDenied` "Object write was rejected by a database trigger" 并回滚 | `src/storage/database/pg.ts`（`objectWriteRejected`、`assertStoredIdentity`） | libs/store | done | 每次插入、更新、归档、提升和删除标记都检查写入后的行 |
 | 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | done | 使用类型化的声明，而非任意签名元数据 |
 | 租户级 URL 签名密钥（HS512、ES256）：轮换、备用与提升 | `src/internal/auth/jwks/` | libs/token、libs/store | done | 由 `libs/store/control` 同步变更；备用与退役密钥都可验证。提升时指定备用密钥的 ID，与上游的交换相同 |
 | 在 `/.well-known/jwks.json` 公开 URL 签名密钥 | `src/app.ts`、`src/internal/database/tenant.ts` | apps/server | done | 公开非对称密钥（活动、备用与退役）的公钥部分；对称密钥从不列出 |

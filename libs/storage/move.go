@@ -68,6 +68,15 @@ func (s *Service) authorizeMove(ctx context.Context, caller, service core.Tx, sr
 		if still == nil {
 			return core.NoSuchKey(src.Name)
 		}
+		// The service role bypasses policies: when it cannot delete the
+		// row either, a trigger skipped the delete. The probe rolls back.
+		gone, _, err := service.DeleteVersions(ctx, src.BucketID, []core.ObjectTarget{{Name: src.Name, Version: src.Version}}, true)
+		if err != nil {
+			return err
+		}
+		if len(gone) == 0 {
+			return core.ObjectWriteRejected()
+		}
 		return core.AccessDenied("")
 	}
 	_, err = caller.UpsertCurrent(ctx, w)
@@ -239,7 +248,7 @@ func (s *Service) applyMove(ctx context.Context, tx core.Tx, src core.Object, w 
 				return res, err
 			}
 			if len(rows) == 0 {
-				return res, core.AccessDenied("Object write was rejected by a database trigger")
+				return res, core.ObjectWriteRejected()
 			}
 			if d := rows[0]; d.Marker() {
 				// A marker keeps the source version; it frees only the null
@@ -257,7 +266,7 @@ func (s *Service) applyMove(ctx context.Context, tx core.Tx, src core.Object, w 
 				return res, err
 			}
 			if len(deleted) == 0 {
-				return res, core.AccessDenied("Object write was rejected by a database trigger")
+				return res, core.ObjectWriteRejected()
 			}
 			for _, p := range promoted {
 				res.jobs = append(res.jobs, s.webhook(core.EventObjectPromotedMove, src.BucketID, p, at.Add(1)))

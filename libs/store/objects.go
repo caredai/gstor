@@ -114,14 +114,25 @@ func writeArgs(w core.ObjectWrite) (md, umd []byte, err error) {
 	return md, umd, err
 }
 
-// findByID reads a row as the service role.
-func (v *view) findByID(ctx context.Context, id string) (core.Object, error) {
+// checkWritten reports a write that a trigger skipped, reverted or
+// redirected: r, the row the write left, is missing or not where the write
+// put it.
+func checkWritten(r *objectRow, bucketID, name, version string) error {
+	if r == nil || r.BucketID != bucketID || r.Name != name || r.Version != version {
+		return core.ObjectWriteRejected()
+	}
+	return nil
+}
+
+// findWritten reads the row id that a write of w left, as the service
+// role, and checks that it is where the write put it.
+func (v *view) findWritten(ctx context.Context, id string, w core.ObjectWrite) (core.Object, error) {
 	r, err := one[objectRow](ctx, v.asService(), `SELECT `+objectColumns+` FROM storage.objects WHERE id = $1`, id)
 	if err != nil {
 		return core.Object{}, mapError(err)
 	}
-	if r == nil {
-		return core.Object{}, fmt.Errorf("object row %s vanished", id)
+	if err := checkWritten(r, w.BucketID, w.Name, w.Version); err != nil {
+		return core.Object{}, err
 	}
 	return r.object()
 }
@@ -132,17 +143,23 @@ func (v *view) InsertObject(ctx context.Context, w core.ObjectWrite) (core.Objec
 		return core.Object{}, err
 	}
 	id := core.NewUUID()
+	var inserted bool
 	err = v.attempt(ctx, func(v *view) error {
-		_, err := v.exec(ctx, `INSERT INTO storage.objects
+		tag, err := v.exec(ctx, `INSERT INTO storage.objects
 			(id, bucket_id, name, version, owner_id, metadata, user_metadata, is_versioned)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, true)`,
 			id, w.BucketID, w.Name, w.Version, nullable(w.OwnerID), md, umd)
+		inserted = tag.RowsAffected() > 0
 		return err
 	})
 	if err != nil {
 		return core.Object{}, writeError(err, w)
 	}
-	return v.findByID(ctx, id)
+	if !inserted {
+		return core.Object{}, core.ObjectWriteRejected()
+	}
+	// The caller may not read the row back, so the service role does.
+	return v.findWritten(ctx, id, w)
 }
 
 // writeError maps the errors of writing w.
@@ -162,8 +179,9 @@ func (v *view) UpsertCurrent(ctx context.Context, w core.ObjectWrite) (core.Obje
 	if err != nil {
 		return core.Object{}, err
 	}
+	var written bool
 	err = v.attempt(ctx, func(v *view) error {
-		_, err := v.exec(ctx, `INSERT INTO storage.objects
+		tag, err := v.exec(ctx, `INSERT INTO storage.objects
 		(id, bucket_id, name, version, owner_id, metadata, user_metadata, is_versioned)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, true)
 		ON CONFLICT (bucket_id, name) WHERE archived_at IS NULL DO UPDATE SET
@@ -175,14 +193,22 @@ func (v *view) UpsertCurrent(ctx context.Context, w core.ObjectWrite) (core.Obje
 			updated_at = now(),
 			last_accessed_at = now()`,
 			core.NewUUID(), w.BucketID, w.Name, w.Version, nullable(w.OwnerID), md, umd)
+		written = tag.RowsAffected() > 0
 		return err
 	})
 	if err != nil {
 		return core.Object{}, writeError(err, w)
 	}
+	if !written {
+		return core.Object{}, core.ObjectWriteRejected()
+	}
+	// A reverted or redirected write leaves no row at w's version.
 	o, err := v.asService().FindObject(ctx, w.BucketID, w.Name, core.FindObjectOptions{Version: w.Version})
-	if err != nil || o == nil {
-		return core.Object{}, cmp.Or(err, fmt.Errorf("upserted row %s/%s vanished", w.BucketID, w.Name))
+	if err != nil {
+		return core.Object{}, err
+	}
+	if o == nil {
+		return core.Object{}, core.ObjectWriteRejected()
 	}
 	return *o, nil
 }
@@ -201,14 +227,32 @@ func (v *view) nullVersionRow(ctx context.Context, bucketID, name string) (*obje
 	return r, mapError(err)
 }
 
-func (v *view) archive(ctx context.Context, id string) error {
-	_, err := v.exec(ctx, `UPDATE storage.objects SET archived_at = clock_timestamp() WHERE id = $1`, id)
-	return mapError(err)
+// archive makes the current row cur noncurrent.
+func (v *view) archive(ctx context.Context, cur *objectRow) error {
+	r, err := one[objectRow](ctx, v, `UPDATE storage.objects SET archived_at = clock_timestamp() WHERE id = $1
+		RETURNING `+objectColumns, cur.ID)
+	if err != nil {
+		return mapError(err)
+	}
+	if err := checkWritten(r, cur.BucketID, cur.Name, cur.Version); err != nil {
+		return err
+	}
+	if r.ArchivedAt == nil {
+		return core.ObjectWriteRejected()
+	}
+	return nil
 }
 
+// deleteRow deletes the row id.
 func (v *view) deleteRow(ctx context.Context, id string) error {
-	_, err := v.exec(ctx, `DELETE FROM storage.objects WHERE id = $1`, id)
-	return mapError(err)
+	tag, err := v.exec(ctx, `DELETE FROM storage.objects WHERE id = $1`, id)
+	if err != nil {
+		return mapError(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return core.ObjectWriteRejected()
+	}
+	return nil
 }
 
 // insertRow inserts a current row and returns it.
@@ -233,6 +277,9 @@ func (v *view) insertRow(ctx context.Context, w core.ObjectWrite, versioned, mar
 	if err != nil {
 		return core.Object{}, writeError(err, w)
 	}
+	if err := checkWritten(r, w.BucketID, w.Name, w.Version); err != nil {
+		return core.Object{}, err
+	}
 	return r.object()
 }
 
@@ -245,7 +292,7 @@ func (v *view) WriteObject(ctx context.Context, w core.ObjectWrite, status core.
 	switch status {
 	case core.VersioningEnabled, core.VersioningSuspended:
 		if cur != nil && (status == core.VersioningEnabled || cur.IsVersioned) {
-			if err := v.archive(ctx, cur.ID); err != nil {
+			if err := v.archive(ctx, cur); err != nil {
 				return res, err
 			}
 			res.Archived = true
@@ -291,6 +338,9 @@ func (v *view) WriteObject(ctx context.Context, w core.ObjectWrite, status core.
 		if err != nil {
 			return res, writeError(err, w)
 		}
+		if err := checkWritten(r, w.BucketID, w.Name, w.Version); err != nil {
+			return res, err
+		}
 		res.Object, err = r.object()
 		return res, err
 	}
@@ -301,25 +351,47 @@ func (v *view) RenameObject(ctx context.Context, bucketID, name, version string,
 	if err != nil {
 		return core.Object{}, err
 	}
-	var renamed bool
+	// target counts the rows the role may update: SELECT ... FOR UPDATE
+	// applies the update policies too. A row the role may update that the
+	// UPDATE left alone was skipped by a trigger.
+	type result struct {
+		Selected int  `db:"selected"`
+		Updated  bool `db:"updated"`
+	}
+	var res result
 	err = v.attempt(ctx, func(v *view) error {
-		tag, err := v.exec(ctx, `UPDATE storage.objects SET
-		bucket_id = $4, name = $5, version = $6, owner_id = $7, metadata = $8, user_metadata = $9,
-		updated_at = now()
-		WHERE bucket_id = $1 AND name = $2 AND version = $3`,
+		r, err := one[result](ctx, v, `WITH target AS (
+			SELECT 1 FROM storage.objects WHERE bucket_id = $1 AND name = $2 AND version = $3 FOR UPDATE
+		), updated AS (
+			UPDATE storage.objects SET
+			bucket_id = $4, name = $5, version = $6, owner_id = $7, metadata = $8, user_metadata = $9,
+			updated_at = now()
+			WHERE bucket_id = $1 AND name = $2 AND version = $3
+			RETURNING 1
+		)
+		SELECT (SELECT count(*)::int FROM target) AS selected, EXISTS (SELECT FROM updated) AS updated`,
 			bucketID, name, version, w.BucketID, w.Name, w.Version, nullable(w.OwnerID), md, umd)
-		renamed = tag.RowsAffected() > 0
+		if r != nil {
+			res = *r
+		}
 		return err
 	})
 	if err != nil {
 		return core.Object{}, writeError(err, w)
 	}
-	if !renamed {
+	switch {
+	case res.Selected == 0:
 		return core.Object{}, core.NoSuchKey(name)
+	case !res.Updated:
+		return core.Object{}, core.ObjectWriteRejected()
 	}
+	// A reverted or redirected rename leaves no row at w's key and version.
 	o, err := v.asService().FindObject(ctx, w.BucketID, w.Name, core.FindObjectOptions{Version: w.Version, IncludeDeleteMarkers: true})
-	if err != nil || o == nil {
-		return core.Object{}, cmp.Or(err, fmt.Errorf("renamed row %s/%s vanished", w.BucketID, w.Name))
+	if err != nil {
+		return core.Object{}, err
+	}
+	if o == nil {
+		return core.Object{}, core.ObjectWriteRejected()
 	}
 	return *o, nil
 }
@@ -374,7 +446,7 @@ func (v *view) DeleteCurrent(ctx context.Context, bucketID string, names []strin
 			continue
 		}
 		if cur != nil && (opts.Status == core.VersioningEnabled || cur.IsVersioned) {
-			if err := svc.archive(ctx, cur.ID); err != nil {
+			if err := svc.archive(ctx, cur); err != nil {
 				return nil, err
 			}
 		}
@@ -429,21 +501,31 @@ func (v *view) DeleteVersions(ctx context.Context, bucketID string, targets []co
 		if !d.Current() {
 			continue
 		}
-		r, err := one[objectRow](ctx, svc, `UPDATE storage.objects SET archived_at = NULL
-			WHERE id = (SELECT id FROM storage.objects
-				WHERE bucket_id = $1 AND name = $2 AND archived_at IS NOT NULL
-				ORDER BY archived_at DESC, created_at DESC LIMIT 1 FOR UPDATE)
-			RETURNING `+objectColumns, bucketID, d.Name)
+		next, err := one[objectRow](ctx, svc, `SELECT `+objectColumns+` FROM storage.objects
+			WHERE bucket_id = $1 AND name = $2 AND archived_at IS NOT NULL
+			ORDER BY archived_at DESC, created_at DESC LIMIT 1 FOR UPDATE`, bucketID, d.Name)
 		if err != nil {
 			return nil, nil, mapError(err)
 		}
-		if r != nil {
-			o, err := r.object()
-			if err != nil {
-				return nil, nil, err
-			}
-			promoted = append(promoted, o)
+		if next == nil {
+			continue
 		}
+		r, err := one[objectRow](ctx, svc, `UPDATE storage.objects SET archived_at = NULL
+			WHERE id = $1 RETURNING `+objectColumns, next.ID)
+		if err != nil {
+			return nil, nil, mapError(err)
+		}
+		if err := checkWritten(r, next.BucketID, next.Name, next.Version); err != nil {
+			return nil, nil, err
+		}
+		if r.ArchivedAt != nil {
+			return nil, nil, core.ObjectWriteRejected()
+		}
+		o, err := r.object()
+		if err != nil {
+			return nil, nil, err
+		}
+		promoted = append(promoted, o)
 	}
 	return deleted, promoted, nil
 }
