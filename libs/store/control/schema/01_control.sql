@@ -51,11 +51,14 @@ CREATE TABLE control.signing_keys (
     kid text NOT NULL,
     alg text NOT NULL CHECK (alg IN ('HS512', 'ES256')),
     jwk bytea NOT NULL,
-    active boolean NOT NULL DEFAULT true,
+    -- active signs URLs; standby is published and verifies but does not
+    -- sign yet; retired verifies the URLs it signed.
+    state text NOT NULL CHECK (state IN ('active', 'standby', 'retired')),
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, kid)
 );
-CREATE UNIQUE INDEX signing_keys_active ON control.signing_keys (tenant_id) WHERE active;
+CREATE UNIQUE INDEX signing_keys_active ON control.signing_keys (tenant_id) WHERE state = 'active';
+CREATE UNIQUE INDEX signing_keys_standby ON control.signing_keys (tenant_id) WHERE state = 'standby';
 
 -- Every change to a tenant, its credentials or its keys notifies the
 -- servers, which drop their cached copies.

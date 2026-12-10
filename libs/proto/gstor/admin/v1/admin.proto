@@ -77,10 +77,31 @@ service TenantService {
   }
 
   // Creates a new active URL-signing key and retires the previous one,
-  // which still verifies the URLs it signed.
+  // which still verifies the URLs it signed. The new key signs at once, so
+  // verifiers caching the published keys may not know it yet; a standby
+  // key and PromoteSigningKey avoid that.
   rpc RollSigningKey(RollSigningKeyRequest) returns (RollSigningKeyResponse) {
     option (google.api.http) = {
       post: "/v1/tenants/{tenant_id}/signing_keys:roll"
+      body: "*"
+    };
+  }
+
+  // Creates a standby URL-signing key, replacing an existing standby key.
+  // It is published and verifies at once, but signs nothing until it is
+  // promoted.
+  rpc CreateStandbySigningKey(CreateStandbySigningKeyRequest) returns (CreateStandbySigningKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/tenants/{tenant_id}/signing_keys:standby"
+      body: "*"
+    };
+  }
+
+  // Makes the standby key the active one and retires the previous active
+  // key, which still verifies the URLs it signed.
+  rpc PromoteSigningKey(PromoteSigningKeyRequest) returns (PromoteSigningKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/tenants/{tenant_id}/signing_keys/{kid}:promote"
       body: "*"
     };
   }
@@ -357,8 +378,8 @@ message SigningKey {
   string kid = 1;
   // HS512 or ES256.
   string alg = 2;
-  // Whether the key signs new URLs.
-  bool active = 3;
+  // Whether the key signs, waits to sign or only verifies.
+  SigningKeyState state = 3;
   // The public JWK; empty for HS512 keys.
   google.protobuf.Struct public_jwk = 4;
   // When the key was created.
@@ -405,5 +426,68 @@ message RollSigningKeyRequest {
 // RollSigningKeyResponse is the response of RollSigningKey.
 message RollSigningKeyResponse {
   // The new active key.
+  SigningKey key = 1;
+}
+
+// SigningKeyState is the stage of a URL-signing key. Every state verifies
+// signed URLs.
+enum SigningKeyState {
+  // Not set.
+  SIGNING_KEY_STATE_UNSPECIFIED = 0;
+  // The key signs new URLs.
+  SIGNING_KEY_STATE_ACTIVE = 1;
+  // The key is published and verifies, but signs nothing until promoted.
+  SIGNING_KEY_STATE_STANDBY = 2;
+  // The key verifies the URLs it signed.
+  SIGNING_KEY_STATE_RETIRED = 3;
+}
+
+// CreateStandbySigningKeyRequest is the request of CreateStandbySigningKey.
+message CreateStandbySigningKeyRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // HS512 or ES256.
+  string alg = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string = {
+      in: [
+        "HS512",
+        "ES256"
+      ]
+    }
+  ];
+}
+
+// CreateStandbySigningKeyResponse is the response of
+// CreateStandbySigningKey.
+message CreateStandbySigningKeyResponse {
+  // The new standby key.
+  SigningKey key = 1;
+}
+
+// PromoteSigningKeyRequest is the request of PromoteSigningKey.
+message PromoteSigningKeyRequest {
+  // The tenant ID.
+  string tenant_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The ID of the tenant's standby key.
+  string kid = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// PromoteSigningKeyResponse is the response of PromoteSigningKey.
+message PromoteSigningKeyResponse {
+  // The promoted key, now active.
   SigningKey key = 1;
 }

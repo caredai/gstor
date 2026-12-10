@@ -79,6 +79,59 @@ func (x MigrationStatus) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// SigningKeyState is the stage of a URL-signing key. Every state verifies
+// signed URLs.
+type SigningKeyState int32
+
+const (
+	// Not set.
+	SigningKeyState_SIGNING_KEY_STATE_UNSPECIFIED SigningKeyState = 0
+	// The key signs new URLs.
+	SigningKeyState_SIGNING_KEY_STATE_ACTIVE SigningKeyState = 1
+	// The key is published and verifies, but signs nothing until promoted.
+	SigningKeyState_SIGNING_KEY_STATE_STANDBY SigningKeyState = 2
+	// The key verifies the URLs it signed.
+	SigningKeyState_SIGNING_KEY_STATE_RETIRED SigningKeyState = 3
+)
+
+// Enum value maps for SigningKeyState.
+var (
+	SigningKeyState_name = map[int32]string{
+		0: "SIGNING_KEY_STATE_UNSPECIFIED",
+		1: "SIGNING_KEY_STATE_ACTIVE",
+		2: "SIGNING_KEY_STATE_STANDBY",
+		3: "SIGNING_KEY_STATE_RETIRED",
+	}
+	SigningKeyState_value = map[string]int32{
+		"SIGNING_KEY_STATE_UNSPECIFIED": 0,
+		"SIGNING_KEY_STATE_ACTIVE":      1,
+		"SIGNING_KEY_STATE_STANDBY":     2,
+		"SIGNING_KEY_STATE_RETIRED":     3,
+	}
+)
+
+func (x SigningKeyState) Enum() *SigningKeyState {
+	p := new(SigningKeyState)
+	*p = x
+	return p
+}
+
+func (x SigningKeyState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SigningKeyState) Descriptor() protoreflect.EnumDescriptor {
+	return file_gstor_admin_v1_admin_proto_enumTypes[1].Descriptor()
+}
+
+func (SigningKeyState) Type() protoreflect.EnumType {
+	return &file_gstor_admin_v1_admin_proto_enumTypes[1]
+}
+
+func (x SigningKeyState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // Features are a tenant's feature switches and limits.
 type Features struct {
 	state                          protoimpl.MessageState `protogen:"opaque.v1"`
@@ -2619,7 +2672,7 @@ type SigningKey struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Kid         *string                `protobuf:"bytes,1,opt,name=kid"`
 	xxx_hidden_Alg         *string                `protobuf:"bytes,2,opt,name=alg"`
-	xxx_hidden_Active      bool                   `protobuf:"varint,3,opt,name=active"`
+	xxx_hidden_State       SigningKeyState        `protobuf:"varint,3,opt,name=state,enum=gstor.admin.v1.SigningKeyState"`
 	xxx_hidden_PublicJwk   *structpb.Struct       `protobuf:"bytes,4,opt,name=public_jwk,json=publicJwk"`
 	xxx_hidden_CreateTime  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
@@ -2673,11 +2726,13 @@ func (x *SigningKey) GetAlg() string {
 	return ""
 }
 
-func (x *SigningKey) GetActive() bool {
+func (x *SigningKey) GetState() SigningKeyState {
 	if x != nil {
-		return x.xxx_hidden_Active
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_State
+		}
 	}
-	return false
+	return SigningKeyState_SIGNING_KEY_STATE_UNSPECIFIED
 }
 
 func (x *SigningKey) GetPublicJwk() *structpb.Struct {
@@ -2704,8 +2759,8 @@ func (x *SigningKey) SetAlg(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
-func (x *SigningKey) SetActive(v bool) {
-	x.xxx_hidden_Active = v
+func (x *SigningKey) SetState(v SigningKeyState) {
+	x.xxx_hidden_State = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
@@ -2731,7 +2786,7 @@ func (x *SigningKey) HasAlg() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *SigningKey) HasActive() bool {
+func (x *SigningKey) HasState() bool {
 	if x == nil {
 		return false
 	}
@@ -2762,9 +2817,9 @@ func (x *SigningKey) ClearAlg() {
 	x.xxx_hidden_Alg = nil
 }
 
-func (x *SigningKey) ClearActive() {
+func (x *SigningKey) ClearState() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_Active = false
+	x.xxx_hidden_State = SigningKeyState_SIGNING_KEY_STATE_UNSPECIFIED
 }
 
 func (x *SigningKey) ClearPublicJwk() {
@@ -2782,8 +2837,8 @@ type SigningKey_builder struct {
 	Kid *string
 	// HS512 or ES256.
 	Alg *string
-	// Whether the key signs new URLs.
-	Active *bool
+	// Whether the key signs, waits to sign or only verifies.
+	State *SigningKeyState
 	// The public JWK; empty for HS512 keys.
 	PublicJwk *structpb.Struct
 	// When the key was created.
@@ -2802,9 +2857,9 @@ func (b0 SigningKey_builder) Build() *SigningKey {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_Alg = b.Alg
 	}
-	if b.Active != nil {
+	if b.State != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
-		x.xxx_hidden_Active = *b.Active
+		x.xxx_hidden_State = *b.State
 	}
 	x.xxx_hidden_PublicJwk = b.PublicJwk
 	x.xxx_hidden_CreateTime = b.CreateTime
@@ -3136,6 +3191,375 @@ func (b0 RollSigningKeyResponse_builder) Build() *RollSigningKeyResponse {
 	return m0
 }
 
+// CreateStandbySigningKeyRequest is the request of CreateStandbySigningKey.
+type CreateStandbySigningKeyRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_TenantId    *string                `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId"`
+	xxx_hidden_Alg         *string                `protobuf:"bytes,2,opt,name=alg"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *CreateStandbySigningKeyRequest) Reset() {
+	*x = CreateStandbySigningKeyRequest{}
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateStandbySigningKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateStandbySigningKeyRequest) ProtoMessage() {}
+
+func (x *CreateStandbySigningKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateStandbySigningKeyRequest) GetTenantId() string {
+	if x != nil {
+		if x.xxx_hidden_TenantId != nil {
+			return *x.xxx_hidden_TenantId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CreateStandbySigningKeyRequest) GetAlg() string {
+	if x != nil {
+		if x.xxx_hidden_Alg != nil {
+			return *x.xxx_hidden_Alg
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CreateStandbySigningKeyRequest) SetTenantId(v string) {
+	x.xxx_hidden_TenantId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CreateStandbySigningKeyRequest) SetAlg(v string) {
+	x.xxx_hidden_Alg = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *CreateStandbySigningKeyRequest) HasTenantId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateStandbySigningKeyRequest) HasAlg() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateStandbySigningKeyRequest) ClearTenantId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_TenantId = nil
+}
+
+func (x *CreateStandbySigningKeyRequest) ClearAlg() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Alg = nil
+}
+
+type CreateStandbySigningKeyRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The tenant ID.
+	TenantId *string
+	// HS512 or ES256.
+	Alg *string
+}
+
+func (b0 CreateStandbySigningKeyRequest_builder) Build() *CreateStandbySigningKeyRequest {
+	m0 := &CreateStandbySigningKeyRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.TenantId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_TenantId = b.TenantId
+	}
+	if b.Alg != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Alg = b.Alg
+	}
+	return m0
+}
+
+// CreateStandbySigningKeyResponse is the response of
+// CreateStandbySigningKey.
+type CreateStandbySigningKeyResponse struct {
+	state          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Key *SigningKey            `protobuf:"bytes,1,opt,name=key"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CreateStandbySigningKeyResponse) Reset() {
+	*x = CreateStandbySigningKeyResponse{}
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateStandbySigningKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateStandbySigningKeyResponse) ProtoMessage() {}
+
+func (x *CreateStandbySigningKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateStandbySigningKeyResponse) GetKey() *SigningKey {
+	if x != nil {
+		return x.xxx_hidden_Key
+	}
+	return nil
+}
+
+func (x *CreateStandbySigningKeyResponse) SetKey(v *SigningKey) {
+	x.xxx_hidden_Key = v
+}
+
+func (x *CreateStandbySigningKeyResponse) HasKey() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Key != nil
+}
+
+func (x *CreateStandbySigningKeyResponse) ClearKey() {
+	x.xxx_hidden_Key = nil
+}
+
+type CreateStandbySigningKeyResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The new standby key.
+	Key *SigningKey
+}
+
+func (b0 CreateStandbySigningKeyResponse_builder) Build() *CreateStandbySigningKeyResponse {
+	m0 := &CreateStandbySigningKeyResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Key = b.Key
+	return m0
+}
+
+// PromoteSigningKeyRequest is the request of PromoteSigningKey.
+type PromoteSigningKeyRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_TenantId    *string                `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId"`
+	xxx_hidden_Kid         *string                `protobuf:"bytes,2,opt,name=kid"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *PromoteSigningKeyRequest) Reset() {
+	*x = PromoteSigningKeyRequest{}
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PromoteSigningKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PromoteSigningKeyRequest) ProtoMessage() {}
+
+func (x *PromoteSigningKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *PromoteSigningKeyRequest) GetTenantId() string {
+	if x != nil {
+		if x.xxx_hidden_TenantId != nil {
+			return *x.xxx_hidden_TenantId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *PromoteSigningKeyRequest) GetKid() string {
+	if x != nil {
+		if x.xxx_hidden_Kid != nil {
+			return *x.xxx_hidden_Kid
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *PromoteSigningKeyRequest) SetTenantId(v string) {
+	x.xxx_hidden_TenantId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *PromoteSigningKeyRequest) SetKid(v string) {
+	x.xxx_hidden_Kid = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *PromoteSigningKeyRequest) HasTenantId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *PromoteSigningKeyRequest) HasKid() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *PromoteSigningKeyRequest) ClearTenantId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_TenantId = nil
+}
+
+func (x *PromoteSigningKeyRequest) ClearKid() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Kid = nil
+}
+
+type PromoteSigningKeyRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The tenant ID.
+	TenantId *string
+	// The ID of the tenant's standby key.
+	Kid *string
+}
+
+func (b0 PromoteSigningKeyRequest_builder) Build() *PromoteSigningKeyRequest {
+	m0 := &PromoteSigningKeyRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.TenantId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_TenantId = b.TenantId
+	}
+	if b.Kid != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Kid = b.Kid
+	}
+	return m0
+}
+
+// PromoteSigningKeyResponse is the response of PromoteSigningKey.
+type PromoteSigningKeyResponse struct {
+	state          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Key *SigningKey            `protobuf:"bytes,1,opt,name=key"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PromoteSigningKeyResponse) Reset() {
+	*x = PromoteSigningKeyResponse{}
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PromoteSigningKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PromoteSigningKeyResponse) ProtoMessage() {}
+
+func (x *PromoteSigningKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gstor_admin_v1_admin_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *PromoteSigningKeyResponse) GetKey() *SigningKey {
+	if x != nil {
+		return x.xxx_hidden_Key
+	}
+	return nil
+}
+
+func (x *PromoteSigningKeyResponse) SetKey(v *SigningKey) {
+	x.xxx_hidden_Key = v
+}
+
+func (x *PromoteSigningKeyResponse) HasKey() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Key != nil
+}
+
+func (x *PromoteSigningKeyResponse) ClearKey() {
+	x.xxx_hidden_Key = nil
+}
+
+type PromoteSigningKeyResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The promoted key, now active.
+	Key *SigningKey
+}
+
+func (b0 PromoteSigningKeyResponse_builder) Build() *PromoteSigningKeyResponse {
+	m0 := &PromoteSigningKeyResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Key = b.Key
+	return m0
+}
+
 var File_gstor_admin_v1_admin_proto protoreflect.FileDescriptor
 
 const file_gstor_admin_v1_admin_proto_rawDesc = "" +
@@ -3231,12 +3655,12 @@ const file_gstor_admin_v1_admin_proto_rawDesc = "" +
 	"\x19DeleteS3CredentialRequest\x12+\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\btenantId\x124\n" +
 	"\rcredential_id\x18\x02 \x01(\tB\x0f\xe2A\x01\x02\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\fcredentialId\"\x1c\n" +
-	"\x1aDeleteS3CredentialResponse\"\xbd\x01\n" +
+	"\x1aDeleteS3CredentialResponse\"\xdc\x01\n" +
 	"\n" +
 	"SigningKey\x12\x10\n" +
 	"\x03kid\x18\x01 \x01(\tR\x03kid\x12\x10\n" +
-	"\x03alg\x18\x02 \x01(\tR\x03alg\x12\x16\n" +
-	"\x06active\x18\x03 \x01(\bR\x06active\x126\n" +
+	"\x03alg\x18\x02 \x01(\tR\x03alg\x125\n" +
+	"\x05state\x18\x03 \x01(\x0e2\x1f.gstor.admin.v1.SigningKeyStateR\x05state\x126\n" +
 	"\n" +
 	"public_jwk\x18\x04 \x01(\v2\x17.google.protobuf.StructR\tpublicJwk\x12;\n" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -3249,12 +3673,27 @@ const file_gstor_admin_v1_admin_proto_rawDesc = "" +
 	"\ttenant_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\btenantId\x12,\n" +
 	"\x03alg\x18\x02 \x01(\tB\x1a\xe2A\x01\x02\xbaH\x13\xc8\x01\x01r\x0eR\x05HS512R\x05ES256R\x03alg\"F\n" +
 	"\x16RollSigningKeyResponse\x12,\n" +
+	"\x03key\x18\x01 \x01(\v2\x1a.gstor.admin.v1.SigningKeyR\x03key\"{\n" +
+	"\x1eCreateStandbySigningKeyRequest\x12+\n" +
+	"\ttenant_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\btenantId\x12,\n" +
+	"\x03alg\x18\x02 \x01(\tB\x1a\xe2A\x01\x02\xbaH\x13\xc8\x01\x01r\x0eR\x05HS512R\x05ES256R\x03alg\"O\n" +
+	"\x1fCreateStandbySigningKeyResponse\x12,\n" +
+	"\x03key\x18\x01 \x01(\v2\x1a.gstor.admin.v1.SigningKeyR\x03key\"j\n" +
+	"\x18PromoteSigningKeyRequest\x12+\n" +
+	"\ttenant_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\btenantId\x12!\n" +
+	"\x03kid\x18\x02 \x01(\tB\x0f\xe2A\x01\x02\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\x03kid\"I\n" +
+	"\x19PromoteSigningKeyResponse\x12,\n" +
 	"\x03key\x18\x01 \x01(\v2\x1a.gstor.admin.v1.SigningKeyR\x03key*\x93\x01\n" +
 	"\x0fMigrationStatus\x12 \n" +
 	"\x1cMIGRATION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aMIGRATION_STATUS_COMPLETED\x10\x01\x12\x1b\n" +
 	"\x17MIGRATION_STATUS_FAILED\x10\x02\x12!\n" +
-	"\x1dMIGRATION_STATUS_FAILED_STALE\x10\x032\x9b\v\n" +
+	"\x1dMIGRATION_STATUS_FAILED_STALE\x10\x03*\x90\x01\n" +
+	"\x0fSigningKeyState\x12!\n" +
+	"\x1dSIGNING_KEY_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18SIGNING_KEY_STATE_ACTIVE\x10\x01\x12\x1d\n" +
+	"\x19SIGNING_KEY_STATE_STANDBY\x10\x02\x12\x1d\n" +
+	"\x19SIGNING_KEY_STATE_RETIRED\x10\x032\xfb\r\n" +
 	"\rTenantService\x12|\n" +
 	"\tPutTenant\x12 .gstor.admin.v1.PutTenantRequest\x1a!.gstor.admin.v1.PutTenantResponse\"*\x82\xd3\xe4\x93\x02!:\x06tenant\x1a\x17/v1/tenants/{tenant.id}\x90\x02\x02\x12t\n" +
 	"\tGetTenant\x12 .gstor.admin.v1.GetTenantRequest\x1a!.gstor.admin.v1.GetTenantResponse\"\"\x82\xd3\xe4\x93\x02\x19\x12\x17/v1/tenants/{tenant_id}\x90\x02\x01\x12n\n" +
@@ -3265,88 +3704,102 @@ const file_gstor_admin_v1_admin_proto_rawDesc = "" +
 	"\x11ListS3Credentials\x12(.gstor.admin.v1.ListS3CredentialsRequest\x1a).gstor.admin.v1.ListS3CredentialsResponse\"1\x82\xd3\xe4\x93\x02(\x12&/v1/tenants/{tenant_id}/s3_credentials\x90\x02\x01\x12\xae\x01\n" +
 	"\x12DeleteS3Credential\x12).gstor.admin.v1.DeleteS3CredentialRequest\x1a*.gstor.admin.v1.DeleteS3CredentialResponse\"A\x82\xd3\xe4\x93\x028*6/v1/tenants/{tenant_id}/s3_credentials/{credential_id}\x90\x02\x02\x12\x93\x01\n" +
 	"\x0fListSigningKeys\x12&.gstor.admin.v1.ListSigningKeysRequest\x1a'.gstor.admin.v1.ListSigningKeysResponse\"/\x82\xd3\xe4\x93\x02&\x12$/v1/tenants/{tenant_id}/signing_keys\x90\x02\x01\x12\x95\x01\n" +
-	"\x0eRollSigningKey\x12%.gstor.admin.v1.RollSigningKeyRequest\x1a&.gstor.admin.v1.RollSigningKeyResponse\"4\x82\xd3\xe4\x93\x02.:\x01*\")/v1/tenants/{tenant_id}/signing_keys:rollB\xbd\x01\n" +
+	"\x0eRollSigningKey\x12%.gstor.admin.v1.RollSigningKeyRequest\x1a&.gstor.admin.v1.RollSigningKeyResponse\"4\x82\xd3\xe4\x93\x02.:\x01*\")/v1/tenants/{tenant_id}/signing_keys:roll\x12\xb3\x01\n" +
+	"\x17CreateStandbySigningKey\x12..gstor.admin.v1.CreateStandbySigningKeyRequest\x1a/.gstor.admin.v1.CreateStandbySigningKeyResponse\"7\x82\xd3\xe4\x93\x021:\x01*\",/v1/tenants/{tenant_id}/signing_keys:standby\x12\xa7\x01\n" +
+	"\x11PromoteSigningKey\x12(.gstor.admin.v1.PromoteSigningKeyRequest\x1a).gstor.admin.v1.PromoteSigningKeyResponse\"=\x82\xd3\xe4\x93\x027:\x01*\"2/v1/tenants/{tenant_id}/signing_keys/{kid}:promoteB\xbd\x01\n" +
 	"\x12com.gstor.admin.v1B\n" +
 	"AdminProtoP\x01ZAgithub.com/caredai/gstor/libs/proto/gen/go/gstor/admin/v1;adminv1\xa2\x02\x03GAX\xaa\x02\x0eGstor.Admin.V1\xca\x02\x0eGstor\\Admin\\V1\xe2\x02\x1aGstor\\Admin\\V1\\GPBMetadata\xea\x02\x10Gstor::Admin::V1b\beditionsp\xe8\a"
 
-var file_gstor_admin_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_gstor_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_gstor_admin_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_gstor_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_gstor_admin_v1_admin_proto_goTypes = []any{
-	(MigrationStatus)(0),               // 0: gstor.admin.v1.MigrationStatus
-	(*Features)(nil),                   // 1: gstor.admin.v1.Features
-	(*Limits)(nil),                     // 2: gstor.admin.v1.Limits
-	(*Tenant)(nil),                     // 3: gstor.admin.v1.Tenant
-	(*PutTenantRequest)(nil),           // 4: gstor.admin.v1.PutTenantRequest
-	(*PutTenantResponse)(nil),          // 5: gstor.admin.v1.PutTenantResponse
-	(*GetTenantRequest)(nil),           // 6: gstor.admin.v1.GetTenantRequest
-	(*GetTenantResponse)(nil),          // 7: gstor.admin.v1.GetTenantResponse
-	(*ListTenantsRequest)(nil),         // 8: gstor.admin.v1.ListTenantsRequest
-	(*ListTenantsResponse)(nil),        // 9: gstor.admin.v1.ListTenantsResponse
-	(*DeleteTenantRequest)(nil),        // 10: gstor.admin.v1.DeleteTenantRequest
-	(*DeleteTenantResponse)(nil),       // 11: gstor.admin.v1.DeleteTenantResponse
-	(*MigrateTenantRequest)(nil),       // 12: gstor.admin.v1.MigrateTenantRequest
-	(*MigrateTenantResponse)(nil),      // 13: gstor.admin.v1.MigrateTenantResponse
-	(*S3Credential)(nil),               // 14: gstor.admin.v1.S3Credential
-	(*CreateS3CredentialRequest)(nil),  // 15: gstor.admin.v1.CreateS3CredentialRequest
-	(*CreateS3CredentialResponse)(nil), // 16: gstor.admin.v1.CreateS3CredentialResponse
-	(*ListS3CredentialsRequest)(nil),   // 17: gstor.admin.v1.ListS3CredentialsRequest
-	(*ListS3CredentialsResponse)(nil),  // 18: gstor.admin.v1.ListS3CredentialsResponse
-	(*DeleteS3CredentialRequest)(nil),  // 19: gstor.admin.v1.DeleteS3CredentialRequest
-	(*DeleteS3CredentialResponse)(nil), // 20: gstor.admin.v1.DeleteS3CredentialResponse
-	(*SigningKey)(nil),                 // 21: gstor.admin.v1.SigningKey
-	(*ListSigningKeysRequest)(nil),     // 22: gstor.admin.v1.ListSigningKeysRequest
-	(*ListSigningKeysResponse)(nil),    // 23: gstor.admin.v1.ListSigningKeysResponse
-	(*RollSigningKeyRequest)(nil),      // 24: gstor.admin.v1.RollSigningKeyRequest
-	(*RollSigningKeyResponse)(nil),     // 25: gstor.admin.v1.RollSigningKeyResponse
-	(*structpb.Struct)(nil),            // 26: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),      // 27: google.protobuf.Timestamp
+	(MigrationStatus)(0),                    // 0: gstor.admin.v1.MigrationStatus
+	(SigningKeyState)(0),                    // 1: gstor.admin.v1.SigningKeyState
+	(*Features)(nil),                        // 2: gstor.admin.v1.Features
+	(*Limits)(nil),                          // 3: gstor.admin.v1.Limits
+	(*Tenant)(nil),                          // 4: gstor.admin.v1.Tenant
+	(*PutTenantRequest)(nil),                // 5: gstor.admin.v1.PutTenantRequest
+	(*PutTenantResponse)(nil),               // 6: gstor.admin.v1.PutTenantResponse
+	(*GetTenantRequest)(nil),                // 7: gstor.admin.v1.GetTenantRequest
+	(*GetTenantResponse)(nil),               // 8: gstor.admin.v1.GetTenantResponse
+	(*ListTenantsRequest)(nil),              // 9: gstor.admin.v1.ListTenantsRequest
+	(*ListTenantsResponse)(nil),             // 10: gstor.admin.v1.ListTenantsResponse
+	(*DeleteTenantRequest)(nil),             // 11: gstor.admin.v1.DeleteTenantRequest
+	(*DeleteTenantResponse)(nil),            // 12: gstor.admin.v1.DeleteTenantResponse
+	(*MigrateTenantRequest)(nil),            // 13: gstor.admin.v1.MigrateTenantRequest
+	(*MigrateTenantResponse)(nil),           // 14: gstor.admin.v1.MigrateTenantResponse
+	(*S3Credential)(nil),                    // 15: gstor.admin.v1.S3Credential
+	(*CreateS3CredentialRequest)(nil),       // 16: gstor.admin.v1.CreateS3CredentialRequest
+	(*CreateS3CredentialResponse)(nil),      // 17: gstor.admin.v1.CreateS3CredentialResponse
+	(*ListS3CredentialsRequest)(nil),        // 18: gstor.admin.v1.ListS3CredentialsRequest
+	(*ListS3CredentialsResponse)(nil),       // 19: gstor.admin.v1.ListS3CredentialsResponse
+	(*DeleteS3CredentialRequest)(nil),       // 20: gstor.admin.v1.DeleteS3CredentialRequest
+	(*DeleteS3CredentialResponse)(nil),      // 21: gstor.admin.v1.DeleteS3CredentialResponse
+	(*SigningKey)(nil),                      // 22: gstor.admin.v1.SigningKey
+	(*ListSigningKeysRequest)(nil),          // 23: gstor.admin.v1.ListSigningKeysRequest
+	(*ListSigningKeysResponse)(nil),         // 24: gstor.admin.v1.ListSigningKeysResponse
+	(*RollSigningKeyRequest)(nil),           // 25: gstor.admin.v1.RollSigningKeyRequest
+	(*RollSigningKeyResponse)(nil),          // 26: gstor.admin.v1.RollSigningKeyResponse
+	(*CreateStandbySigningKeyRequest)(nil),  // 27: gstor.admin.v1.CreateStandbySigningKeyRequest
+	(*CreateStandbySigningKeyResponse)(nil), // 28: gstor.admin.v1.CreateStandbySigningKeyResponse
+	(*PromoteSigningKeyRequest)(nil),        // 29: gstor.admin.v1.PromoteSigningKeyRequest
+	(*PromoteSigningKeyResponse)(nil),       // 30: gstor.admin.v1.PromoteSigningKeyResponse
+	(*structpb.Struct)(nil),                 // 31: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),           // 32: google.protobuf.Timestamp
 }
 var file_gstor_admin_v1_admin_proto_depIdxs = []int32{
-	26, // 0: gstor.admin.v1.Tenant.jwks:type_name -> google.protobuf.Struct
-	1,  // 1: gstor.admin.v1.Tenant.features:type_name -> gstor.admin.v1.Features
-	2,  // 2: gstor.admin.v1.Tenant.limits:type_name -> gstor.admin.v1.Limits
+	31, // 0: gstor.admin.v1.Tenant.jwks:type_name -> google.protobuf.Struct
+	2,  // 1: gstor.admin.v1.Tenant.features:type_name -> gstor.admin.v1.Features
+	3,  // 2: gstor.admin.v1.Tenant.limits:type_name -> gstor.admin.v1.Limits
 	0,  // 3: gstor.admin.v1.Tenant.migrations_status:type_name -> gstor.admin.v1.MigrationStatus
-	27, // 4: gstor.admin.v1.Tenant.create_time:type_name -> google.protobuf.Timestamp
-	27, // 5: gstor.admin.v1.Tenant.update_time:type_name -> google.protobuf.Timestamp
-	3,  // 6: gstor.admin.v1.PutTenantRequest.tenant:type_name -> gstor.admin.v1.Tenant
-	3,  // 7: gstor.admin.v1.PutTenantResponse.tenant:type_name -> gstor.admin.v1.Tenant
-	3,  // 8: gstor.admin.v1.GetTenantResponse.tenant:type_name -> gstor.admin.v1.Tenant
-	3,  // 9: gstor.admin.v1.ListTenantsResponse.tenants:type_name -> gstor.admin.v1.Tenant
-	3,  // 10: gstor.admin.v1.MigrateTenantResponse.tenant:type_name -> gstor.admin.v1.Tenant
-	26, // 11: gstor.admin.v1.S3Credential.claims:type_name -> google.protobuf.Struct
-	27, // 12: gstor.admin.v1.S3Credential.create_time:type_name -> google.protobuf.Timestamp
-	26, // 13: gstor.admin.v1.CreateS3CredentialRequest.claims:type_name -> google.protobuf.Struct
-	14, // 14: gstor.admin.v1.CreateS3CredentialResponse.credential:type_name -> gstor.admin.v1.S3Credential
-	14, // 15: gstor.admin.v1.ListS3CredentialsResponse.credentials:type_name -> gstor.admin.v1.S3Credential
-	26, // 16: gstor.admin.v1.SigningKey.public_jwk:type_name -> google.protobuf.Struct
-	27, // 17: gstor.admin.v1.SigningKey.create_time:type_name -> google.protobuf.Timestamp
-	21, // 18: gstor.admin.v1.ListSigningKeysResponse.keys:type_name -> gstor.admin.v1.SigningKey
-	21, // 19: gstor.admin.v1.RollSigningKeyResponse.key:type_name -> gstor.admin.v1.SigningKey
-	4,  // 20: gstor.admin.v1.TenantService.PutTenant:input_type -> gstor.admin.v1.PutTenantRequest
-	6,  // 21: gstor.admin.v1.TenantService.GetTenant:input_type -> gstor.admin.v1.GetTenantRequest
-	8,  // 22: gstor.admin.v1.TenantService.ListTenants:input_type -> gstor.admin.v1.ListTenantsRequest
-	10, // 23: gstor.admin.v1.TenantService.DeleteTenant:input_type -> gstor.admin.v1.DeleteTenantRequest
-	12, // 24: gstor.admin.v1.TenantService.MigrateTenant:input_type -> gstor.admin.v1.MigrateTenantRequest
-	15, // 25: gstor.admin.v1.TenantService.CreateS3Credential:input_type -> gstor.admin.v1.CreateS3CredentialRequest
-	17, // 26: gstor.admin.v1.TenantService.ListS3Credentials:input_type -> gstor.admin.v1.ListS3CredentialsRequest
-	19, // 27: gstor.admin.v1.TenantService.DeleteS3Credential:input_type -> gstor.admin.v1.DeleteS3CredentialRequest
-	22, // 28: gstor.admin.v1.TenantService.ListSigningKeys:input_type -> gstor.admin.v1.ListSigningKeysRequest
-	24, // 29: gstor.admin.v1.TenantService.RollSigningKey:input_type -> gstor.admin.v1.RollSigningKeyRequest
-	5,  // 30: gstor.admin.v1.TenantService.PutTenant:output_type -> gstor.admin.v1.PutTenantResponse
-	7,  // 31: gstor.admin.v1.TenantService.GetTenant:output_type -> gstor.admin.v1.GetTenantResponse
-	9,  // 32: gstor.admin.v1.TenantService.ListTenants:output_type -> gstor.admin.v1.ListTenantsResponse
-	11, // 33: gstor.admin.v1.TenantService.DeleteTenant:output_type -> gstor.admin.v1.DeleteTenantResponse
-	13, // 34: gstor.admin.v1.TenantService.MigrateTenant:output_type -> gstor.admin.v1.MigrateTenantResponse
-	16, // 35: gstor.admin.v1.TenantService.CreateS3Credential:output_type -> gstor.admin.v1.CreateS3CredentialResponse
-	18, // 36: gstor.admin.v1.TenantService.ListS3Credentials:output_type -> gstor.admin.v1.ListS3CredentialsResponse
-	20, // 37: gstor.admin.v1.TenantService.DeleteS3Credential:output_type -> gstor.admin.v1.DeleteS3CredentialResponse
-	23, // 38: gstor.admin.v1.TenantService.ListSigningKeys:output_type -> gstor.admin.v1.ListSigningKeysResponse
-	25, // 39: gstor.admin.v1.TenantService.RollSigningKey:output_type -> gstor.admin.v1.RollSigningKeyResponse
-	30, // [30:40] is the sub-list for method output_type
-	20, // [20:30] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	32, // 4: gstor.admin.v1.Tenant.create_time:type_name -> google.protobuf.Timestamp
+	32, // 5: gstor.admin.v1.Tenant.update_time:type_name -> google.protobuf.Timestamp
+	4,  // 6: gstor.admin.v1.PutTenantRequest.tenant:type_name -> gstor.admin.v1.Tenant
+	4,  // 7: gstor.admin.v1.PutTenantResponse.tenant:type_name -> gstor.admin.v1.Tenant
+	4,  // 8: gstor.admin.v1.GetTenantResponse.tenant:type_name -> gstor.admin.v1.Tenant
+	4,  // 9: gstor.admin.v1.ListTenantsResponse.tenants:type_name -> gstor.admin.v1.Tenant
+	4,  // 10: gstor.admin.v1.MigrateTenantResponse.tenant:type_name -> gstor.admin.v1.Tenant
+	31, // 11: gstor.admin.v1.S3Credential.claims:type_name -> google.protobuf.Struct
+	32, // 12: gstor.admin.v1.S3Credential.create_time:type_name -> google.protobuf.Timestamp
+	31, // 13: gstor.admin.v1.CreateS3CredentialRequest.claims:type_name -> google.protobuf.Struct
+	15, // 14: gstor.admin.v1.CreateS3CredentialResponse.credential:type_name -> gstor.admin.v1.S3Credential
+	15, // 15: gstor.admin.v1.ListS3CredentialsResponse.credentials:type_name -> gstor.admin.v1.S3Credential
+	1,  // 16: gstor.admin.v1.SigningKey.state:type_name -> gstor.admin.v1.SigningKeyState
+	31, // 17: gstor.admin.v1.SigningKey.public_jwk:type_name -> google.protobuf.Struct
+	32, // 18: gstor.admin.v1.SigningKey.create_time:type_name -> google.protobuf.Timestamp
+	22, // 19: gstor.admin.v1.ListSigningKeysResponse.keys:type_name -> gstor.admin.v1.SigningKey
+	22, // 20: gstor.admin.v1.RollSigningKeyResponse.key:type_name -> gstor.admin.v1.SigningKey
+	22, // 21: gstor.admin.v1.CreateStandbySigningKeyResponse.key:type_name -> gstor.admin.v1.SigningKey
+	22, // 22: gstor.admin.v1.PromoteSigningKeyResponse.key:type_name -> gstor.admin.v1.SigningKey
+	5,  // 23: gstor.admin.v1.TenantService.PutTenant:input_type -> gstor.admin.v1.PutTenantRequest
+	7,  // 24: gstor.admin.v1.TenantService.GetTenant:input_type -> gstor.admin.v1.GetTenantRequest
+	9,  // 25: gstor.admin.v1.TenantService.ListTenants:input_type -> gstor.admin.v1.ListTenantsRequest
+	11, // 26: gstor.admin.v1.TenantService.DeleteTenant:input_type -> gstor.admin.v1.DeleteTenantRequest
+	13, // 27: gstor.admin.v1.TenantService.MigrateTenant:input_type -> gstor.admin.v1.MigrateTenantRequest
+	16, // 28: gstor.admin.v1.TenantService.CreateS3Credential:input_type -> gstor.admin.v1.CreateS3CredentialRequest
+	18, // 29: gstor.admin.v1.TenantService.ListS3Credentials:input_type -> gstor.admin.v1.ListS3CredentialsRequest
+	20, // 30: gstor.admin.v1.TenantService.DeleteS3Credential:input_type -> gstor.admin.v1.DeleteS3CredentialRequest
+	23, // 31: gstor.admin.v1.TenantService.ListSigningKeys:input_type -> gstor.admin.v1.ListSigningKeysRequest
+	25, // 32: gstor.admin.v1.TenantService.RollSigningKey:input_type -> gstor.admin.v1.RollSigningKeyRequest
+	27, // 33: gstor.admin.v1.TenantService.CreateStandbySigningKey:input_type -> gstor.admin.v1.CreateStandbySigningKeyRequest
+	29, // 34: gstor.admin.v1.TenantService.PromoteSigningKey:input_type -> gstor.admin.v1.PromoteSigningKeyRequest
+	6,  // 35: gstor.admin.v1.TenantService.PutTenant:output_type -> gstor.admin.v1.PutTenantResponse
+	8,  // 36: gstor.admin.v1.TenantService.GetTenant:output_type -> gstor.admin.v1.GetTenantResponse
+	10, // 37: gstor.admin.v1.TenantService.ListTenants:output_type -> gstor.admin.v1.ListTenantsResponse
+	12, // 38: gstor.admin.v1.TenantService.DeleteTenant:output_type -> gstor.admin.v1.DeleteTenantResponse
+	14, // 39: gstor.admin.v1.TenantService.MigrateTenant:output_type -> gstor.admin.v1.MigrateTenantResponse
+	17, // 40: gstor.admin.v1.TenantService.CreateS3Credential:output_type -> gstor.admin.v1.CreateS3CredentialResponse
+	19, // 41: gstor.admin.v1.TenantService.ListS3Credentials:output_type -> gstor.admin.v1.ListS3CredentialsResponse
+	21, // 42: gstor.admin.v1.TenantService.DeleteS3Credential:output_type -> gstor.admin.v1.DeleteS3CredentialResponse
+	24, // 43: gstor.admin.v1.TenantService.ListSigningKeys:output_type -> gstor.admin.v1.ListSigningKeysResponse
+	26, // 44: gstor.admin.v1.TenantService.RollSigningKey:output_type -> gstor.admin.v1.RollSigningKeyResponse
+	28, // 45: gstor.admin.v1.TenantService.CreateStandbySigningKey:output_type -> gstor.admin.v1.CreateStandbySigningKeyResponse
+	30, // 46: gstor.admin.v1.TenantService.PromoteSigningKey:output_type -> gstor.admin.v1.PromoteSigningKeyResponse
+	35, // [35:47] is the sub-list for method output_type
+	23, // [23:35] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_gstor_admin_v1_admin_proto_init() }
@@ -3359,8 +3812,8 @@ func file_gstor_admin_v1_admin_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gstor_admin_v1_admin_proto_rawDesc), len(file_gstor_admin_v1_admin_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   25,
+			NumEnums:      2,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

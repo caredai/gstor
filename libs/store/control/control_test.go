@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -195,8 +196,8 @@ func TestSigningKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys, err := reg.SigningKeys(ctx, "t")
-	if err != nil || len(keys) != 2 || keys[0].JWK.Kid != second.JWK.Kid || !keys[0].Active ||
-		keys[1].JWK.Kid != first.JWK.Kid || keys[1].Active || keys[0].JWK.D == "" {
+	if err != nil || len(keys) != 2 || keys[0].JWK.Kid != second.JWK.Kid || keys[0].State != control.KeyActive ||
+		keys[1].JWK.Kid != first.JWK.Kid || keys[1].State != control.KeyRetired || keys[0].JWK.D == "" {
 		t.Fatalf("SigningKeys = %+v, %v", keys, err)
 	}
 	if _, err := reg.RollSigningKey(ctx, "t", token.AlgHS512, 0); err != nil {
@@ -210,6 +211,85 @@ func TestSigningKeys(t *testing.T) {
 	}
 	if _, err := reg.RollSigningKey(ctx, "none", token.AlgHS512, 0); core.CodeOf(err) != core.CodeTenantNotFound {
 		t.Errorf("RollSigningKey of unknown tenant error = %v", err)
+	}
+}
+
+// source: src/test/tenant-jwks.test.ts:1375
+// source: src/test/tenant-jwks.test.ts:1432
+// source: src/test/tenant-jwks.test.ts:1496
+// source: src/test/tenant-jwks.test.ts:1753
+func TestStandbySigningKeys(t *testing.T) {
+	reg, _ := newRegistry(t)
+	ctx := t.Context()
+	if _, err := reg.PutTenant(ctx, tenant("t", "postgres://db/t")); err != nil {
+		t.Fatal(err)
+	}
+	states := func() string {
+		t.Helper()
+		keys, err := reg.SigningKeys(ctx, "t")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, k := range keys {
+			out = append(out, k.JWK.Kid[:4]+":"+string(k.State))
+		}
+		return strings.Join(out, " ")
+	}
+	active, err := reg.RollSigningKey(ctx, "t", token.AlgES256, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := reg.CreateStandbySigningKey(ctx, "t", token.AlgES256)
+	if err != nil || stale.State != control.KeyStandby {
+		t.Fatalf("CreateStandbySigningKey() = %+v, %v", stale, err)
+	}
+	// A second standby key replaces the first.
+	standby, err := reg.CreateStandbySigningKey(ctx, "t", token.AlgES256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := states(), active.JWK.Kid[:4]+":active "+standby.JWK.Kid[:4]+":standby"; got != want {
+		t.Errorf("keys = %q, want = %q", got, want)
+	}
+	for _, kid := range []string{stale.JWK.Kid, active.JWK.Kid, "unknown"} {
+		if _, ok, err := reg.PromoteSigningKey(ctx, "t", kid, 2); ok || err != nil {
+			t.Errorf("PromoteSigningKey(%s) = %t, %v, want = not found", kid, ok, err)
+		}
+	}
+	promoted, ok, err := reg.PromoteSigningKey(ctx, "t", standby.JWK.Kid, 2)
+	if err != nil || !ok || promoted.State != control.KeyActive || promoted.JWK.D == "" {
+		t.Fatalf("PromoteSigningKey() = %+v, %t, %v", promoted, ok, err)
+	}
+	if got, want := states(), standby.JWK.Kid[:4]+":active "+active.JWK.Kid[:4]+":retired"; got != want {
+		t.Errorf("keys = %q, want = %q", got, want)
+	}
+	// Swapping again keeps one active and one standby key at a time.
+	next, err := reg.CreateStandbySigningKey(ctx, "t", token.AlgHS512)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := reg.PromoteSigningKey(ctx, "t", next.JWK.Kid, 1); err != nil || !ok {
+		t.Fatalf("PromoteSigningKey(again) = %t, %v", ok, err)
+	}
+	if got, want := states(), next.JWK.Kid[:4]+":active "+standby.JWK.Kid[:4]+":retired"; got != want {
+		t.Errorf("keys = %q, want = %q", got, want)
+	}
+	// A roll leaves a standby key in place.
+	if _, err := reg.CreateStandbySigningKey(ctx, "t", token.AlgES256); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.RollSigningKey(ctx, "t", token.AlgHS512, 0); err != nil {
+		t.Fatal(err)
+	}
+	if keys, _ := reg.SigningKeys(ctx, "t"); len(keys) != 2 || keys[1].State != control.KeyStandby {
+		t.Errorf("keys after a roll = %+v, want active and standby", keys)
+	}
+	if _, err := reg.CreateStandbySigningKey(ctx, "none", token.AlgHS512); core.CodeOf(err) != core.CodeTenantNotFound {
+		t.Errorf("CreateStandbySigningKey of unknown tenant error = %v", err)
+	}
+	if _, err := reg.CreateStandbySigningKey(ctx, "t", "RS256"); core.CodeOf(err) != core.CodeInvalidParameter {
+		t.Errorf("CreateStandbySigningKey RS256 error = %v", err)
 	}
 }
 

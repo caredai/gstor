@@ -90,8 +90,8 @@
 | RLS 作用域：角色、声明、请求头、方法、路径、操作 | `src/internal/database/postgres/scope.ts` | libs/store | done | |
 | 服务角色写入之前的权限试探 | `src/storage/database/pg.ts` | libs/store | done | 用保存点代替抛错回滚 |
 | 签名 URL 令牌（下载、上传、渲染），作用域与对象绑定 | `src/internal/auth/`、`src/storage/object.ts` | libs/token | done | 使用类型化的声明，而非任意签名元数据 |
-| 租户级 URL 签名密钥（HS512、ES256），创建与轮换 | `src/internal/auth/jwks/` | libs/token、libs/store | done | 由 `libs/store/control` 同步轮换；退役密钥仍可验证 |
-| 在 `/.well-known/jwks.json` 公开 URL 签名密钥 | `src/app.ts`、`src/internal/database/tenant.ts` | apps/server | done | 公开非对称密钥（当前与退役）的公钥部分；对称密钥从不列出 |
+| 租户级 URL 签名密钥（HS512、ES256）：轮换、备用与提升 | `src/internal/auth/jwks/` | libs/token、libs/store | done | 由 `libs/store/control` 同步变更；备用与退役密钥都可验证。提升时指定备用密钥的 ID，与上游的交换相同 |
+| 在 `/.well-known/jwks.json` 公开 URL 签名密钥 | `src/app.ts`、`src/internal/database/tenant.ts` | apps/server | done | 公开非对称密钥（活动、备用与退役）的公钥部分；对称密钥从不列出 |
 | S3 凭证：静态、带声明的租户级凭证、会话令牌 | `src/http/plugins/signature-v4.ts`、`src/storage/protocols/s3/credentials/` | apps/server、libs/store | done | |
 | 管理 API 密钥 | `src/http/plugins/apikey.ts` | apps/server | done | |
 
@@ -255,7 +255,7 @@
 | 功能 | 上游源码 | gstor 模块 | 状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 租户增删改查 | `src/http/routes/admin/tenants.ts` | apps/server | done | |
-| JWKS 管理 | `src/http/routes/admin/jwks.ts` | apps/server | done | Bearer 验证密钥即租户的 `jwks` 字段，由 `UpdateTenant` 整体替换。URL 签名密钥支持列出与轮换；轮换取代上游的备用密钥与交换，因为退役密钥仍可验证 |
+| JWKS 管理 | `src/http/routes/admin/jwks.ts` | apps/server | done | Bearer 验证密钥即租户的 `jwks` 字段，由 `UpdateTenant` 整体替换。URL 签名密钥支持列出、轮换，以及先创建备用密钥再提升 |
 | S3 凭证增删改查（最多 50 个） | `src/http/routes/admin/s3.ts` | apps/server | done | |
 | 孤儿对象扫描与删除 | `src/http/routes/admin/objects.ts`、`src/storage/scanner/` | libs/storage、apps/server | done | 按键顺序一次合并版本流与后端列举，取代上游的两遍扫描；NDJSON 带 `done` 与 `error` 事件 |
 | 生命周期状态与控制 | `src/http/routes/admin/lifecycle.ts` | apps/server | done | `MaintenanceService.RunLifecycle` 最多唤醒 1000 个租户；单租户服务器同样提供。存储桶运行状态见 `GetBucketLifecycle` |

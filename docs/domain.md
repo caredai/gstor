@@ -27,7 +27,7 @@ Single-tenant deployments have one implicit tenant built from configuration, wit
 
 Each tenant also has:
 - **S3 credentials**: an access key, an encrypted secret key, a description and the JWT claims the credential acts with. A tenant can have at most 50.
-- **URL-signing keys**: at most one active key per tenant (HS512 or ES256). Rolling the key replaces it.
+- **URL-signing keys**: HS512 or ES256, each active, standby or retired. A tenant has at most one active key, which signs, and at most one standby key, which is published and verifies but signs nothing until it is promoted; retired keys verify the URLs they signed. Rolling makes a new key active at once; promoting the standby key retires the active one.
 
 ## 2. Bucket
 

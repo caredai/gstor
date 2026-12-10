@@ -286,7 +286,7 @@ func (s *Tenants) DeleteS3Credential(ctx context.Context, req *adminv1.DeleteS3C
 // asymmetric keys only, since a symmetric key has no public half.
 func signingKeyProto(k control.SigningKey) *adminv1.SigningKey {
 	out := adminv1.SigningKey_builder{
-		Kid: &k.JWK.Kid, Alg: &k.JWK.Alg, Active: &k.Active, CreateTime: timestamp(k.CreatedAt),
+		Kid: &k.JWK.Kid, Alg: &k.JWK.Alg, State: keyStateProto(k.State).Enum(), CreateTime: timestamp(k.CreatedAt),
 	}
 	if pub, err := token.PublicJWK(k.JWK); err == nil {
 		if b, err := json.Marshal(pub); err == nil {
@@ -322,4 +322,37 @@ func (s *Tenants) RollSigningKey(ctx context.Context, req *adminv1.RollSigningKe
 		return nil, err
 	}
 	return adminv1.RollSigningKeyResponse_builder{Key: signingKeyProto(k)}.Build(), nil
+}
+
+// CreateStandbySigningKey implements TenantService.
+func (s *Tenants) CreateStandbySigningKey(ctx context.Context, req *adminv1.CreateStandbySigningKeyRequest) (*adminv1.CreateStandbySigningKeyResponse, error) {
+	k, err := s.reg.CreateStandbySigningKey(ctx, req.GetTenantId(), req.GetAlg())
+	if err != nil {
+		return nil, err
+	}
+	return adminv1.CreateStandbySigningKeyResponse_builder{Key: signingKeyProto(k)}.Build(), nil
+}
+
+// PromoteSigningKey implements TenantService.
+func (s *Tenants) PromoteSigningKey(ctx context.Context, req *adminv1.PromoteSigningKeyRequest) (*adminv1.PromoteSigningKeyResponse, error) {
+	k, ok, err := s.reg.PromoteSigningKey(ctx, req.GetTenantId(), req.GetKid(), RetiredKeys)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, connect.NewError(connect.CodeNotFound, "standby signing key "+req.GetKid()+" not found")
+	}
+	return adminv1.PromoteSigningKeyResponse_builder{Key: signingKeyProto(k)}.Build(), nil
+}
+
+func keyStateProto(s control.KeyState) adminv1.SigningKeyState {
+	switch s {
+	case control.KeyActive:
+		return adminv1.SigningKeyState_SIGNING_KEY_STATE_ACTIVE
+	case control.KeyStandby:
+		return adminv1.SigningKeyState_SIGNING_KEY_STATE_STANDBY
+	case control.KeyRetired:
+		return adminv1.SigningKeyState_SIGNING_KEY_STATE_RETIRED
+	}
+	return adminv1.SigningKeyState_SIGNING_KEY_STATE_UNSPECIFIED
 }

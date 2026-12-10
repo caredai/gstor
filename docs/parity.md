@@ -90,8 +90,8 @@
 | RLS scope: role, claims, headers, method, path, operation | `src/internal/database/postgres/scope.ts` | libs/store | done | |
 | Permission probe before service-role writes | `src/storage/database/pg.ts` | libs/store | done | Savepoint instead of a thrown rollback |
 | Signed URL tokens (download, upload, render), scope and object binding | `src/internal/auth/`, `src/storage/object.ts` | libs/token | done | Typed claims instead of arbitrary signed metadata |
-| Per-tenant URL-signing keys (HS512, ES256), create and roll | `src/internal/auth/jwks/` | libs/token, libs/store | done | Rolled synchronously by `libs/store/control`; retired keys still verify |
-| Public URL-signing keys at `/.well-known/jwks.json` | `src/app.ts`, `src/internal/database/tenant.ts` | apps/server | done | Public parts of the asymmetric keys, active and retired; symmetric keys are never listed |
+| Per-tenant URL-signing keys (HS512, ES256): roll, standby and promotion | `src/internal/auth/jwks/` | libs/token, libs/store | done | Changed synchronously by `libs/store/control`; standby and retired keys verify. Promotion takes the standby key's ID, like upstream's swap |
+| Public URL-signing keys at `/.well-known/jwks.json` | `src/app.ts`, `src/internal/database/tenant.ts` | apps/server | done | Public parts of the asymmetric keys, active, standby and retired; symmetric keys are never listed |
 | S3 credentials: static, per-tenant with claims, session token | `src/http/plugins/signature-v4.ts`, `src/storage/protocols/s3/credentials/` | apps/server, libs/store | done | |
 | Admin API keys | `src/http/plugins/apikey.ts` | apps/server | done | |
 
@@ -255,7 +255,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Feature | Upstream source | gstor module | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | Tenants CRUD | `src/http/routes/admin/tenants.ts` | apps/server | done | |
-| JWKS management | `src/http/routes/admin/jwks.ts` | apps/server | done | Bearer-verification keys are the tenant's `jwks`, replaced whole by `UpdateTenant`. URL-signing keys are listed and rolled; a roll replaces upstream's standby key and swap, since retired keys keep verifying |
+| JWKS management | `src/http/routes/admin/jwks.ts` | apps/server | done | Bearer-verification keys are the tenant's `jwks`, replaced whole by `UpdateTenant`. URL-signing keys are listed, rolled, and staged as a standby key then promoted |
 | S3 credentials CRUD (max 50) | `src/http/routes/admin/s3.ts` | apps/server | done | |
 | Orphan object scan and delete | `src/http/routes/admin/objects.ts`, `src/storage/scanner/` | libs/storage, apps/server | done | One merge of the version stream and the backend listing in key order instead of upstream's two passes; NDJSON with `done` and `error` events |
 | Lifecycle status and control | `src/http/routes/admin/lifecycle.ts` | apps/server | done | `MaintenanceService.RunLifecycle` wakes up to 1000 tenants; also on single-tenant servers. Bucket run state is in `GetBucketLifecycle` |

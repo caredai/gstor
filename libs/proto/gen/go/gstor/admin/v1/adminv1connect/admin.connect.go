@@ -52,6 +52,12 @@ const (
 	// TenantServiceRollSigningKeyProcedure is the procedure name of the TenantService's RollSigningKey
 	// RPC.
 	TenantServiceRollSigningKeyProcedure = "/gstor.admin.v1.TenantService/RollSigningKey"
+	// TenantServiceCreateStandbySigningKeyProcedure is the procedure name of the TenantService's
+	// CreateStandbySigningKey RPC.
+	TenantServiceCreateStandbySigningKeyProcedure = "/gstor.admin.v1.TenantService/CreateStandbySigningKey"
+	// TenantServicePromoteSigningKeyProcedure is the procedure name of the TenantService's
+	// PromoteSigningKey RPC.
+	TenantServicePromoteSigningKeyProcedure = "/gstor.admin.v1.TenantService/PromoteSigningKey"
 )
 
 var (
@@ -132,6 +138,20 @@ var (
 			Procedure:  TenantServiceRollSigningKeyProcedure,
 		}
 	})
+	tenantServiceCreateStandbySigningKeySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_gstor_admin_v1_admin_proto.Services().ByName("TenantService").Methods().ByName("CreateStandbySigningKey"),
+			Procedure:  TenantServiceCreateStandbySigningKeyProcedure,
+		}
+	})
+	tenantServicePromoteSigningKeySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_gstor_admin_v1_admin_proto.Services().ByName("TenantService").Methods().ByName("PromoteSigningKey"),
+			Procedure:  TenantServicePromoteSigningKeyProcedure,
+		}
+	})
 )
 
 // TenantServiceClient is a client for the gstor.admin.v1.TenantService service.
@@ -157,8 +177,17 @@ type TenantServiceClient interface {
 	// Lists a tenant's URL-signing keys, public parts only.
 	ListSigningKeys(context.Context, *v1.ListSigningKeysRequest) (*v1.ListSigningKeysResponse, error)
 	// Creates a new active URL-signing key and retires the previous one,
-	// which still verifies the URLs it signed.
+	// which still verifies the URLs it signed. The new key signs at once, so
+	// verifiers caching the published keys may not know it yet; a standby
+	// key and PromoteSigningKey avoid that.
 	RollSigningKey(context.Context, *v1.RollSigningKeyRequest) (*v1.RollSigningKeyResponse, error)
+	// Creates a standby URL-signing key, replacing an existing standby key.
+	// It is published and verifies at once, but signs nothing until it is
+	// promoted.
+	CreateStandbySigningKey(context.Context, *v1.CreateStandbySigningKeyRequest) (*v1.CreateStandbySigningKeyResponse, error)
+	// Makes the standby key the active one and retires the previous active
+	// key, which still verifies the URLs it signed.
+	PromoteSigningKey(context.Context, *v1.PromoteSigningKeyRequest) (*v1.PromoteSigningKeyResponse, error)
 }
 
 // NewTenantServiceClient constructs a client for the gstor.admin.v1.TenantService service. Multiple
@@ -190,8 +219,17 @@ type TenantServiceHandler interface {
 	// Lists a tenant's URL-signing keys, public parts only.
 	ListSigningKeys(context.Context, *v1.ListSigningKeysRequest) (*v1.ListSigningKeysResponse, error)
 	// Creates a new active URL-signing key and retires the previous one,
-	// which still verifies the URLs it signed.
+	// which still verifies the URLs it signed. The new key signs at once, so
+	// verifiers caching the published keys may not know it yet; a standby
+	// key and PromoteSigningKey avoid that.
 	RollSigningKey(context.Context, *v1.RollSigningKeyRequest) (*v1.RollSigningKeyResponse, error)
+	// Creates a standby URL-signing key, replacing an existing standby key.
+	// It is published and verifies at once, but signs nothing until it is
+	// promoted.
+	CreateStandbySigningKey(context.Context, *v1.CreateStandbySigningKeyRequest) (*v1.CreateStandbySigningKeyResponse, error)
+	// Makes the standby key the active one and retires the previous active
+	// key, which still verifies the URLs it signed.
+	PromoteSigningKey(context.Context, *v1.PromoteSigningKeyRequest) (*v1.PromoteSigningKeyResponse, error)
 }
 
 // RegisterTenantServiceHandler registers svc as the gstor.admin.v1.TenantService implementation on
@@ -209,6 +247,8 @@ func RegisterTenantServiceHandler(server *connect.Server, svc TenantServiceHandl
 		connect.Method{Spec: tenantServiceDeleteS3CredentialSpec(), Handler: adapter.deleteS3Credential},
 		connect.Method{Spec: tenantServiceListSigningKeysSpec(), Handler: adapter.listSigningKeys},
 		connect.Method{Spec: tenantServiceRollSigningKeySpec(), Handler: adapter.rollSigningKey},
+		connect.Method{Spec: tenantServiceCreateStandbySigningKeySpec(), Handler: adapter.createStandbySigningKey},
+		connect.Method{Spec: tenantServicePromoteSigningKeySpec(), Handler: adapter.promoteSigningKey},
 	)
 }
 
@@ -253,6 +293,14 @@ func (UnimplementedTenantServiceHandler) ListSigningKeys(context.Context, *v1.Li
 
 func (UnimplementedTenantServiceHandler) RollSigningKey(context.Context, *v1.RollSigningKeyRequest) (*v1.RollSigningKeyResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.admin.v1.TenantService.RollSigningKey is not implemented")
+}
+
+func (UnimplementedTenantServiceHandler) CreateStandbySigningKey(context.Context, *v1.CreateStandbySigningKeyRequest) (*v1.CreateStandbySigningKeyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.admin.v1.TenantService.CreateStandbySigningKey is not implemented")
+}
+
+func (UnimplementedTenantServiceHandler) PromoteSigningKey(context.Context, *v1.PromoteSigningKeyRequest) (*v1.PromoteSigningKeyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "gstor.admin.v1.TenantService.PromoteSigningKey is not implemented")
 }
 
 type tenantServiceClient struct {
@@ -334,6 +382,22 @@ func (c *tenantServiceClient) ListSigningKeys(ctx context.Context, req *v1.ListS
 func (c *tenantServiceClient) RollSigningKey(ctx context.Context, req *v1.RollSigningKeyRequest) (*v1.RollSigningKeyResponse, error) {
 	var res v1.RollSigningKeyResponse
 	if err := c.client.CallUnary(ctx, tenantServiceRollSigningKeySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *tenantServiceClient) CreateStandbySigningKey(ctx context.Context, req *v1.CreateStandbySigningKeyRequest) (*v1.CreateStandbySigningKeyResponse, error) {
+	var res v1.CreateStandbySigningKeyResponse
+	if err := c.client.CallUnary(ctx, tenantServiceCreateStandbySigningKeySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *tenantServiceClient) PromoteSigningKey(ctx context.Context, req *v1.PromoteSigningKeyRequest) (*v1.PromoteSigningKeyResponse, error) {
+	var res v1.PromoteSigningKeyResponse
+	if err := c.client.CallUnary(ctx, tenantServicePromoteSigningKeySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -455,6 +519,30 @@ func (h tenantServiceHandler) rollSigningKey(ctx context.Context, _ connect.Spec
 		return err
 	}
 	res, err := h.svc.RollSigningKey(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h tenantServiceHandler) createStandbySigningKey(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateStandbySigningKeyRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateStandbySigningKey(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h tenantServiceHandler) promoteSigningKey(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PromoteSigningKeyRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PromoteSigningKey(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/caredai/gstor/apps/server/internal/app"
 	"github.com/caredai/gstor/apps/server/internal/config"
 	"github.com/caredai/gstor/libs/backend/s3test"
+	"github.com/caredai/gstor/libs/core"
 	"github.com/caredai/gstor/libs/store/pgtest"
 	"github.com/caredai/gstor/libs/token"
 )
@@ -512,6 +513,72 @@ func TestMultiTenant(t *testing.T) {
 	}
 	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=600" {
 		t.Errorf("jwks Cache-Control = %q", got)
+	}
+
+	// source: src/test/tenant-jwks.test.ts:1375
+	// source: src/test/tenant-jwks.test.ts:1432
+	// source: src/test/tenant-jwks.test.ts:1552
+	// A standby key is published before it signs; promoted, it signs new
+	// URLs while the old ones still verify.
+	sign := func() (signedURL, kid string) {
+		t.Helper()
+		var out struct {
+			URLs []struct {
+				SignedURL string `json:"signed_url"`
+			} `json:"urls"`
+		}
+		b, _ := json.Marshal(map[string]any{"objects": []map[string]any{{"name": "k.txt"}}, "expires_in": 600})
+		resp, body := svc.do("POST", "/v1/buckets/b/objects:sign", bytes.NewReader(b), map[string]string{"X-Forwarded-Host": "acme.storage.example", "Content-Type": "application/json"})
+		if err := json.Unmarshal([]byte(body), &out); err != nil || resp.StatusCode != http.StatusOK || len(out.URLs) != 1 {
+			t.Fatalf("sign = %d %s", resp.StatusCode, body)
+		}
+		u, err := url.Parse(out.URLs[0].SignedURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		header, _, _ := strings.Cut(u.Query().Get("token"), ".")
+		raw, err := base64.RawURLEncoding.DecodeString(header)
+		var h struct {
+			Kid string `json:"kid"`
+		}
+		if err != nil || json.Unmarshal(raw, &h) != nil {
+			t.Fatalf("token header %q: %v", header, err)
+		}
+		return out.URLs[0].SignedURL, h.Kid
+	}
+	var standby struct {
+		Key struct {
+			Kid   string `json:"kid"`
+			State string `json:"state"`
+		} `json:"key"`
+	}
+	if code := adm.json("POST", "/v1/tenants/acme/signing_keys:standby", map[string]any{"alg": "ES256"}, &standby); code != http.StatusOK ||
+		standby.Key.State != "SIGNING_KEY_STATE_STANDBY" {
+		t.Fatalf("create standby key = %d %+v", code, standby)
+	}
+	before, kid := sign()
+	if kid == standby.Key.Kid {
+		t.Errorf("a standby key signed a URL")
+	}
+	_, body = (&client{t: t, base: ps.URL}).do("GET", "/.well-known/jwks.json", nil, host)
+	if !strings.Contains(body, standby.Key.Kid) {
+		t.Errorf("jwks = %s, want the standby key %s", body, standby.Key.Kid)
+	}
+	if code := adm.json("POST", "/v1/tenants/acme/signing_keys/"+core.NewUUID()+":promote", map[string]any{}, nil); code != http.StatusNotFound {
+		t.Errorf("promote an unknown key = %d, want 404", code)
+	}
+	if code := adm.json("POST", "/v1/tenants/acme/signing_keys/"+standby.Key.Kid+":promote", map[string]any{}, &standby); code != http.StatusOK ||
+		standby.Key.State != "SIGNING_KEY_STATE_ACTIVE" {
+		t.Fatalf("promote = %d %+v", code, standby)
+	}
+	after, kid := sign()
+	if kid != standby.Key.Kid {
+		t.Errorf("signed with %s, want the promoted key %s", kid, standby.Key.Kid)
+	}
+	for _, u := range []string{before, after} {
+		if resp, body := (&client{t: t, base: ps.URL}).do("GET", u, nil, host); resp.StatusCode != http.StatusOK || body != "multi" {
+			t.Errorf("signed download = %d %q", resp.StatusCode, body)
+		}
 	}
 	// source: src/test/iceberg.test.ts:40
 	if resp, body := svc.do("GET", "/iceberg/bucket", nil, host); resp.StatusCode != http.StatusForbidden || !strings.Contains(body, "FeatureNotEnabled") {

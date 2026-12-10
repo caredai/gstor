@@ -89,7 +89,8 @@ type Auth struct {
 	JWKS               []byte
 	ServiceKey         string
 	TenantBoundIssuers []string
-	// SigningKeys verify signed URLs: the active key and the retired ones.
+	// SigningKeys verify signed URLs: the active key, the standby one and
+	// the retired ones.
 	SigningKeys []token.JWK
 	// ActiveKey signs URLs; nil signs with the JWT secret.
 	ActiveKey *token.JWK
@@ -252,7 +253,7 @@ func (m *Multi) load(ctx context.Context, id string, pool *pgxpool.Pool) (*Tenan
 	}
 	for _, k := range keys {
 		a.SigningKeys = append(a.SigningKeys, k.JWK)
-		if k.Active {
+		if k.State == control.KeyActive {
 			a.ActiveKey = &k.JWK
 		}
 	}

@@ -1175,6 +1175,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/gstor.admin.v1.ListSigningKeysResponse'
+  /v1/tenants/{tenant_id}/signing_keys/{kid}:promote:
+    post:
+      tags:
+        - TenantService
+      summary: PromoteSigningKey
+      description: |-
+        Makes the standby key the active one and retires the previous active
+         key, which still verifies the URLs it signed.
+      operationId: gstor.admin.v1.TenantService.PromoteSigningKey
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+        - name: kid
+          in: path
+          description: The ID of the tenant's standby key.
+          required: true
+          schema:
+            type: string
+            title: kid
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.PromoteSigningKeyResponse'
   /v1/tenants/{tenant_id}/signing_keys:roll:
     post:
       tags:
@@ -1182,7 +1215,9 @@ paths:
       summary: RollSigningKey
       description: |-
         Creates a new active URL-signing key and retires the previous one,
-         which still verifies the URLs it signed.
+         which still verifies the URLs it signed. The new key signs at once, so
+         verifiers caching the published keys may not know it yet; a standby
+         key and PromoteSigningKey avoid that.
       operationId: gstor.admin.v1.TenantService.RollSigningKey
       parameters:
         - name: tenant_id
@@ -1219,6 +1254,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/gstor.admin.v1.RollSigningKeyResponse'
+  /v1/tenants/{tenant_id}/signing_keys:standby:
+    post:
+      tags:
+        - TenantService
+      summary: CreateStandbySigningKey
+      description: |-
+        Creates a standby URL-signing key, replacing an existing standby key.
+         It is published and verifies at once, but signs nothing until it is
+         promoted.
+      operationId: gstor.admin.v1.TenantService.CreateStandbySigningKey
+      parameters:
+        - name: tenant_id
+          in: path
+          description: The tenant ID.
+          required: true
+          schema:
+            type: string
+            title: tenant_id
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                alg:
+                  type: string
+                  title: alg
+                  enum:
+                    - HS512
+                    - ES256
+                  description: HS512 or ES256.
+              title: CreateStandbySigningKeyRequest
+              required:
+                - alg
+              additionalProperties: false
+              description: CreateStandbySigningKeyRequest is the request of CreateStandbySigningKey.
+        required: true
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/gstor.admin.v1.CreateStandbySigningKeyResponse'
   /v1/tenants/{tenant_id}:migrate:
     post:
       tags:
@@ -1350,6 +1430,40 @@ components:
       title: CreateS3CredentialResponse
       additionalProperties: false
       description: CreateS3CredentialResponse is the response of CreateS3Credential.
+    gstor.admin.v1.CreateStandbySigningKeyRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+        alg:
+          type: string
+          title: alg
+          enum:
+            - HS512
+            - ES256
+          description: HS512 or ES256.
+      title: CreateStandbySigningKeyRequest
+      required:
+        - tenant_id
+        - alg
+      additionalProperties: false
+      description: CreateStandbySigningKeyRequest is the request of CreateStandbySigningKey.
+    gstor.admin.v1.CreateStandbySigningKeyResponse:
+      type: object
+      properties:
+        key:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.SigningKey'
+          title: key
+          description: The new standby key.
+      title: CreateStandbySigningKeyResponse
+      additionalProperties: false
+      description: |-
+        CreateStandbySigningKeyResponse is the response of
+         CreateStandbySigningKey.
     gstor.admin.v1.DeleteS3CredentialRequest:
       type: object
       properties:
@@ -1661,6 +1775,36 @@ components:
         - MIGRATION_STATUS_FAILED
         - MIGRATION_STATUS_FAILED_STALE
       description: MigrationStatus is the outcome of a tenant's last migration.
+    gstor.admin.v1.PromoteSigningKeyRequest:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          title: tenant_id
+          minLength: 1
+          description: The tenant ID.
+        kid:
+          type: string
+          title: kid
+          format: uuid
+          description: The ID of the tenant's standby key.
+      title: PromoteSigningKeyRequest
+      required:
+        - tenant_id
+        - kid
+      additionalProperties: false
+      description: PromoteSigningKeyRequest is the request of PromoteSigningKey.
+    gstor.admin.v1.PromoteSigningKeyResponse:
+      type: object
+      properties:
+        key:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.SigningKey'
+          title: key
+          description: The promoted key, now active.
+      title: PromoteSigningKeyResponse
+      additionalProperties: false
+      description: PromoteSigningKeyResponse is the response of PromoteSigningKey.
     gstor.admin.v1.PutTenantRequest:
       type: object
       properties:
@@ -1914,10 +2058,11 @@ components:
           type: string
           title: alg
           description: HS512 or ES256.
-        active:
-          type: boolean
-          title: active
-          description: Whether the key signs new URLs.
+        state:
+          allOf:
+            - $ref: '#/components/schemas/gstor.admin.v1.SigningKeyState'
+          title: state
+          description: Whether the key signs, waits to sign or only verifies.
         public_jwk:
           allOf:
             - $ref: '#/components/schemas/google.protobuf.Struct'
@@ -1931,6 +2076,17 @@ components:
       title: SigningKey
       additionalProperties: false
       description: SigningKey is the public part of a URL-signing key.
+    gstor.admin.v1.SigningKeyState:
+      type: string
+      title: SigningKeyState
+      enum:
+        - SIGNING_KEY_STATE_UNSPECIFIED
+        - SIGNING_KEY_STATE_ACTIVE
+        - SIGNING_KEY_STATE_STANDBY
+        - SIGNING_KEY_STATE_RETIRED
+      description: |-
+        SigningKeyState is the stage of a URL-signing key. Every state verifies
+         signed URLs.
     gstor.admin.v1.Tenant:
       type: object
       properties:
