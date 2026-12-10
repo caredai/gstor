@@ -225,6 +225,11 @@ func InvalidMimeType(mimeType string) *Error {
 	return newErr(CodeInvalidMimeType, http.StatusUnsupportedMediaType, "mime type "+mimeType+" is not supported")
 }
 
+// InvalidContentType reports a malformed Content-Type header.
+func InvalidContentType() *Error {
+	return newErr(CodeInvalidMimeType, http.StatusUnsupportedMediaType, "Invalid Content-Type header")
+}
+
 // InvalidRange reports an unsatisfiable Range header.
 func InvalidRange() *Error {
 	return newErr(CodeInvalidRange, http.StatusBadRequest, "invalid range provided")

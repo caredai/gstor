@@ -23,6 +23,9 @@ const maxFormFields = 10
 // counts the form framing.
 func parseUpload(r *http.Request, u *storage.UploadRequest) error {
 	u.XRobotsTag = r.Header.Get("X-Robots-Tag")
+	if v := r.Header.Get("Content-Type"); v != "" && !media.ValidMediaType(v) {
+		return core.InvalidContentType()
+	}
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if mediaType == "multipart/form-data" {
 		return parseForm(r, u)

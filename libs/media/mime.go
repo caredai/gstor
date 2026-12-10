@@ -149,6 +149,13 @@ func parseMediaType(s string, allowWildcard bool) (string, bool) {
 	return typ + "/" + sub, true
 }
 
+// ValidMediaType reports whether s is a well-formed Content-Type value: a
+// type/subtype of tokens with optional parameters (RFC 9110 section 8.3.1).
+func ValidMediaType(s string) bool {
+	_, ok := parseMediaType(s, false)
+	return ok
+}
+
 // NormalizeAllowedMimeTypes validates a bucket's allow-list and reduces each
 // entry to the lowercased type/subtype that uploads are compared with,
 // dropping duplicates. Entries may use a "*" subtype.

@@ -277,3 +277,20 @@ func TestCheckXRobotsTag(t *testing.T) {
 		}
 	}
 }
+
+// source: src/test/object.test.ts:1004
+// source: src/test/object.test.ts:1029
+func TestValidMediaType(t *testing.T) {
+	for in, want := range map[string]bool{
+		"image/png":                       true,
+		"text/plain; charset=utf-8":       true,
+		"multipart/form-data; boundary=x": true,
+		"thisisnotarealmimetype":          false,
+		"image/\tjpg":                     false,
+		"/png":                            false,
+	} {
+		if got := ValidMediaType(in); got != want {
+			t.Errorf("ValidMediaType(%q) = %v, want = %v", in, got, want)
+		}
+	}
+}
