@@ -104,6 +104,10 @@ type Config struct {
 	UploadSignedURLExpiration time.Duration `koanf:"upload_signed_url_expiration"`
 	UploadLockTimeout         time.Duration `koanf:"upload_lock_timeout"`
 
+	// RequestHardLimitsEnabled caps the keys of one delete-many request at
+	// the tenant's delete_objects_limit.
+	RequestHardLimitsEnabled bool `koanf:"request_hard_limits_enabled"`
+
 	// Download response caching: the request headers that carry the
 	// client's cached ETag, and the s-maxage, stale-while-revalidate and
 	// stale-if-error directives in seconds (0 disables each).

@@ -129,6 +129,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts Optio
 		Backend: a.backend,
 		Storage: storage.Config{
 			UploadFileSizeLimit: cfg.UploadFileSizeLimit,
+			HardLimits:          cfg.RequestHardLimitsEnabled,
 			LockTimeout:         cfg.UploadLockTimeout,
 			ResumablePartSize:   cfg.TUSPartSize,
 			Logger:              logger,

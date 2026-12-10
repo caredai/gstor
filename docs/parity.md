@@ -65,7 +65,7 @@
 | Content-Encoding validation and normalization | `src/storage/validators/content-encoding.ts` | libs/media | done | |
 | X-Robots-Tag validation | `src/storage/validators/x-robots-tag.ts` | libs/media | done | `unavailable_after` accepts a fixed set of date layouts instead of JavaScript's `Date` parser |
 | User metadata: base64 JSON header, 1 MiB cap | `src/storage/uploader.ts` | libs/media | done | |
-| Delete-many limit (default 1000, per tenant) | `src/storage/limits.ts` | libs/core | done | |
+| Delete-many limit (default 1000, per tenant) | `src/storage/limits.ts` | libs/core | done | Enforced only with `request_hard_limits_enabled`, like `REQUEST_HARD_LIMITS_ENABLED` |
 
 ### 1.3 Tenancy
 
@@ -221,6 +221,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Database | `DATABASE_URL`, `DATABASE_MAX_CONNECTIONS`, `DATABASE_STATEMENT_TIMEOUT`, `DB_*_ROLE` | `GSTOR_DATABASE_*` |
 | Control database | `DATABASE_MULTITENANT_URL` | `GSTOR_CONTROL_DATABASE_*` |
 | Upload | `UPLOAD_FILE_SIZE_LIMIT`, `UPLOAD_SIGNED_URL_EXPIRATION_TIME` | `GSTOR_UPLOAD_*` |
+| Request limits | `REQUEST_HARD_LIMITS_ENABLED` | `GSTOR_REQUEST_HARD_LIMITS_ENABLED` |
 | TUS | `TUS_URL_PATH`, `TUS_PART_SIZE`, `TUS_URL_EXPIRY_MS`, `TUS_MAX_CONCURRENT_UPLOADS` | `GSTOR_TUS_*` |
 | S3 protocol | `S3_PROTOCOL_ENABLED`, `S3_PROTOCOL_PREFIX`, `S3_PROTOCOL_ENFORCE_REGION`, `S3_PROTOCOL_ACCESS_KEY_ID` | `GSTOR_S3_*` |
 | Backend | `STORAGE_BACKEND`, `STORAGE_S3_*`, `STORAGE_FILE_BACKEND_PATH` | `GSTOR_BACKEND_*` |

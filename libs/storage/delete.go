@@ -36,13 +36,15 @@ func (s *Service) Delete(ctx context.Context, bucketID string, target DeleteTarg
 }
 
 // DeleteMany deletes keys and versions, skipping those that are missing or
-// that the caller may not delete. It returns what it deleted.
+// that the caller may not delete. It returns what it deleted. With
+// Config.HardLimits, more keys than the tenant's DeleteObjectsLimit are
+// refused.
 func (s *Service) DeleteMany(ctx context.Context, bucketID string, targets []DeleteTarget, ownerID string) ([]Deleted, error) {
 	limit := s.tenant.Features.DeleteObjectsLimit
 	if limit <= 0 {
 		limit = core.DefaultDeleteObjectsLimit
 	}
-	if len(targets) > limit {
+	if s.cfg.HardLimits && len(targets) > limit {
 		return nil, core.InvalidRequest("At most " + strconv.Itoa(limit) + " objects can be deleted per request.")
 	}
 	var out []Deleted

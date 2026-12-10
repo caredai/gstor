@@ -26,6 +26,9 @@ type Config struct {
 	// UploadFileSizeLimit caps every standard upload when positive, below
 	// the tenant's limit.
 	UploadFileSizeLimit int64
+	// HardLimits caps the keys of one DeleteMany at the tenant's
+	// DeleteObjectsLimit.
+	HardLimits bool
 	// LockTimeout bounds advisory lock waits; zero means
 	// DefaultLockTimeout.
 	LockTimeout time.Duration

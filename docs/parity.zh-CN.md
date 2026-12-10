@@ -65,7 +65,7 @@
 | Content-Encoding 校验与归一化 | `src/storage/validators/content-encoding.ts` | libs/media | done | |
 | X-Robots-Tag 校验 | `src/storage/validators/x-robots-tag.ts` | libs/media | done | `unavailable_after` 只接受一组固定的日期格式，而非 JavaScript `Date` 解析器能解析的所有格式 |
 | 用户元数据：base64 编码的 JSON 请求头，上限 1 MiB | `src/storage/uploader.ts` | libs/media | done | |
-| 批量删除上限（默认 1000，可按租户设置） | `src/storage/limits.ts` | libs/core | done | |
+| 批量删除上限（默认 1000，可按租户设置） | `src/storage/limits.ts` | libs/core | done | 仅在启用 `request_hard_limits_enabled` 时执行，与 `REQUEST_HARD_LIMITS_ENABLED` 相同 |
 
 ### 1.3 租户
 
@@ -221,6 +221,7 @@
 | 数据库 | `DATABASE_URL`、`DATABASE_MAX_CONNECTIONS`、`DATABASE_STATEMENT_TIMEOUT`、`DB_*_ROLE` | `GSTOR_DATABASE_*` |
 | 控制数据库 | `DATABASE_MULTITENANT_URL` | `GSTOR_CONTROL_DATABASE_*` |
 | 上传 | `UPLOAD_FILE_SIZE_LIMIT`、`UPLOAD_SIGNED_URL_EXPIRATION_TIME` | `GSTOR_UPLOAD_*` |
+| 请求上限 | `REQUEST_HARD_LIMITS_ENABLED` | `GSTOR_REQUEST_HARD_LIMITS_ENABLED` |
 | TUS | `TUS_URL_PATH`、`TUS_PART_SIZE`、`TUS_URL_EXPIRY_MS`、`TUS_MAX_CONCURRENT_UPLOADS` | `GSTOR_TUS_*` |
 | S3 协议 | `S3_PROTOCOL_ENABLED`、`S3_PROTOCOL_PREFIX`、`S3_PROTOCOL_ENFORCE_REGION`、`S3_PROTOCOL_ACCESS_KEY_ID` | `GSTOR_S3_*` |
 | 后端 | `STORAGE_BACKEND`、`STORAGE_S3_*`、`STORAGE_FILE_BACKEND_PATH` | `GSTOR_BACKEND_*` |

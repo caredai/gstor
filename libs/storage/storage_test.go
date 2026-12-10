@@ -366,8 +366,17 @@ func TestDeleteUnversioned(t *testing.T) {
 	if got := e.rows("b"); got != "" {
 		t.Errorf("rows = %q, want none", got)
 	}
+	// source: src/test/object.test.ts:2423
 	many := make([]storage.DeleteTarget, core.DefaultDeleteObjectsLimit+1)
-	_, err = e.svc.DeleteMany(ctx, "b", many, "")
+	for i := range many {
+		many[i].Name = fmt.Sprintf("missing-%d", i)
+	}
+	if res, err := e.svc.DeleteMany(ctx, "b", many, ""); err != nil || len(res) != 0 {
+		t.Errorf("DeleteMany(over the limit, no hard limits) = %v, %v, want nothing deleted", res, err)
+	}
+	hard := storage.New(e.store.Scoped(core.Scope{Principal: core.Principal{Role: core.RoleAuthenticated, Sub: "u1"}}), e.backend,
+		core.Tenant{ID: tenant, Features: core.Features{ObjectVersioning: true}}, storage.Config{HardLimits: true})
+	_, err = hard.DeleteMany(ctx, "b", many, "")
 	wantCode(t, err, core.CodeInvalidRequest)
 }
 
