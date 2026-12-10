@@ -16,7 +16,7 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | 3. 基础设施 | `store`（模式、RLS 作用域、版本化写入、列举、租户注册表、迁移）、`backend`（S3、文件）、`jobs`、`webhooks`、`proto` | 已完成 |
 | 4. 服务器 | 管理 API、对象数据平面、渲染、S3、TUS、管理后台 API、多租户、生命周期调度器、遥测 | 已完成 |
 | 5. 分析与向量 | Iceberg REST 目录代理、分片、向量存储桶（S3 Vectors、pgvector） | 已完成 |
-| 6. 超越对齐 | 针对 AWS SDK 的一致性测试套件、性能优化、部署产物 | 计划中 |
+| 6. 超越对齐 | 针对 AWS SDK 的一致性测试套件、性能优化、部署产物 | 进行中 |
 
 ## 第 1 阶段状态
 
@@ -86,3 +86,14 @@ gstor 自底向上构建。当一个阶段涵盖的所有条目在 [parity.zh-CN
 | 分析存储桶与 Iceberg REST 目录代理，`/iceberg` 路由 | done |
 | 仓库与索引分片、槽位回收 | done |
 | 经 S3 协议访问 Iceberg 表数据 | done |
+
+## 第 6 阶段状态
+
+第 6 阶段没有对应的对齐条目，保持开放以继续超越对齐的工作。
+
+| 范围 | 状态 |
+| :--- | :--- |
+| 服务器镜像、Docker Compose 部署栈、`gstor health` | done |
+| 基于 RustFS 的一致性测试：AWS SDK for Go v2（对象、列举、分片上传、预签名 URL）、TUS 可续传上传、Iceberg 表数据 | done |
+| SigV4 与对象数据面的基准测试（[测试 §5](testing.zh-CN.md#5-基准测试)） | done |
+| 基于基准测试结果的后续性能优化 | open |

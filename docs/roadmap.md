@@ -16,7 +16,7 @@ gstor is built bottom-up. A phase is complete when every item it covers is `done
 | 3. Infrastructure | `store` (schema, RLS scope, versioned writes, listing, tenant registry, migrations), `backend` (S3, file), `jobs`, `webhooks`, `proto` | done |
 | 4. Server | Management API, object data plane, render, S3, TUS, admin API, multi-tenancy, lifecycle scheduler, telemetry | done |
 | 5. Analytics and vectors | Iceberg REST catalog proxy, sharding, vector buckets (S3 Vectors, pgvector) | done |
-| 6. Beyond parity | Conformance suites against AWS SDKs, performance work, deployment artifacts | planned |
+| 6. Beyond parity | Conformance suites against AWS SDKs, performance work, deployment artifacts | in progress |
 
 ## Phase 1 status
 
@@ -86,3 +86,14 @@ Integration tests run against PostgreSQL and RustFS containers.
 | Analytics buckets and the Iceberg REST catalog proxy, `/iceberg` routes | done |
 | Warehouse and index sharding, slot reclamation | done |
 | Iceberg table data over the S3 protocol | done |
+
+## Phase 6 status
+
+Phase 6 has no parity rows; it stays open for further work beyond parity.
+
+| Area | Status |
+| :--- | :--- |
+| Server image, Docker Compose stack, `gstor health` | done |
+| Conformance on RustFS: AWS SDK for Go v2 (objects, listing, multipart, presigned URLs), TUS resumable uploads, Iceberg table data | done |
+| Benchmarks of SigV4 and the object data plane ([testing §5](testing.md#5-benchmarks)) | done |
+| Further performance work driven by the benchmarks | open |
