@@ -640,6 +640,7 @@ func TestMultiTenant(t *testing.T) {
 	}
 }
 
+// source: src/test/cdn.test.ts
 func TestCDNPurge(t *testing.T) {
 	if srv == nil {
 		t.Skip("no PostgreSQL server (Docker unavailable or -short)")
@@ -669,6 +670,7 @@ func TestCDNPurge(t *testing.T) {
 	defer hs.Close()
 	svc := &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "service_role"})}
 	user := &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "authenticated", "sub": "u"})}
+	anon := &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "anon"})}
 
 	tests := []struct {
 		c    *client
@@ -677,9 +679,14 @@ func TestCDNPurge(t *testing.T) {
 		want string
 	}{
 		{svc, "/v1/cdn/", http.StatusOK, `/purge {"type":"tenant","tenant":{"ref":"storage-single-tenant"}}`},
+		{svc, "/v1/cdn/?transformations=true", http.StatusOK, `/purge {"type":"tenant-transforms","tenant":{"ref":"storage-single-tenant"}}`},
+		{svc, "/v1/cdn/b", http.StatusOK, `/purge {"type":"bucket","tenant":{"ref":"storage-single-tenant"},"bucketId":"b"}`},
 		{svc, "/v1/cdn/b?transformations=true", http.StatusOK, `/purge {"type":"bucket-transforms","tenant":{"ref":"storage-single-tenant"},"bucketId":"b"}`},
 		{svc, "/v1/cdn/b/a/k.png", http.StatusOK, `/purge {"type":"object","tenant":{"ref":"storage-single-tenant"},"bucketId":"b","objectName":"a/k.png"}`},
-		{user, "/v1/cdn/b", http.StatusForbidden, ""},
+		{svc, "/v1/cdn/b/k.png?transformations=true", http.StatusOK, `/purge {"type":"object-transforms","tenant":{"ref":"storage-single-tenant"},"bucketId":"b","objectName":"k.png"}`},
+		{user, "/v1/cdn/b/test-anon.txt", http.StatusForbidden, ""},
+		{anon, "/v1/cdn/b/test-anon.txt", http.StatusForbidden, ""},
+		{svc, "/v1/cdn/b/", http.StatusBadRequest, ""},
 		{svc, "/v1/cdn/b?transformations=maybe", http.StatusBadRequest, ""},
 	}
 	for _, tt := range tests {
@@ -689,8 +696,17 @@ func TestCDNPurge(t *testing.T) {
 			t.Errorf("DELETE %s = %d %s, want %d", tt.path, resp.StatusCode, body, tt.code)
 			continue
 		}
-		if tt.want != "" && (len(got) != 1 || got[0] != tt.want) {
+		if tt.want == "" {
+			if len(got) != 0 {
+				t.Errorf("DELETE %s sent %q, want nothing", tt.path, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0] != tt.want {
 			t.Errorf("DELETE %s sent %q, want %q", tt.path, got, tt.want)
+		}
+		if strings.TrimSpace(body) != `{"message":"success"}` {
+			t.Errorf("DELETE %s = %s, want success", tt.path, body)
 		}
 	}
 }
