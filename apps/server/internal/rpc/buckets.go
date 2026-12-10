@@ -170,9 +170,12 @@ func (Buckets) DeleteBucket(ctx context.Context, req *storagev1.DeleteBucketRequ
 
 // EmptyBucket implements BucketService.
 func (Buckets) EmptyBucket(ctx context.Context, req *storagev1.EmptyBucketRequest) (*storagev1.EmptyBucketResponse, error) {
-	s, _, err := service(ctx, core.OpBucketEmpty)
+	s, p, err := service(ctx, core.OpBucketEmpty)
 	if err != nil {
 		return nil, err
+	}
+	if p.Role != core.RoleService {
+		return nil, core.AccessDenied("Access denied: Invalid role")
 	}
 	if err := s.EmptyBucket(ctx, req.GetBucketId()); err != nil {
 		return nil, err
