@@ -275,3 +275,69 @@ func TestShardAllocations(t *testing.T) {
 		t.Error("failed check freed the slot")
 	}
 }
+
+// source: src/test/iceberg-reclaim-shard-slots.test.ts:169, :304, :342
+func TestShardReclaim(t *testing.T) {
+	ctx := t.Context()
+	_, pool := newRegistry(t)
+	s := control.NewShards(pool)
+	kind := core.ShardIcebergTable
+	if err := s.Seed(ctx, kind, []string{"w1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE control.shards SET capacity = 1`); err != nil {
+		t.Fatal(err)
+	}
+	a := core.ShardResource{Kind: kind, Tenant: "t1", Bucket: "c", Name: "a"}
+	rv, err := s.Reserve(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(ctx, rv.ID, a); err != nil {
+		t.Fatal(err)
+	}
+	b := core.ShardResource{Kind: kind, Tenant: "t1", Bucket: "c", Name: "b"}
+	if _, err := s.Reserve(ctx, b); !core.HasCode(err, core.CodeNoAvailableShard) {
+		t.Fatalf("Reserve of a full shard error = %v", err)
+	}
+	free := func(context.Context, core.ShardAllocation) (bool, error) { return true, nil }
+
+	// A slot that changed hands since its reservation is not freed.
+	for _, column := range []string{"resource_id", "tenant_id"} {
+		if _, err := pool.Exec(ctx, `UPDATE control.shard_slots SET `+column+` = `+column+` || '-x' WHERE resource_id = $1 OR resource_id = $1 || '-x'`, a.ID()); err != nil {
+			t.Fatal(err)
+		}
+		if found, err := s.Reclaim(ctx, kind, rv.ID, free); err != nil || found {
+			t.Errorf("Reclaim of a slot whose %s changed = %v, %v, want = false", column, found, err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE control.shard_slots SET `+column+` = left(`+column+`, -2) WHERE `+column+` LIKE '%-x'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A locked allocation is skipped, and reclaimed once the lock goes.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM control.shard_reservations WHERE id = $1 FOR UPDATE`, rv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Reclaim(ctx, kind, rv.ID, free); !errors.Is(err, core.ErrLockTimeout) {
+		t.Errorf("Reclaim of a locked allocation error = %v, want = a lock timeout", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.Reclaim(ctx, kind, rv.ID, free); err != nil || !found {
+		t.Fatalf("Reclaim after the lock went = %v, %v", found, err)
+	}
+
+	// The freed capacity is reused.
+	if sh, _ := s.Find(ctx, a); sh != nil {
+		t.Error("reclaimed resource still found")
+	}
+	if got, err := s.Reserve(ctx, b); err != nil || got.Key != "w1" {
+		t.Errorf("Reserve after the reclaim = %+v, %v", got, err)
+	}
+}

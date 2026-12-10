@@ -900,3 +900,25 @@ func TestReclaimIcebergSlots(t *testing.T) {
 		t.Errorf("err = %v freed %v, want = an error and nothing more freed", err, shards.freed)
 	}
 }
+
+// source: src/test/iceberg-reclaim-shard-slots.test.ts:234
+func TestReclaimIcebergSlotsPages(t *testing.T) {
+	ctx := context.Background()
+	f := newIcebergFixture(t)
+	f.setup(t)
+	shards := &memAllocations{}
+	for i := range ReclaimBatchSize + 1 {
+		shards.all = append(shards.all, core.ShardAllocation{
+			ReservationID: fmt.Sprintf("%04d", i), Shard: core.Shard{ID: 7, Key: "wh1"}, Tenant: "tenant-a", ResourceID: "iceberg-table::x::bad",
+		})
+	}
+	cfg := IcebergReclaimConfig{Shards: shards, Catalog: f.catalog, Tenant: func(context.Context, string) (core.IcebergDB, error) { return nil, nil }}
+	first, err := ReclaimIcebergSlots(ctx, cfg, core.IcebergReclaimJob{RunID: "run"})
+	if err != nil || first.Scanned != ReclaimBatchSize || first.Next != shards.all[ReclaimBatchSize-1].ReservationID {
+		t.Fatalf("first batch = %+v, %v", first, err)
+	}
+	last, err := ReclaimIcebergSlots(ctx, cfg, core.IcebergReclaimJob{RunID: "run", After: first.Next})
+	if err != nil || last.Scanned != 1 || last.Next != "" {
+		t.Errorf("last batch = %+v, %v, want = 1 scanned and no next", last, err)
+	}
+}
