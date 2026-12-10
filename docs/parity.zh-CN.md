@@ -77,7 +77,7 @@
 | 租户功能开关与限制 | 同上 | libs/core | done | |
 | 租户配置缓存，通过 NOTIFY 失效 | `src/internal/database/tenant.ts`、`src/internal/pubsub/` | libs/store | done | 监听连接重连时整体丢弃 |
 | 租户级连接池，空闲淘汰 | `src/internal/database/pool.ts` | libs/store | done | 仅当连接设置改变时重新打开连接池 |
-| 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | done | `progressive` 在请求发现租户版本落后后于后台迁移；`full_fleet` 在启动时与执行 `gstor migrate` 时迁移所有租户 |
+| 租户迁移：`on_request`、`progressive`、`full_fleet`；冻结版本 | `src/internal/database/migrations/` | libs/store、libs/jobs | done | `progressive` 在请求发现租户版本落后后于后台迁移；`full_fleet` 在启动时与执行 `gstor migrate` 时迁移所有租户。记录版本比当前发行版新的租户不会被迁移，其记录状态也不会被覆盖 |
 | 租户级 `disable_events` | `src/internal/queue/middleware.ts` | libs/jobs | done | 在 webhook 任务运行时按 `Webhook:<type>` 与 `Webhook:<type>:<bucket>/<name>` 检查 |
 
 ### 1.4 认证与授权

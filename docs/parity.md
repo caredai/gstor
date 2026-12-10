@@ -77,7 +77,7 @@
 | Tenant feature switches and limits | same | libs/core | done | |
 | Tenant config cache with NOTIFY invalidation | `src/internal/database/tenant.ts`, `src/internal/pubsub/` | libs/store | done | Dropped whole when the listener reconnects |
 | Per-tenant connection pools, idle eviction | `src/internal/database/pool.ts` | libs/store | done | A pool reopens only when its connection settings change |
-| Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | done | `progressive` migrates in the background after a request finds a tenant outdated; `full_fleet` migrates every tenant at startup and on `gstor migrate` |
+| Tenant migrations: `on_request`, `progressive`, `full_fleet`; freeze-at | `src/internal/database/migrations/` | libs/store, libs/jobs | done | `progressive` migrates in the background after a request finds a tenant outdated; `full_fleet` migrates every tenant at startup and on `gstor migrate`. A tenant whose recorded version is newer than the release is not migrated, and its recorded state is not overwritten |
 | `disable_events` per tenant | `src/internal/queue/middleware.ts` | libs/jobs | done | Checked when the webhook job runs, against `Webhook:<type>` and `Webhook:<type>:<bucket>/<name>` |
 
 ### 1.4 Authentication and Authorization

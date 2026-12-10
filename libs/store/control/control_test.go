@@ -97,8 +97,8 @@ func TestTenants(t *testing.T) {
 		t.Error("jwt_secret is stored in clear")
 	}
 
-	if err := reg.SetMigrations(ctx, "t1", 1, control.MigrationsCompleted); err != nil {
-		t.Fatal(err)
+	if ok, err := reg.SetMigrations(ctx, "t1", 1, control.MigrationsCompleted); !ok || err != nil {
+		t.Fatalf("SetMigrations = %v, %v", ok, err)
 	}
 	in.MaxConnections = 3
 	got, err = reg.PutTenant(ctx, in)
@@ -405,5 +405,61 @@ func TestMigrateAll(t *testing.T) {
 	// A second pass skips the migrated tenant and retries the failed one.
 	if failed, _ := pools.MigrateAll(ctx, 1); !slices.Equal(failed, []string{"b"}) {
 		t.Errorf("second MigrateAll() failed = %v, want [b]", failed)
+	}
+}
+
+// source: src/test/tenant.test.ts:1393, :1417, :1448
+func TestMigrationsAhead(t *testing.T) {
+	reg, pool := newRegistry(t)
+	ctx := t.Context()
+	url := srv.Database(t).Config().ConnString()
+	if _, err := reg.PutTenant(ctx, tenant("t", url)); err != nil {
+		t.Fatal(err)
+	}
+	record := func(version int, status string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE control.tenants SET migrations_version = $2, migrations_status = $3 WHERE id = $1`, "t", version, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recorded := func() (int, string) {
+		t.Helper()
+		got, err := reg.Tenant(ctx, "t")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.MigrationsVersion, got.MigrationsStatus
+	}
+
+	// A known, older version accepts state writes.
+	record(0, control.MigrationsFailed)
+	if ok, err := reg.SetMigrations(ctx, "t", store.SchemaVersion, control.MigrationsCompleted); !ok || err != nil {
+		t.Errorf("SetMigrations over an older version = %v, %v", ok, err)
+	}
+
+	// A version a newer release recorded is never overwritten, nor
+	// migrated again on first use.
+	ahead := store.SchemaVersion + 1
+	record(ahead, control.MigrationsCompleted)
+	for _, status := range []string{control.MigrationsCompleted, control.MigrationsFailed} {
+		if ok, err := reg.SetMigrations(ctx, "t", store.SchemaVersion, status); ok || err != nil {
+			t.Errorf("SetMigrations(%s) over a newer version = %v, %v, want = false", status, ok, err)
+		}
+	}
+	if v, s := recorded(); v != ahead || s != control.MigrationsCompleted {
+		t.Errorf("recorded = %d %s, want = %d %s", v, s, ahead, control.MigrationsCompleted)
+	}
+	record(ahead, control.MigrationsFailed)
+	pools := control.NewPools(control.NewCache(reg), control.PoolsConfig{Migrate: true})
+	if _, err := pools.Pool(ctx, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if v, s := recorded(); v != ahead || s != control.MigrationsFailed {
+		t.Errorf("recorded after first use = %d %s, want = %d %s", v, s, ahead, control.MigrationsFailed)
+	}
+	for id, err := range pools.Outdated(ctx) {
+		if err != nil || id == "t" {
+			t.Errorf("Outdated yields %q, %v", id, err)
+		}
 	}
 }

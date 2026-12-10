@@ -149,6 +149,10 @@ func (p *Pools) open(ctx context.Context, tenantID string, e *poolEntry) {
 		e.err = err
 		return
 	}
+	if ahead(t) {
+		p.cfg.Logger.WarnContext(ctx, "tenant migration unrecognized by this release",
+			"tenant", tenantID, "migrations_version", t.MigrationsVersion, "schema_version", store.SchemaVersion)
+	}
 	if outdated(t) {
 		switch {
 		case p.cfg.Migrate:
@@ -194,15 +198,25 @@ func (p *Pools) migrate(ctx context.Context, t Tenant) error {
 		status = MigrationsFailed
 		p.cfg.Logger.ErrorContext(ctx, "migrate tenant database", "tenant", t.ID, "error", merr)
 	}
-	if err := p.cache.Registry().SetMigrations(ctx, t.ID, store.SchemaVersion, status); err != nil {
+	recorded, err := p.cache.Registry().SetMigrations(ctx, t.ID, store.SchemaVersion, status)
+	if err != nil {
 		return errors.Join(merr, err)
+	}
+	if !recorded {
+		// A newer release recorded a later version meanwhile; drop the
+		// cached copy so the next read sees the row as it is.
+		p.cache.Invalidate(t.ID)
 	}
 	return merr
 }
 
-// outdated reports whether a tenant database needs migrating.
+// ahead reports whether a newer release recorded a tenant's schema version.
+func ahead(t Tenant) bool { return t.MigrationsVersion > store.SchemaVersion }
+
+// outdated reports whether a tenant database needs migrating by this
+// release: never one a newer release migrated.
 func outdated(t Tenant) bool {
-	return t.MigrationsVersion != store.SchemaVersion || t.MigrationsStatus != MigrationsCompleted
+	return !ahead(t) && (t.MigrationsVersion != store.SchemaVersion || t.MigrationsStatus != MigrationsCompleted)
 }
 
 // Migrate migrates a tenant database to store.SchemaVersion, whatever its

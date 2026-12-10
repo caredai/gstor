@@ -268,11 +268,16 @@ func (r *Registry) DeleteTenant(ctx context.Context, id string) (bool, error) {
 	return tag.RowsAffected() > 0, nil
 }
 
-// SetMigrations records the schema state of a tenant database.
-func (r *Registry) SetMigrations(ctx context.Context, id string, version int, status string) error {
-	_, err := r.pool.Exec(ctx, `UPDATE control.tenants SET migrations_version = $2, migrations_status = $3
-		WHERE id = $1`, id, version, status)
-	return mapError(err)
+// SetMigrations records the schema state of a tenant database. It records
+// nothing, and reports false, when the tenant is unknown or a newer release
+// recorded a later version: an older release never overwrites it.
+func (r *Registry) SetMigrations(ctx context.Context, id string, version int, status string) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE control.tenants SET migrations_version = $2, migrations_status = $3
+		WHERE id = $1 AND coalesce(migrations_version, 0) <= $2`, id, version, status)
+	if err != nil {
+		return false, mapError(err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func pgError(err error) *pgconn.PgError {
