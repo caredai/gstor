@@ -60,7 +60,8 @@ const (
 	CodePreconditionFailed           Code = "PreconditionFailed"
 	CodeInvalidAccessKeyID           Code = "InvalidAccessKeyId"
 	CodeMaximumCredentialsLimit      Code = "MaximumCredentialsLimit"
-	CodeInvalidChecksum              Code = "InvalidChecksum"
+	CodeBadDigest                    Code = "BadDigest"
+	CodeInvalidDigest                Code = "InvalidDigest"
 	CodeMissingPart                  Code = "MissingPart"
 	CodeInvalidPart                  Code = "InvalidPart"
 	CodeInvalidPartOrder             Code = "InvalidPartOrder"
@@ -400,9 +401,15 @@ func InvalidPartOrder() *Error {
 	return newErr(CodeInvalidPartOrder, http.StatusBadRequest, "The list of parts was not in ascending order. Parts must be ordered by part number.")
 }
 
-// InvalidChecksum reports a body whose checksum does not match.
-func InvalidChecksum(message string) *Error {
-	return newErr(CodeInvalidChecksum, http.StatusBadRequest, message)
+// BadDigest reports a body whose digest or checksum does not match the one
+// the client sent.
+func BadDigest(message string) *Error {
+	return newErr(CodeBadDigest, http.StatusBadRequest, message)
+}
+
+// InvalidDigest reports a Content-MD5 that is not a base64 MD5 digest.
+func InvalidDigest() *Error {
+	return newErr(CodeInvalidDigest, http.StatusBadRequest, "The Content-MD5 you specified is not valid.")
 }
 
 // FeatureNotEnabled reports a feature that is off for resource.

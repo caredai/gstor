@@ -48,7 +48,7 @@
 | 密钥轮换：逐个尝试所有配置的密钥 | 同上 | libs/sigv4 | done | |
 | POST 策略表单：对策略签名、过期时间、条件（`eq`、`starts-with`、精确匹配、`content-length-range`） | `src/storage/protocols/s3/policy.ts` | libs/sigv4 | done | |
 | 流式分块负载（`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`），链式分块签名 | `src/storage/protocols/s3/signature-v4-stream.ts` | libs/sigv4 | done | 每个分块在释放字节之前先校验（见 §4） |
-| 无签名与带签名的尾部字段 | 同上 | libs/sigv4 | done | 与上游一样不校验尾部校验和 |
+| 无签名与带签名的尾部字段 | 同上 | libs/sigv4 | done | 校验尾部校验和（§5） |
 | 分块限制（最大分块大小、最大头部长度） | 同上 | libs/sigv4 | done | |
 
 ### 1.2 命名、限制与媒体类型
@@ -367,3 +367,4 @@
 | :--- | :--- |
 | 单一静态二进制，不用 CGO | |
 | 带生成客户端的强类型管理 API | Protobuf 契约位于 `libs/proto` |
+| 校验 S3 请求体摘要 | 在 PutObject、UploadPart、DeleteObjects、CompleteMultipartUpload 和 PutBucketLifecycleConfiguration 上，边接收请求体边校验 `Content-MD5` 与 `x-amz-checksum-{crc32,crc32c,crc64nvme,sha1,sha256}`（请求头或 aws-chunked 尾部字段）。不匹配时在写入完成前以 `BadDigest` 拒绝请求；格式错误的 `Content-MD5` 返回 `InvalidDigest`。上游对这些都不校验。校验和不保存，也不返回 |

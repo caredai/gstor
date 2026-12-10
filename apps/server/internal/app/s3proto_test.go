@@ -1136,7 +1136,8 @@ type chunkedOpts struct {
 	encoding string // Content-Encoding; aws-chunked when empty
 	decoded  *int   // x-amz-decoded-content-length; the payload length when nil
 	omit     bool   // leave x-amz-decoded-content-length out
-	trailer  bool   // declare a checksum trailer but send none
+	trailer  bool   // declare a checksum trailer
+	checksum string // the x-amz-checksum-crc32 trailer sent; none when empty
 }
 
 // chunked PUTs payload to path as one signed aws-chunked chunk, as upstream's
@@ -1180,6 +1181,10 @@ func (f *s3fix) chunked(t *testing.T, path string, payload []byte, o chunkedOpts
 	for _, chunk := range [][]byte{payload, nil} {
 		sum := sha256.Sum256(chunk)
 		prev = sigv4.ChunkSignature(key, longDate, scope, prev, hex.EncodeToString(sum[:]))
+		if chunk == nil && o.checksum != "" {
+			fmt.Fprintf(&body, "0;chunk-signature=%s\r\nx-amz-checksum-crc32:%s\r\n\r\n", prev, o.checksum)
+			break
+		}
 		fmt.Fprintf(&body, "%x;chunk-signature=%s\r\n%s\r\n", len(chunk), prev, chunk)
 	}
 	req.Body = io.NopCloser(&body)

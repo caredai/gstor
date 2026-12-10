@@ -83,7 +83,7 @@ func (h *Handler) uploadPartCopy(c *call) error {
 // completedParts reads the parts of a CompleteMultipartUpload body.
 func (c *call) completedParts() ([]core.CompletedPart, error) {
 	var in s3xml.CompleteMultipartUpload
-	data, err := io.ReadAll(io.LimitReader(c.r.Body, 4<<20))
+	data, err := c.readBody(4 << 20)
 	if err != nil {
 		return nil, err
 	}

@@ -48,7 +48,7 @@
 | Secret rotation: try every configured secret | same | libs/sigv4 | done | |
 | POST policy form: signature over the policy, expiration, conditions (`eq`, `starts-with`, exact, `content-length-range`) | `src/storage/protocols/s3/policy.ts` | libs/sigv4 | done | |
 | Streaming chunked payload (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`), chained chunk signatures | `src/storage/protocols/s3/signature-v4-stream.ts` | libs/sigv4 | done | Each chunk is verified before its bytes are released (§4) |
-| Unsigned and signed trailers | same | libs/sigv4 | done | Trailer checksums are not verified, as upstream |
+| Unsigned and signed trailers | same | libs/sigv4 | done | Trailer checksums are verified (§5) |
 | Chunk limits (max chunk size, max header length) | same | libs/sigv4 | done | |
 
 ### 1.2 Naming, Limits and Media
@@ -367,3 +367,4 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | :--- | :--- |
 | Single static binary, no CGO | |
 | Typed management API with generated clients | Protobuf contracts in `libs/proto` |
+| S3 payload digests verified | `Content-MD5` and `x-amz-checksum-{crc32,crc32c,crc64nvme,sha1,sha256}`, as headers or aws-chunked trailers, are checked as the body streams, on PutObject, UploadPart, DeleteObjects, CompleteMultipartUpload and PutBucketLifecycleConfiguration. A mismatch fails the request with `BadDigest` before the write completes; a malformed `Content-MD5` is `InvalidDigest`. Upstream checks none of them. Checksums are not stored or returned |

@@ -3,7 +3,6 @@ package s3
 import (
 	"bytes"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -177,7 +176,7 @@ func (h *Handler) getLifecycle(c *call) error {
 }
 
 func (h *Handler) putLifecycle(c *call) error {
-	data, err := io.ReadAll(io.LimitReader(c.r.Body, 1<<20))
+	data, err := c.readBody(1 << 20)
 	if err != nil {
 		return err
 	}

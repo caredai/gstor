@@ -173,7 +173,8 @@ func (c *call) body(required bool) (io.Reader, int64, error) {
 		if required && c.r.ContentLength < 0 {
 			return nil, 0, core.MissingContentLength()
 		}
-		return c.r.Body, c.r.ContentLength, nil
+		body, err := c.verified(c.r.Body, c.r.ContentLength, nil)
+		return body, c.r.ContentLength, err
 	}
 	decoded := c.r.Header.Get("X-Amz-Decoded-Content-Length")
 	size, err := strconv.ParseInt(decoded, 10, 64)
@@ -193,7 +194,8 @@ func (c *call) body(required bool) (io.Reader, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	return &exactReader{r: cr, n: size}, size, nil
+	body, err := c.verified(&exactReader{r: cr, n: size}, size, cr.Trailers)
+	return body, size, err
 }
 
 // exactReader fails a body shorter or longer than its declared length.

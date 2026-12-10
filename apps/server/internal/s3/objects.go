@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"bytes"
 	"io"
 	"maps"
 	"net/http"
@@ -488,7 +489,11 @@ func (h *Handler) deleteObject(c *call) error {
 
 func (h *Handler) deleteObjects(c *call) error {
 	var in s3xml.Delete
-	if err := s3xml.Decode(io.LimitReader(c.r.Body, 4<<20), "Delete", &in); err != nil {
+	data, err := c.readBody(4 << 20)
+	if err != nil {
+		return err
+	}
+	if err := s3xml.Decode(bytes.NewReader(data), "Delete", &in); err != nil {
 		return malformedXML(err)
 	}
 	if len(in.Objects) == 0 {
