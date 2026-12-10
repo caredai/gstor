@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1562,6 +1563,245 @@ func TestS3ProtocolMultipart(t *testing.T) {
 		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("test-1.jpg")})
 		if err != nil || aws.ToInt64(h.ContentLength) != 5<<20+12<<10 {
 			t.Errorf("HeadObject: got = %v, want = %d bytes", err, 5<<20+12<<10)
+		}
+	})
+}
+
+// read returns the body of bucket/key.
+func (f *s3fix) read(t *testing.T, b, key string) string {
+	t.Helper()
+	_, data := f.get(t, &s3.GetObjectInput{Bucket: &b, Key: &key})
+	return string(data)
+}
+
+// withRustFS makes the fixture store objects in a RustFS bucket.
+func withRustFS(t *testing.T) func(*config.Config) {
+	t.Helper()
+	if rustfs == nil {
+		t.Skip("no RustFS server (Docker unavailable or -short)")
+	}
+	b := rustfs.Bucket(t)
+	return func(c *config.Config) {
+		c.BackendType, c.BackendS3Bucket, c.BackendS3Endpoint = "s3", b.Bucket, b.Endpoint
+		c.BackendS3ForcePathStyle, c.BackendS3AccessKeyID, c.BackendS3SecretAccessKey = true, b.AccessKeyID, b.SecretAccessKey
+	}
+}
+
+func TestS3ProtocolObjects(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	createOnly := func(t *testing.T, b, key, body string) (*s3.PutObjectOutput, error) {
+		return c.PutObject(t.Context(), &s3.PutObjectInput{Bucket: &b, Key: &key, Body: strings.NewReader(body), IfNoneMatch: aws.String("*")})
+	}
+	failed := func(t *testing.T, err error, code int, name string) {
+		t.Helper()
+		if status(err) != code || apiCode(err) != name {
+			t.Errorf("got = %v, want = %d %s", err, code, name)
+		}
+	}
+
+	// source: src/test/s3-protocol.test.ts:2741
+	t.Run("puts with If-None-Match * only while the key is free", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		created, err := createOnly(t, b, "state.tflock", "owner=A")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = createOnly(t, b, "state.tflock", "owner=B")
+		failed(t, err, http.StatusPreconditionFailed, "PreconditionFailed")
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("state.tflock")})
+		if err != nil || aws.ToString(h.ETag) != aws.ToString(created.ETag) || f.read(t, b, "state.tflock") != "owner=A" {
+			t.Errorf("HeadObject: got = %v, %v, want = the first write", h, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2755
+	t.Run("lets one of several concurrent create-only puts win", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		errs := make([]error, 8)
+		var wg sync.WaitGroup
+		for i := range errs {
+			wg.Go(func() { _, errs[i] = createOnly(t, b, "race.tflock", fmt.Sprintf("writer-%d", i)) })
+		}
+		wg.Wait()
+		var winners []string
+		for i, err := range errs {
+			if err == nil {
+				winners = append(winners, fmt.Sprintf("writer-%d", i))
+			} else {
+				failed(t, err, http.StatusPreconditionFailed, "PreconditionFailed")
+			}
+		}
+		if len(winners) != 1 || f.read(t, b, "race.tflock") != winners[0] {
+			t.Errorf("winners: got = %q, want = one, stored", winners)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2776
+	t.Run("treats a current delete marker as no object", func(t *testing.T) {
+		b := f.versionedBucket(t, "CreateOnlyVersioned")
+		if _, err := createOnly(t, b, "object.txt", "first"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.DeleteObject(t.Context(), &s3.DeleteObjectInput{Bucket: &b, Key: aws.String("object.txt")}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := createOnly(t, b, "object.txt", "second"); err != nil {
+			t.Fatalf("over a delete marker: %v", err)
+		}
+		_, err := createOnly(t, b, "object.txt", "third")
+		failed(t, err, http.StatusPreconditionFailed, "PreconditionFailed")
+		if got := f.read(t, b, "object.txt"); got != "second" {
+			t.Errorf("body: got = %q, want = second", got)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2797
+	t.Run("rejects If-None-Match other than * without writing", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		created := f.put(t, b, "object.txt", "first")
+		_, err := c.PutObject(t.Context(), &s3.PutObjectInput{Bucket: &b, Key: aws.String("object.txt"), Body: strings.NewReader("second"), IfNoneMatch: created.ETag})
+		failed(t, err, http.StatusBadRequest, "InvalidArgument")
+		if got := f.read(t, b, "object.txt"); got != "first" {
+			t.Errorf("body: got = %q, want = first", got)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2817
+	t.Run("keeps an upload open when its create-only completion is rejected", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		start := func(body string) func(ifNoneMatch *string) error {
+			out, err := c.CreateMultipartUpload(t.Context(), &s3.CreateMultipartUploadInput{Bucket: &b, Key: aws.String("object.bin")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			etag := f.uploadPart(t, b, "object.bin", *out.UploadId, 1, []byte(body))
+			return func(ifNoneMatch *string) error {
+				_, err := c.CompleteMultipartUpload(t.Context(), &s3.CompleteMultipartUploadInput{
+					Bucket: &b, Key: aws.String("object.bin"), UploadId: out.UploadId, IfNoneMatch: ifNoneMatch,
+					MultipartUpload: &types.CompletedMultipartUpload{Parts: []types.CompletedPart{{PartNumber: aws.Int32(1), ETag: &etag}}},
+				})
+				return err
+			}
+		}
+		first, second := start("first"), start("second")
+		if err := first(aws.String("*")); err != nil {
+			t.Fatal(err)
+		}
+		failed(t, second(aws.String("*")), http.StatusPreconditionFailed, "PreconditionFailed")
+		if got := f.read(t, b, "object.bin"); got != "first" {
+			t.Errorf("body: got = %q, want = first", got)
+		}
+		if err := second(nil); err != nil {
+			t.Fatalf("unconditional completion: %v", err)
+		}
+		if got := f.read(t, b, "object.bin"); got != "second" {
+			t.Errorf("body: got = %q, want = second", got)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2858
+	t.Run("gets an object", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-1.jpg", 1, nil)
+		out, data := f.get(t, &s3.GetObjectInput{Bucket: &b, Key: aws.String("test-1.jpg")})
+		if len(data) != 1024 || aws.ToString(out.ETag) == "" {
+			t.Errorf("GetObject: got = %d bytes, ETag %v", len(data), out.ETag)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2873
+	t.Run("reports a missing object", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		_, err := c.GetObject(t.Context(), &s3.GetObjectInput{Bucket: &b, Key: aws.String("test-1.jpg")})
+		failed(t, err, http.StatusNotFound, "NoSuchKey")
+		if apiMessage(err) != "Object not found" {
+			t.Errorf("message: got = %q, want = Object not found", apiMessage(err))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2891
+	t.Run("gets a range", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-1.jpg", 1, nil)
+		out, data := f.get(t, &s3.GetObjectInput{Bucket: &b, Key: aws.String("test-1.jpg"), Range: aws.String("bytes=0-100")})
+		if len(data) != 101 || aws.ToString(out.ContentRange) != "bytes 0-100/1024" || aws.ToString(out.ETag) == "" {
+			t.Errorf("GetObject: got = %d bytes, %v, ETag %v", len(data), out.ContentRange, out.ETag)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2909, 2936, 2953
+	t.Run("checks read preconditions", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "TestBucket", true)
+		key := aws.String("test-1.jpg")
+		f.upload(t, b, *key, 1, nil)
+		h, err := c.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &b, Key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.get(t, &s3.GetObjectInput{Bucket: &b, Key: key, IfMatch: h.ETag})
+		_, err = c.GetObject(ctx, &s3.GetObjectInput{Bucket: &b, Key: key, IfMatch: aws.String(`"not-the-current-etag"`), Range: aws.String("bytes=0-100")})
+		failed(t, err, http.StatusPreconditionFailed, "PreconditionFailed")
+
+		_, err = c.GetObject(ctx, &s3.GetObjectInput{Bucket: &b, Key: key, IfNoneMatch: h.ETag})
+		var re *smithyhttp.ResponseError
+		if !errors.As(err, &re) || re.HTTPStatusCode() != http.StatusNotModified || re.Response.Header.Get("ETag") != aws.ToString(h.ETag) ||
+			strings.Contains(re.Response.Header.Get("Content-Type"), "xml") {
+			t.Errorf("If-None-Match: got = %v, want = 304 with the ETag and no XML", err)
+		}
+
+		f.get(t, &s3.GetObjectInput{Bucket: &b, Key: key, IfUnmodifiedSince: aws.Time(h.LastModified.Add(time.Minute))})
+		_, err = c.GetObject(ctx, &s3.GetObjectInput{Bucket: &b, Key: key, IfUnmodifiedSince: aws.Time(h.LastModified.Add(-time.Minute))})
+		failed(t, err, http.StatusPreconditionFailed, "PreconditionFailed")
+	})
+
+	// source: src/test/s3-protocol.test.ts:2982, 3021
+	t.Run("deletes objects, present or not", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-1.jpg", 1, nil)
+		for _, key := range []string{"test-1.jpg", uid() + ".jpg"} {
+			if _, err := c.DeleteObject(t.Context(), &s3.DeleteObjectInput{Bucket: &b, Key: &key}); err != nil {
+				t.Errorf("DeleteObject %s: %v", key, err)
+			}
+		}
+		_, err := c.GetObject(t.Context(), &s3.GetObjectInput{Bucket: &b, Key: aws.String("test-1.jpg")})
+		failed(t, err, http.StatusNotFound, "NoSuchKey")
+	})
+
+	// source: src/test/s3-protocol.test.ts:3033
+	t.Run("reports a missing bucket on delete", func(t *testing.T) {
+		_, err := c.DeleteObject(t.Context(), &s3.DeleteObjectInput{Bucket: aws.String("missing-bucket-" + uid()), Key: aws.String(uid() + ".jpg")})
+		failed(t, err, http.StatusNotFound, "NoSuchBucket")
+	})
+
+	// source: src/test/s3-protocol.test.ts:3070
+	t.Run("rejects unsupported subresources without side effects", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "TestBucket", true)
+		f.put(t, b, "a.txt", "hello")
+		_, err := c.PutObjectTagging(ctx, &s3.PutObjectTaggingInput{Bucket: &b, Key: aws.String("a.txt"), Tagging: &types.Tagging{TagSet: []types.Tag{{Key: aws.String("env"), Value: aws.String("prod")}}}})
+		failed(t, err, http.StatusNotImplemented, "NotImplemented")
+		_, err = c.DeleteObjectTagging(ctx, &s3.DeleteObjectTaggingInput{Bucket: &b, Key: aws.String("a.txt")})
+		failed(t, err, http.StatusNotImplemented, "NotImplemented")
+		if got := f.read(t, b, "a.txt"); got != "hello" {
+			t.Errorf("body: got = %q, want = hello", got)
+		}
+		_, err = c.DeleteBucketCors(ctx, &s3.DeleteBucketCorsInput{Bucket: &b})
+		failed(t, err, http.StatusNotImplemented, "NotImplemented")
+		if _, err := c.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: &b}); err != nil {
+			t.Errorf("HeadBucket: %v", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3053
+	t.Run("returns the backend error code", func(t *testing.T) {
+		r := newS3Fix(t, withRustFS(t))
+		b := r.bucket(t, "TestBucket", true)
+		_, err := r.c.PutObject(t.Context(), &s3.PutObjectInput{Bucket: &b, Key: aws.String(strings.Repeat("a", 1000)), Body: strings.NewReader("hello")})
+		failed(t, err, http.StatusBadRequest, "KeyTooLongError")
+		if apiMessage(err) != "KeyTooLongError" {
+			t.Errorf("message: got = %q, want = KeyTooLongError", apiMessage(err))
 		}
 	})
 }
