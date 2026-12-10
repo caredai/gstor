@@ -117,10 +117,19 @@ type hookBackend struct {
 	onPut  func()
 	onCopy func(src naming.Location)
 	copies int
+	nputs  int
+}
+
+// puts returns how many Puts ran.
+func (h *hookBackend) puts() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.nputs
 }
 
 func (h *hookBackend) Put(ctx context.Context, loc naming.Location, body io.Reader, opts core.PutOptions) (core.ObjectMetadata, error) {
 	h.mu.Lock()
+	h.nputs++
 	fn := h.onPut
 	h.onPut = nil
 	h.mu.Unlock()
