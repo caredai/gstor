@@ -2,9 +2,11 @@ package backend_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -420,6 +422,65 @@ func TestList(t *testing.T) {
 		}
 		for o, err := range b.List(ctx, "t/none/") {
 			t.Errorf("List of an empty prefix = %+v, %v", o, err)
+		}
+	})
+}
+
+// source: src/test/s3-backend-encoding.test.ts:50, :79
+func TestContentEncoding(t *testing.T) {
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte("encoded payload"))
+	_ = zw.Close()
+	data := gz.String()
+	each(t, func(t *testing.T, b core.Backend) {
+		ctx := t.Context()
+		for _, size := range []int64{int64(len(data)), -1} {
+			l := loc(fmt.Sprintf("gzip-%d", size), "v")
+			md, err := b.Put(ctx, l, strings.NewReader(data), core.PutOptions{
+				ContentType: "application/octet-stream", CacheControl: "no-transform", ContentEncoding: "gzip", Size: size,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			head, err := b.Head(ctx, l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if md.ContentEncoding != "gzip" || head.ContentEncoding != "gzip" || head.CacheControl != "no-transform" || head.Size != int64(len(data)) {
+				t.Errorf("size %d: Put = %+v, Head = %+v", size, md, head)
+			}
+			r, err := b.Get(ctx, l, core.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := read(t, r); got != data {
+				t.Errorf("size %d: bytes changed", size)
+			}
+		}
+		// A copy with new metadata replaces the encoding, also with none.
+		for _, enc := range []string{"br", ""} {
+			dst := loc("copy-"+enc, "v")
+			md, err := b.Copy(ctx, loc(fmt.Sprintf("gzip-%d", len(data)), "v"), dst, core.CopyOptions{Metadata: &core.PutOptions{
+				ContentType: "application/octet-stream", CacheControl: "no-transform", ContentEncoding: enc,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			head, err := b.Head(ctx, dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if md.ContentEncoding != enc || head.ContentEncoding != enc || head.CacheControl != "no-transform" {
+				t.Errorf("copy with encoding %q = %+v, Head = %+v", enc, md, head)
+			}
+			r, err := b.Get(ctx, dst, core.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := read(t, r); got != data {
+				t.Errorf("copy with encoding %q changed the bytes", enc)
+			}
 		}
 	})
 }
