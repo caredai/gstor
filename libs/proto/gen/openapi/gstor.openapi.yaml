@@ -460,7 +460,8 @@ paths:
                   title: copy_metadata
                   description: |-
                     Keeps the source's metadata and user metadata; true when unset. When
-                     false, the fields below replace them.
+                     false, the fields below that are set replace the source's, and the user
+                     metadata is the request's.
                 content_type:
                   type: string
                   title: content_type
@@ -517,9 +518,10 @@ paths:
                   items:
                     $ref: '#/components/schemas/gstor.storage.v1.ObjectTarget'
                   title: objects
-                  maxItems: 1000
                   minItems: 1
-                  description: The objects to delete.
+                  description: |-
+                    The objects to delete. A server with request hard limits takes at most
+                     the tenant's delete_objects_limit.
               title: DeleteObjectsRequest
               additionalProperties: false
               description: DeleteObjectsRequest is the request of DeleteObjects.
@@ -567,6 +569,10 @@ paths:
                   title: destination_name
                   minLength: 1
                   description: The destination key.
+                version:
+                  type: string
+                  title: version
+                  description: The source version to move; the current one when empty.
               title: MoveObjectRequest
               required:
                 - name
@@ -2302,7 +2308,8 @@ components:
           title: copy_metadata
           description: |-
             Keeps the source's metadata and user metadata; true when unset. When
-             false, the fields below replace them.
+             false, the fields below that are set replace the source's, and the user
+             metadata is the request's.
         content_type:
           type: string
           title: content_type
@@ -2407,9 +2414,10 @@ components:
           items:
             $ref: '#/components/schemas/gstor.storage.v1.ObjectTarget'
           title: objects
-          maxItems: 1000
           minItems: 1
-          description: The objects to delete.
+          description: |-
+            The objects to delete. A server with request hard limits takes at most
+             the tenant's delete_objects_limit.
       title: DeleteObjectsRequest
       required:
         - bucket_id
@@ -2784,6 +2792,10 @@ components:
           title: destination_name
           minLength: 1
           description: The destination key.
+        version:
+          type: string
+          title: version
+          description: The source version to move; the current one when empty.
       title: MoveObjectRequest
       required:
         - bucket_id

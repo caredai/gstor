@@ -283,7 +283,8 @@ message CopyObjectRequest {
   // Overwrites an existing destination.
   bool upsert = 6;
   // Keeps the source's metadata and user metadata; true when unset. When
-  // false, the fields below replace them.
+  // false, the fields below that are set replace the source's, and the user
+  // metadata is the request's.
   bool copy_metadata = 7;
   // The destination's content type.
   string content_type = 8;
@@ -321,6 +322,8 @@ message MoveObjectRequest {
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1
   ];
+  // The source version to move; the current one when empty.
+  string version = 5;
 }
 
 // MoveObjectResponse is the response of MoveObject.
@@ -348,11 +351,9 @@ message DeleteObjectsRequest {
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1
   ];
-  // The objects to delete.
-  repeated ObjectTarget objects = 2 [(buf.validate.field).repeated = {
-    min_items: 1
-    max_items: 1000
-  }];
+  // The objects to delete. A server with request hard limits takes at most
+  // the tenant's delete_objects_limit.
+  repeated ObjectTarget objects = 2 [(buf.validate.field).repeated.min_items = 1];
 }
 
 // DeleteObjectsResponse is the response of DeleteObjects.

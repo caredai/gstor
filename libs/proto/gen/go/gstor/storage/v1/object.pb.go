@@ -2228,7 +2228,8 @@ type CopyObjectRequest_builder struct {
 	// Overwrites an existing destination.
 	Upsert *bool
 	// Keeps the source's metadata and user metadata; true when unset. When
-	// false, the fields below replace them.
+	// false, the fields below that are set replace the source's, and the user
+	// metadata is the request's.
 	CopyMetadata *bool
 	// The destination's content type.
 	ContentType *string
@@ -2359,6 +2360,7 @@ type MoveObjectRequest struct {
 	xxx_hidden_Name                *string                `protobuf:"bytes,2,opt,name=name"`
 	xxx_hidden_DestinationBucketId *string                `protobuf:"bytes,3,opt,name=destination_bucket_id,json=destinationBucketId"`
 	xxx_hidden_DestinationName     *string                `protobuf:"bytes,4,opt,name=destination_name,json=destinationName"`
+	xxx_hidden_Version             *string                `protobuf:"bytes,5,opt,name=version"`
 	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
 	XXX_presence                   [1]uint32
 	unknownFields                  protoimpl.UnknownFields
@@ -2430,24 +2432,39 @@ func (x *MoveObjectRequest) GetDestinationName() string {
 	return ""
 }
 
+func (x *MoveObjectRequest) GetVersion() string {
+	if x != nil {
+		if x.xxx_hidden_Version != nil {
+			return *x.xxx_hidden_Version
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *MoveObjectRequest) SetBucketId(v string) {
 	x.xxx_hidden_BucketId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *MoveObjectRequest) SetName(v string) {
 	x.xxx_hidden_Name = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *MoveObjectRequest) SetDestinationBucketId(v string) {
 	x.xxx_hidden_DestinationBucketId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *MoveObjectRequest) SetDestinationName(v string) {
 	x.xxx_hidden_DestinationName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *MoveObjectRequest) SetVersion(v string) {
+	x.xxx_hidden_Version = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *MoveObjectRequest) HasBucketId() bool {
@@ -2478,6 +2495,13 @@ func (x *MoveObjectRequest) HasDestinationName() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *MoveObjectRequest) HasVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *MoveObjectRequest) ClearBucketId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_BucketId = nil
@@ -2498,6 +2522,11 @@ func (x *MoveObjectRequest) ClearDestinationName() {
 	x.xxx_hidden_DestinationName = nil
 }
 
+func (x *MoveObjectRequest) ClearVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Version = nil
+}
+
 type MoveObjectRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2509,6 +2538,8 @@ type MoveObjectRequest_builder struct {
 	DestinationBucketId *string
 	// The destination key.
 	DestinationName *string
+	// The source version to move; the current one when empty.
+	Version *string
 }
 
 func (b0 MoveObjectRequest_builder) Build() *MoveObjectRequest {
@@ -2516,20 +2547,24 @@ func (b0 MoveObjectRequest_builder) Build() *MoveObjectRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.BucketId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_BucketId = b.BucketId
 	}
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_Name = b.Name
 	}
 	if b.DestinationBucketId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_DestinationBucketId = b.DestinationBucketId
 	}
 	if b.DestinationName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_DestinationName = b.DestinationName
+	}
+	if b.Version != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Version = b.Version
 	}
 	return m0
 }
@@ -2799,7 +2834,8 @@ type DeleteObjectsRequest_builder struct {
 
 	// The bucket ID.
 	BucketId *string
-	// The objects to delete.
+	// The objects to delete. A server with request hard limits takes at most
+	// the tenant's delete_objects_limit.
 	Objects []*ObjectTarget
 }
 
@@ -3633,21 +3669,22 @@ const file_gstor_storage_v1_object_proto_rawDesc = "" +
 	"\ruser_metadata\x18\n" +
 	" \x01(\v2\x17.google.protobuf.StructR\fuserMetadata\"F\n" +
 	"\x12CopyObjectResponse\x120\n" +
-	"\x06object\x18\x01 \x01(\v2\x18.gstor.storage.v1.ObjectR\x06object\"\xd3\x01\n" +
+	"\x06object\x18\x01 \x01(\v2\x18.gstor.storage.v1.ObjectR\x06object\"\xed\x01\n" +
 	"\x11MoveObjectRequest\x12+\n" +
 	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\x12\"\n" +
 	"\x04name\x18\x02 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\x04name\x122\n" +
 	"\x15destination_bucket_id\x18\x03 \x01(\tR\x13destinationBucketId\x129\n" +
-	"\x10destination_name\x18\x04 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\x0fdestinationName\"F\n" +
+	"\x10destination_name\x18\x04 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\x0fdestinationName\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\"F\n" +
 	"\x12MoveObjectResponse\x120\n" +
 	"\x06object\x18\x01 \x01(\v2\x18.gstor.storage.v1.ObjectR\x06object\"H\n" +
 	"\fObjectTarget\x12\x1e\n" +
 	"\x04name\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\x04name\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\tR\aversion\"\x8a\x01\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\"\x87\x01\n" +
 	"\x14DeleteObjectsRequest\x12+\n" +
-	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\x12E\n" +
-	"\aobjects\x18\x02 \x03(\v2\x1e.gstor.storage.v1.ObjectTargetB\v\xbaH\b\x92\x01\x05\b\x01\x10\xe8\aR\aobjects\"K\n" +
+	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\x12B\n" +
+	"\aobjects\x18\x02 \x03(\v2\x1e.gstor.storage.v1.ObjectTargetB\b\xbaH\x05\x92\x01\x02\b\x01R\aobjects\"K\n" +
 	"\x15DeleteObjectsResponse\x122\n" +
 	"\aobjects\x18\x01 \x03(\v2\x18.gstor.storage.v1.ObjectR\aobjects\"\xdf\x01\n" +
 	"\x17SignDownloadURLsRequest\x12+\n" +

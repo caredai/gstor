@@ -116,7 +116,7 @@ func (Objects) CopyObject(ctx context.Context, req *storagev1.CopyObjectRequest)
 		BucketID: req.GetBucketId(), Name: req.GetName(), Version: req.GetVersion(),
 		DestBucketID: req.GetDestinationBucketId(), DestName: req.GetDestinationName(),
 		OwnerID: p.Sub, Upsert: req.GetUpsert(), UploadType: core.UploadStandard,
-		CopyMetadata: !req.HasCopyMetadata() || req.GetCopyMetadata(),
+		CopyMetadata: !req.HasCopyMetadata() || req.GetCopyMetadata(), PreserveUnset: true,
 	}
 	if cr.DestBucketID == "" {
 		cr.DestBucketID = cr.BucketID
@@ -146,7 +146,7 @@ func (Objects) MoveObject(ctx context.Context, req *storagev1.MoveObjectRequest)
 		return nil, err
 	}
 	mr := storage.MoveRequest{
-		BucketID: req.GetBucketId(), Name: req.GetName(),
+		BucketID: req.GetBucketId(), Name: req.GetName(), Version: req.GetVersion(),
 		DestBucketID: req.GetDestinationBucketId(), DestName: req.GetDestinationName(),
 		OwnerID: p.Sub, UploadType: core.UploadStandard,
 	}
@@ -171,6 +171,10 @@ func (Objects) DeleteObjects(ctx context.Context, req *storagev1.DeleteObjectsRe
 		targets[i] = storage.DeleteTarget{Name: t.GetName(), Version: t.GetVersion()}
 	}
 	deleted, err := s.DeleteMany(ctx, req.GetBucketId(), targets, p.Sub)
+	if core.CodeOf(err) == core.CodeNoSuchBucket {
+		// Like a missing key, a missing bucket deletes nothing.
+		return &storagev1.DeleteObjectsResponse{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

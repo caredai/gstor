@@ -42,10 +42,12 @@ func TestObjectCopyMetadata(t *testing.T) {
 		}
 	})
 
-	t.Run("replaces the metadata without copy_metadata", func(t *testing.T) {
+	// source: src/test/object.test.ts:2003
+	// source: src/test/object.test.ts:2030
+	t.Run("replaces only the fields set without copy_metadata", func(t *testing.T) {
 		got := cp(t, map[string]any{"destination_name": "replaced.txt", "copy_metadata": false, "content_type": "text/csv"})
-		if got.ContentType != "text/csv" || got.CacheControl != "" || len(got.UserMetadata) != 0 {
-			t.Errorf("copy = %+v, want only the request's content type", got)
+		if got.ContentType != "text/csv" || got.CacheControl != "max-age=60" || len(got.UserMetadata) != 0 {
+			t.Errorf("copy = %+v, want the request's content type and the source's Cache-Control, no user metadata", got)
 		}
 	})
 }
