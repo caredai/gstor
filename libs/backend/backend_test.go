@@ -168,6 +168,29 @@ func TestStreamedPut(t *testing.T) {
 	})
 }
 
+func TestPutBodyError(t *testing.T) {
+	// A body that fails fails the write with its own error, whatever the
+	// backend's client does on a failed send.
+	cause := errors.New("bad body")
+	body := func() io.Reader { return io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(cause)) }
+	each(t, func(t *testing.T, b core.Backend) {
+		l := loc("failed", "v")
+		if _, err := b.Put(t.Context(), l, body(), core.PutOptions{Size: 6}); !errors.Is(err, cause) {
+			t.Errorf("Put: got = %v, want = %v", err, cause)
+		}
+		if _, err := b.Head(t.Context(), l); !core.HasCode(err, core.CodeNoSuchKey) {
+			t.Errorf("Head: got = %v, want = not found", err)
+		}
+		id, err := b.CreateMultipart(t.Context(), loc("failed-mpu", "v"), core.PutOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.UploadPart(t.Context(), loc("failed-mpu", "v"), id, 1, body(), 6); !errors.Is(err, cause) {
+			t.Errorf("UploadPart: got = %v, want = %v", err, cause)
+		}
+	})
+}
+
 func TestCopy(t *testing.T) {
 	each(t, func(t *testing.T, b core.Backend) {
 		ctx := t.Context()

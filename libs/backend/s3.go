@@ -249,12 +249,13 @@ func (b *S3) Put(ctx context.Context, loc naming.Location, body io.Reader, opts 
 		return b.putMultipart(ctx, loc, body, opts)
 	}
 	ct, cc, ce := headers(opts)
+	br := &bodyReader{r: body}
 	out, err := b.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(b.cfg.Bucket), Key: b.key(loc), Body: body, ContentLength: aws.Int64(opts.Size),
+		Bucket: aws.String(b.cfg.Bucket), Key: b.key(loc), Body: br, ContentLength: aws.Int64(opts.Size),
 		ContentType: ct, CacheControl: cc, ContentEncoding: ce,
 	}, unsignedPayload)
 	if err != nil {
-		return core.ObjectMetadata{}, mapError("put", err, loc, "")
+		return core.ObjectMetadata{}, br.cause(mapError("put", err, loc, ""))
 	}
 	now := b.cfg.Now()
 	return metadata(out.ETag, ct, cc, ce, &now, aws.Int64(opts.Size), http.StatusOK), nil
@@ -516,12 +517,13 @@ func (b *S3) CreateMultipart(ctx context.Context, loc naming.Location, opts core
 
 // UploadPart implements core.Backend.
 func (b *S3) UploadPart(ctx context.Context, loc naming.Location, uploadID string, part int, body io.Reader, size int64) (string, error) {
+	br := &bodyReader{r: body}
 	out, err := b.client.UploadPart(ctx, &s3.UploadPartInput{
 		Bucket: aws.String(b.cfg.Bucket), Key: b.key(loc), UploadId: aws.String(uploadID),
-		PartNumber: aws.Int32(int32(part)), Body: body, ContentLength: aws.Int64(size),
+		PartNumber: aws.Int32(int32(part)), Body: br, ContentLength: aws.Int64(size),
 	}, unsignedPayload)
 	if err != nil {
-		return "", mapError("upload part", err, loc, uploadID)
+		return "", br.cause(mapError("upload part", err, loc, uploadID))
 	}
 	return aws.ToString(out.ETag), nil
 }
@@ -646,6 +648,30 @@ func mapError(op string, err error, loc naming.Location, uploadID string) error 
 		return fmt.Errorf("backend: %s %s: %w", op, loc.BackendKey(), err)
 	}
 	return e.Wrap(err)
+}
+
+// bodyReader remembers the first error, other than io.EOF, of a request
+// body: the SDK retries a send whose body failed and, unable to rewind a
+// stream, reports the failed rewind instead of the body's error.
+type bodyReader struct {
+	r   io.Reader
+	err error
+}
+
+func (b *bodyReader) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) && b.err == nil {
+		b.err = err
+	}
+	return n, err //nolint:wrapcheck // io.Reader contract: io.EOF is returned as is.
+}
+
+// cause returns the body's error when it failed, else err.
+func (b *bodyReader) cause(err error) error {
+	if b.err != nil {
+		return b.err
+	}
+	return err
 }
 
 // s3Code returns the S3 error code of err, or "".
