@@ -89,3 +89,61 @@ func TestOrphans(t *testing.T) {
 		t.Errorf("backup jobs = %+v, want = %+v", backups, wantJob)
 	}
 }
+
+// source: src/test/scanner.test.ts:14, :75
+func TestOrphansAtScale(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, nil)
+	e.bucket(t, "b", "")
+	const rows, stray = 50, 1100 // more strays than one batch holds
+	var lost core.Object
+	for i := range rows {
+		lost = e.upload(t, "b", fmt.Sprintf("row-%03d", i), "x", false)
+	}
+	if _, err := e.backend.Delete(ctx, naming.Location{Tenant: tenant, Bucket: "b", Key: lost.Name, Version: lost.Version}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range stray {
+		l := naming.Location{Tenant: tenant, Bucket: "b", Key: fmt.Sprintf("stray-%04d", i), Version: "v"}
+		if _, err := e.backend.Put(ctx, l, strings.NewReader("y"), core.PutOptions{Size: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	later := time.Now().Add(time.Hour)
+	tally := map[storage.OrphanKind]int{}
+	batches := 0
+	err := e.svc.ScanOrphans(ctx, "b", later, func(batch []storage.Orphan) error {
+		batches++
+		for _, o := range batch {
+			tally[o.Kind]++
+		}
+		return nil
+	})
+	if err != nil || tally[storage.OrphanRow] != 1 || tally[storage.OrphanBytes] != stray || batches != 2 {
+		t.Fatalf("ScanOrphans = %v in %d batches, %v; want = 1 row and %d bytes in 2 batches", tally, batches, err, stray)
+	}
+
+	// Deleting bytes only leaves the row whose bytes are lost.
+	clear(tally)
+	err = e.svc.DeleteOrphans(ctx, "b", storage.DeleteOrphansRequest{Before: later, Bytes: true}, func(batch []storage.Orphan) error {
+		for _, o := range batch {
+			tally[o.Kind]++
+		}
+		return nil
+	})
+	if err != nil || tally[storage.OrphanRow] != 0 || tally[storage.OrphanBytes] != stray {
+		t.Fatalf("DeleteOrphans(bytes) = %v, %v", tally, err)
+	}
+	if _, err := e.svc.FindObject(ctx, "b", lost.Name, ""); err != nil {
+		t.Errorf("row with lost bytes after a bytes-only delete: %v", err)
+	}
+	backups := 0
+	for _, j := range e.store.Jobs() {
+		if b, ok := j.(core.ObjectBackupJob); ok && b.DeleteOriginal {
+			backups++
+		}
+	}
+	if backups != stray {
+		t.Errorf("backup jobs = %d, want = %d", backups, stray)
+	}
+}
