@@ -310,6 +310,7 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Unscoped signed URL tokens, accepted by the shape of their claims | Tokens issued before scopes existed |
 | Legacy `<kind>_<id>` key IDs on URL-signing keys | Old kid format |
 | S3 continuation tokens carrying `o:asc` | Tokens issued by older releases |
+| The anon key as the signing secret of S3 session-token requests | Backwards compatibility with older clients |
 | Resetting tenant migrations to a named migration (`/migrations/reset/fleet`) | gstor has one schema version per release; nothing to roll back to |
 
 ## 3. Redesigned Behavior
