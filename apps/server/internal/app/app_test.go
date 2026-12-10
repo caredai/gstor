@@ -104,11 +104,18 @@ func (c *client) json(method, path string, in any, out any) int {
 
 func jwt(t testing.TB, claims map[string]any) string {
 	t.Helper()
+	return jwtAt(t, claims, time.Now(), 3600)
+}
+
+// jwtAt signs claims with the JWT secret, issued at iat and expiring ttl
+// seconds later.
+func jwtAt(t testing.TB, claims map[string]any, iat time.Time, ttl int64) string {
+	t.Helper()
 	k, err := token.SecretSigningKey([]byte(secret), "HS256")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := token.Sign(k, claims, time.Now(), 3600)
+	s, err := token.Sign(k, claims, iat, ttl)
 	if err != nil {
 		t.Fatal(err)
 	}
