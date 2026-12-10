@@ -2227,7 +2227,8 @@ type CopyObjectRequest_builder struct {
 	DestinationName *string
 	// Overwrites an existing destination.
 	Upsert *bool
-	// Keeps the source's metadata; otherwise the fields below replace it.
+	// Keeps the source's metadata and user metadata; true when unset. When
+	// false, the fields below replace them.
 	CopyMetadata *bool
 	// The destination's content type.
 	ContentType *string

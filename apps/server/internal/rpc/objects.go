@@ -116,7 +116,7 @@ func (Objects) CopyObject(ctx context.Context, req *storagev1.CopyObjectRequest)
 		BucketID: req.GetBucketId(), Name: req.GetName(), Version: req.GetVersion(),
 		DestBucketID: req.GetDestinationBucketId(), DestName: req.GetDestinationName(),
 		OwnerID: p.Sub, Upsert: req.GetUpsert(), UploadType: core.UploadStandard,
-		CopyMetadata: req.GetCopyMetadata(),
+		CopyMetadata: !req.HasCopyMetadata() || req.GetCopyMetadata(),
 	}
 	if cr.DestBucketID == "" {
 		cr.DestBucketID = cr.BucketID

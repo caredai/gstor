@@ -458,7 +458,9 @@ paths:
                 copy_metadata:
                   type: boolean
                   title: copy_metadata
-                  description: Keeps the source's metadata; otherwise the fields below replace it.
+                  description: |-
+                    Keeps the source's metadata and user metadata; true when unset. When
+                     false, the fields below replace them.
                 content_type:
                   type: string
                   title: content_type
@@ -2298,7 +2300,9 @@ components:
         copy_metadata:
           type: boolean
           title: copy_metadata
-          description: Keeps the source's metadata; otherwise the fields below replace it.
+          description: |-
+            Keeps the source's metadata and user metadata; true when unset. When
+             false, the fields below replace them.
         content_type:
           type: string
           title: content_type

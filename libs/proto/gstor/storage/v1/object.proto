@@ -282,7 +282,8 @@ message CopyObjectRequest {
   ];
   // Overwrites an existing destination.
   bool upsert = 6;
-  // Keeps the source's metadata; otherwise the fields below replace it.
+  // Keeps the source's metadata and user metadata; true when unset. When
+  // false, the fields below replace them.
   bool copy_metadata = 7;
   // The destination's content type.
   string content_type = 8;
