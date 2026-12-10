@@ -256,3 +256,33 @@ func TestPGVectorEuclidean(t *testing.T) {
 		return nil
 	})
 }
+
+// The vector extension may live outside the search path, as Supabase
+// installs it in the extensions schema.
+func TestPGVectorExtensionSchema(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `CREATE SCHEMA extensions;
+		GRANT USAGE ON SCHEMA extensions TO service_role;
+		ALTER EXTENSION vector SET SCHEMA extensions`); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []vector.DistanceMetric{vector.Cosine, vector.Euclidean} {
+		at := core.PhysicalIndex{Bucket: "pgvector__b", Index: "ext-" + string(m)}
+		mustVectorTx(t, e, func(ctx context.Context, tx core.VectorTx) error {
+			if err := pg(tx).CreateIndex(ctx, at, vector.IndexConfig{DataType: vector.DataTypeFloat32, Dimension: 2, DistanceMetric: m}); err != nil {
+				return err
+			}
+			if err := pg(tx).PutVectors(ctx, at, []vector.Vector{{Key: "a", Data: []float32{1, 0}}, {Key: "b", Data: []float32{0, 1}}}); err != nil {
+				return err
+			}
+			res, err := pg(tx).QueryVectors(ctx, at, core.VectorQuery{Vector: []float32{1, 0.1}, TopK: 1, Metric: m})
+			if err != nil {
+				return err
+			}
+			if len(res.Vectors) != 1 || res.Vectors[0].Key != "a" {
+				t.Errorf("%s: QueryVectors = %+v, want = a", m, res)
+			}
+			return nil
+		})
+	}
+}

@@ -34,6 +34,7 @@ type DB struct {
 	pool   *pgxpool.Pool
 	tenant string
 	cfg    Config
+	vecExt *vectorExtension
 }
 
 // New returns the store of tenantID on pool, a database migrated with
@@ -45,7 +46,7 @@ func New(pool *pgxpool.Pool, tenantID string, cfg Config) *DB {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &DB{pool: pool, tenant: tenantID, cfg: cfg}
+	return &DB{pool: pool, tenant: tenantID, cfg: cfg, vecExt: &vectorExtension{}}
 }
 
 // Pool returns the pool the store runs on.

@@ -345,7 +345,7 @@
 | Iceberg 列表 | 偏移分页 | 按名称的键集分页，返回 `next-page-token` |
 | Iceberg 分片回收 | `POST /tenants/iceberg/reclaim-shard-slots`，一次同步扫描 | `ReclaimIcebergShardSlots` 将作业加入队列；每个作业检查 100 条预留并排入下一个 |
 | 分片上传进度 | `upload_signature` 保存加密的进度，用于检测篡改 | 分片上传表对租户角色不可写，不需要签名；进度在事务中累加并检查 |
-| pgvector 存储 | 多租户：表位于每个租户数据库，在元数据事务中写入。单租户：在 `VECTOR_DATABASE_URL` 所在服务器上创建独立的 `storage_vectors` 数据库，不在元数据事务内；该服务器默认使用 OrioleDB 时，此库也设为 OrioleDB | 两种模式下，表都位于每个租户数据库的 `storage_vectors` 模式中，在索引元数据的事务里创建；不支持 OrioleDB；`vector_provider` 默认为 `pgvector` |
+| pgvector 存储 | 多租户：表位于每个租户数据库，在元数据事务中写入。单租户：在 `VECTOR_DATABASE_URL` 所在服务器上创建独立的 `storage_vectors` 数据库，不在元数据事务内；该服务器默认使用 OrioleDB 时，此库也设为 OrioleDB | 两种模式下，表都位于每个租户数据库的 `storage_vectors` 模式中，在索引元数据的事务里创建；扩展可位于任意模式（如 `extensions`），其类型与操作符以该模式限定；不支持 OrioleDB；`vector_provider` 默认为 `pgvector` |
 | 向量存储桶名称 | 从不校验 | 3 到 63 个 `[a-z0-9-]` 字符，与索引名规则一致 |
 | 不存在的向量资源 | 对未知存储桶，`DeleteVectorBucket` 成功、`ListIndexes` 返回空；消息为 `resource "<name>" not found` | 两者都返回 `404 NotFoundException`；消息写明资源：`vector bucket "<name>" not found` |
 | 向量维度 | 只有后端检查向量长度 | `PutVectors` 与 `QueryVectors` 按索引检查，返回 `400 InvalidParameter` |

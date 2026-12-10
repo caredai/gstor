@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
 
@@ -20,7 +21,46 @@ import (
 // pgvector is the vector engine of the tenant database: one table per
 // index in storage_vectors, with halfvec embeddings and an HNSW index.
 type pgvector struct {
-	v *view
+	v   *view
+	ext *vectorExtension
+}
+
+// vectorExtension caches the schema of a database's vector extension. Its
+// types and operators are qualified with it, since the extension may live
+// in a schema outside the search path, such as extensions.
+type vectorExtension struct {
+	schema atomic.Pointer[string]
+}
+
+// prefix returns the qualifier of the extension's types and operator
+// classes: the quoted schema and a dot, or "" when the extension is not
+// installed, which leaves the statements to fail as they would.
+func (p pgvector) prefix(ctx context.Context) (string, error) {
+	if s := p.ext.schema.Load(); s != nil {
+		return *s, nil
+	}
+	type row struct {
+		Schema string `db:"nspname"`
+	}
+	r, err := one[row](ctx, p.v, `SELECT n.nspname FROM pg_extension e
+		JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'`)
+	if err != nil {
+		return "", fmt.Errorf("find the vector extension: %w", err)
+	}
+	if r == nil {
+		return "", nil
+	}
+	s := pgx.Identifier{r.Schema}.Sanitize() + "."
+	p.ext.schema.Store(&s)
+	return s, nil
+}
+
+// operator qualifies a distance operator with prefix.
+func operator(prefix, op string) string {
+	if prefix == "" {
+		return op
+	}
+	return "OPERATOR(" + prefix + op + ")"
 }
 
 var _ core.VectorEngine = pgvector{}
@@ -87,14 +127,18 @@ func (p pgvector) CreateIndex(ctx context.Context, at core.PhysicalIndex, cfg ve
 	if err != nil {
 		return err
 	}
+	ext, err := p.prefix(ctx)
+	if err != nil {
+		return err
+	}
 	return p.run(ctx, "vector-index", at, func(v *view) error {
 		table := vectorTable(at)
 		_, err := v.exec(ctx, fmt.Sprintf(`CREATE TABLE %s (
 				key text COLLATE "C" PRIMARY KEY,
-				embedding halfvec(%d) NOT NULL,
+				embedding %shalfvec(%d) NOT NULL,
 				metadata jsonb NOT NULL DEFAULT '{}'::jsonb);
-			CREATE INDEX %s ON %s USING hnsw (embedding %s)`,
-			qualified(at), cfg.Dimension, pgx.Identifier{table + "_hnsw"}.Sanitize(), qualified(at), opclass))
+			CREATE INDEX %s ON %s USING hnsw (embedding %s%s)`,
+			qualified(at), ext, cfg.Dimension, pgx.Identifier{table + "_hnsw"}.Sanitize(), qualified(at), ext, opclass))
 		return err
 	})
 }
@@ -158,9 +202,13 @@ func (p pgvector) PutVectors(ctx context.Context, at core.PhysicalIndex, vectors
 	if err != nil {
 		return fmt.Errorf("encode vectors: %w", err)
 	}
+	ext, err := p.prefix(ctx)
+	if err != nil {
+		return err
+	}
 	return p.run(ctx, "vector", at, func(v *view) error {
 		_, err := v.exec(ctx, `INSERT INTO `+qualified(at)+` (key, embedding, metadata)
-			SELECT key, embedding::halfvec, metadata
+			SELECT key, embedding::`+ext+`halfvec, metadata
 			FROM jsonb_to_recordset($1::jsonb) AS x(key text, embedding text, metadata jsonb)
 			ON CONFLICT (key) DO UPDATE SET embedding = EXCLUDED.embedding, metadata = EXCLUDED.metadata`,
 			string(payload))
@@ -277,8 +325,13 @@ func (p pgvector) QueryVectors(ctx context.Context, at core.PhysicalIndex, q cor
 	if err != nil {
 		return core.VectorQueryResult{}, err
 	}
+	ext, err := p.prefix(ctx)
+	if err != nil {
+		return core.VectorQueryResult{}, err
+	}
+	op = operator(ext, op)
 	var args vector.Args
-	target := args.Add(embedding(q.Vector)) + "::halfvec"
+	target := args.Add(embedding(q.Vector)) + "::" + ext + "halfvec"
 	where := ""
 	if q.Filter != nil {
 		where = "WHERE " + q.Filter.SQL("metadata", &args)

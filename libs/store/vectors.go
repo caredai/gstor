@@ -15,13 +15,14 @@ var _ core.VectorDB = (*DB)(nil)
 func (d *DB) Vectors(ctx context.Context, fn func(context.Context, core.VectorTx) error) error {
 	s := &scoped{db: d, scope: core.Scope{Principal: core.Principal{Role: core.RoleService}}}
 	return s.run(ctx, core.RoleService, func(ctx context.Context, tx core.Tx) error {
-		return fn(ctx, &vectorTx{v: tx.(*view)})
+		return fn(ctx, &vectorTx{v: tx.(*view), ext: d.vecExt})
 	})
 }
 
 // vectorTx is a core.VectorTx on a service view.
 type vectorTx struct {
-	v *view
+	v   *view
+	ext *vectorExtension
 }
 
 func (t *vectorTx) Lock(ctx context.Context, key string) error {
@@ -175,4 +176,4 @@ func (t *vectorTx) DeleteVectorIndex(ctx context.Context, bucket, name string) e
 	return err
 }
 
-func (t *vectorTx) PGVector() core.VectorEngine { return pgvector{v: t.v} }
+func (t *vectorTx) PGVector() core.VectorEngine { return pgvector{v: t.v, ext: t.ext} }
