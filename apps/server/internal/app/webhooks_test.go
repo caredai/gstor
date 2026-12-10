@@ -86,7 +86,7 @@ func TestWebhookUploadCreated(t *testing.T) {
 		t.Errorf("upload type = %q, want = %q", j.UploadType, core.UploadStandard)
 	}
 	// source: src/test/webhooks.test.ts:113 — the payload carries the
-	// request ID; gstor sends no separate sbReqId.
+	// request ID, and no second gateway ID.
 	if reqID == "" || j.RequestID != reqID {
 		t.Errorf("request ID = %q, want = %q", j.RequestID, reqID)
 	}
