@@ -105,11 +105,33 @@ func (v *view) ListMultipartUploads(ctx context.Context, bucketID string, opts c
 	if limit <= 0 {
 		limit = 1000
 	}
-	rows, err := collect[uploadRow](ctx, v, `SELECT `+uploadColumns+` FROM storage.s3_multipart_uploads
-		WHERE bucket_id = $1 AND starts_with(key, $2)
-		  AND ($3 = '' OR key > $3 OR (key = $3 AND id COLLATE "C" > $4))
-		ORDER BY key, id COLLATE "C" LIMIT $5 + 1`,
-		bucketID, opts.Prefix, opts.KeyMarker, opts.UploadIDMarker, limit)
+	// Keys fold at the delimiter into their common prefix, which stands for
+	// them in the order and against the key marker, and lists once, through
+	// its earliest upload. A key marker alone skips every upload of its key;
+	// with an upload ID marker the uploads of that key started after it follow,
+	// all of them when the marker upload is gone.
+	rows, err := collect[uploadRow](ctx, v, `WITH candidates AS (
+			SELECT `+uploadColumns+`,
+				CASE WHEN $3 <> '' AND strpos(substr(key, length($2) + 1), $3) > 0
+					THEN left(key, length($2) + strpos(substr(key, length($2) + 1), $3) + length($3) - 1)
+					ELSE key END AS result_key,
+				$3 <> '' AND strpos(substr(key, length($2) + 1), $3) > 0 AS is_prefix
+			FROM storage.s3_multipart_uploads
+			WHERE bucket_id = $1 AND starts_with(key, $2)
+		), filtered AS (
+			SELECT * FROM candidates c
+			WHERE $4 = '' OR c.result_key > $4
+			   OR (c.result_key = $4 AND NOT c.is_prefix AND $5 <> ''
+			       AND COALESCE((c.created_at, c.id COLLATE "C") > (
+			           SELECT m.created_at, m.id COLLATE "C" FROM storage.s3_multipart_uploads m
+			           WHERE m.bucket_id = $1 AND m.key = $4 AND m.id = $5), TRUE))
+		), ranked AS (
+			SELECT *, row_number() OVER (PARTITION BY result_key ORDER BY created_at, id COLLATE "C") AS rank
+			FROM filtered
+		)
+		SELECT `+uploadColumns+` FROM ranked WHERE NOT is_prefix OR rank = 1
+		ORDER BY result_key, created_at, id COLLATE "C" LIMIT $6 + 1`,
+		bucketID, opts.Prefix, opts.Delimiter, opts.KeyMarker, opts.UploadIDMarker, limit)
 	if err != nil {
 		return nil, mapError(err)
 	}

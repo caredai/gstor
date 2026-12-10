@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"time"
 
 	"github.com/caredai/gstor/libs/core"
@@ -404,35 +403,22 @@ func (s *Service) ListMultipartUploads(ctx context.Context, bucketID string, opt
 	if err != nil {
 		return UploadsPage{}, err
 	}
+	// The store folds common prefixes and returns at most Limit+1 entries.
 	var p UploadsPage
-	n := 0
-	for _, u := range rows {
-		if prefix, ok := listing.CommonPrefix(u.Key, opts.Prefix, opts.Delimiter); ok {
-			if !slices.Contains(p.CommonPrefixes, prefix) {
-				if n == opts.Limit {
-					p.Truncated = true
-					break
-				}
-				p.CommonPrefixes = append(p.CommonPrefixes, prefix)
-				n++
-				p.NextKeyMarker, p.NextUploadID = u.Key, u.ID
-			}
-			continue
-		}
-		if n == opts.Limit {
-			p.Truncated = true
-			break
-		}
-		p.Uploads = append(p.Uploads, u)
-		n++
-		p.NextKeyMarker, p.NextUploadID = u.Key, u.ID
+	if len(rows) > opts.Limit {
+		p.Truncated, rows = true, rows[:opts.Limit]
 	}
-	// The store returns at most Limit+1 rows; when folding consumed them
-	// all, more may follow.
-	if !p.Truncated && len(rows) <= opts.Limit {
-		p.NextKeyMarker, p.NextUploadID = "", ""
-	} else {
-		p.Truncated = true
+	for _, u := range rows {
+		marker := u.Key
+		if prefix, ok := listing.CommonPrefix(u.Key, opts.Prefix, opts.Delimiter); ok {
+			p.CommonPrefixes = append(p.CommonPrefixes, prefix)
+			marker = prefix
+		} else {
+			p.Uploads = append(p.Uploads, u)
+		}
+		if p.Truncated {
+			p.NextKeyMarker, p.NextUploadID = marker, u.ID
+		}
 	}
 	return p, nil
 }
