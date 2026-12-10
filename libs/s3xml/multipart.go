@@ -4,6 +4,8 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // InitiateMultipartUploadResult answers CreateMultipartUpload.
@@ -23,6 +25,27 @@ type CompleteMultipartUpload struct {
 type CompletedPart struct {
 	PartNumber *int    `xml:"PartNumber"`
 	ETag       *string `xml:"ETag"`
+}
+
+// UnmarshalXML decodes a part, reporting a part number that is not an
+// integer as ErrInvalidPart rather than as malformed XML.
+func (p *CompletedPart) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	var raw struct {
+		PartNumber *string `xml:"PartNumber"`
+		ETag       *string `xml:"ETag"`
+	}
+	if err := d.DecodeElement(&raw, &start); err != nil {
+		return err
+	}
+	p.ETag, p.PartNumber = raw.ETag, nil
+	if raw.PartNumber != nil {
+		n, err := strconv.Atoi(strings.TrimSpace(*raw.PartNumber))
+		if err != nil {
+			return fmt.Errorf("%w: PartNumber must be an integer", ErrInvalidPart)
+		}
+		p.PartNumber = &n
+	}
+	return nil
 }
 
 // MaxPartNumber is the highest part number S3 allows.

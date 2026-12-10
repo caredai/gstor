@@ -157,6 +157,14 @@ func TestDecodeMalformed(t *testing.T) {
 }
 
 func TestCompleteCheck(t *testing.T) {
+	// source: src/test/s3-protocol.test.ts:1938
+	for _, n := range []string{"   ", "", "Infinity", strings.Repeat("9", 400), "1.5"} {
+		var c CompleteMultipartUpload
+		err := Decode(strings.NewReader("<CompleteMultipartUpload><Part><PartNumber>"+n+"</PartNumber><ETag>a</ETag></Part></CompleteMultipartUpload>"), "CompleteMultipartUpload", &c)
+		if !errors.Is(err, ErrInvalidPart) {
+			t.Errorf("PartNumber %q: got = %v, want = %v", n, err, ErrInvalidPart)
+		}
+	}
 	n := func(i int) *int { return &i }
 	tests := []struct {
 		parts []CompletedPart
