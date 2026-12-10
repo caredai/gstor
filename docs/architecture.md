@@ -158,7 +158,7 @@ One server process serves several surfaces on the public port, plus an admin sur
   - a session token, where the access key is the tenant ID and the session token is a user JWT.
 
 ### 4.4 TUS
-- Implements TUS 1.0.0 with the creation, creation-with-upload, termination and expiration extensions.
+- Implements TUS 1.0.0 with the creation, creation-with-upload, creation-defer-length, termination and expiration extensions.
 - The upload ID encodes the tenant, bucket, key and version.
 - Uploads are stored as backend multipart uploads. A PostgreSQL advisory lock serializes PATCH requests on one upload.
 

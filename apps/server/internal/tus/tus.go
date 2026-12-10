@@ -2,7 +2,9 @@ package tus
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +25,9 @@ type Config struct {
 	PublicURL string
 	// Expiry is how long an upload may stay incomplete.
 	Expiry time.Duration
+	// BodyIdleTimeout fails a write whose body sends no byte for that
+	// long while the server waits for it; zero disables it.
+	BodyIdleTimeout time.Duration
 }
 
 // Handler serves the TUS protocol.
@@ -135,8 +140,12 @@ func (h *Handler) options(c *call) error {
 // a signed upload token names for bucket and key.
 func (h *Handler) caller(c *call, op core.Operation, bucket, key string) (*storage.Service, string, bool, error) {
 	if c.signed {
+		sig := c.r.Header.Get(tusproto.HeaderSignature)
+		if sig == "" {
+			return nil, "", false, core.InvalidSignature("Missing x-signature header")
+		}
 		s := c.req.Super(op)
-		claims, _, err := s.VerifySignedURL(c.r.Header.Get(tusproto.HeaderSignature), token.ScopeUpload, bucket, key)
+		claims, _, err := s.VerifySignedURL(sig, token.ScopeUpload, bucket, key)
 		if err != nil {
 			return nil, "", false, err
 		}
@@ -153,15 +162,18 @@ func (h *Handler) create(c *call) error {
 	if c.r.Header.Get(tusproto.HeaderUploadConcat) != "" {
 		return tusproto.ErrConcatenation
 	}
-	if c.r.Header.Get(tusproto.HeaderUploadDeferLength) != "" {
-		return tusproto.ErrDeferLength
-	}
-	length, ok := tusproto.ParseSize(c.r.Header.Get(tusproto.HeaderUploadLength))
-	if !ok {
+	length := storage.UnknownLength
+	if v := c.r.Header.Get(tusproto.HeaderUploadLength); v != "" {
+		n, ok := tusproto.ParseSize(v)
+		if !ok {
+			return tusproto.ErrInvalidLength
+		}
+		if n > h.maxSize(c) {
+			return tusproto.ErrMaxSizeExceeded
+		}
+		length = n
+	} else if c.r.Header.Get(tusproto.HeaderUploadDeferLength) != "1" {
 		return tusproto.ErrInvalidLength
-	}
-	if length > h.maxSize(c) {
-		return tusproto.ErrMaxSizeExceeded
 	}
 	raw := c.r.Header.Get(tusproto.HeaderUploadMetadata)
 	meta, err := tusproto.ParseMetadata(raw)
@@ -189,6 +201,9 @@ func (h *Handler) create(c *call) error {
 		ContentType: meta[tusproto.MetaContentType], CacheControl: cacheControl,
 		ContentEncoding: meta[tusproto.MetaContentEncoding], UserMetadata: meta.UserMetadata(), Metadata: raw,
 	})
+	if core.HasCode(err, core.CodeEntityTooLarge) {
+		return tusproto.ErrMaxSizeExceeded
+	}
 	if err != nil {
 		return err
 	}
@@ -197,10 +212,10 @@ func (h *Handler) create(c *call) error {
 	hd.Set("Location", h.uploadURL(c, id))
 	if c.r.Header.Get("Content-Type") == tusproto.ContentTypeOffset && !u.Done() {
 		// creation-with-upload.
-		if err := checkLength(c.r, u); err != nil {
-			return err
-		}
-		u, err = s.WriteResumable(ctx, bucket, key, u.Version, owner, 0, c.r.Body)
+		u, err = s.WriteResumable(ctx, storage.ResumableWrite{
+			BucketID: bucket, Name: key, Version: u.Version, OwnerID: owner,
+			Length: storage.UnknownLength, BodySize: bodySize(c.r), Body: h.body(c),
+		})
 		if err != nil {
 			return h.writeFailed(c, err)
 		}
@@ -234,19 +249,52 @@ func (h *Handler) uploadURL(c *call, id tusproto.UploadID) string {
 	return base + c.base + "/" + id.URLID()
 }
 
-// checkLength refuses a body that declares more bytes than the upload has
-// left.
-func checkLength(r *http.Request, u *storage.ResumableUpload) error {
-	if r.ContentLength > 0 && u.Offset+r.ContentLength > u.Length {
-		return tusproto.ErrSizeExceeded
+// errBodyIdle reports a request body that stayed silent too long.
+var errBodyIdle = &tusproto.Error{Status: http.StatusRequestTimeout, Body: "TUS request body idle timeout - no bytes received"}
+
+// body returns the request body, failing a read that waits longer than the
+// idle timeout. Time spent away from reading, such as writing to the
+// backend, does not count.
+func (h *Handler) body(c *call) io.Reader {
+	if h.cfg.BodyIdleTimeout <= 0 || c.r.ContentLength == 0 {
+		return c.r.Body
 	}
-	return nil
+	rc := http.NewResponseController(c.w)
+	if err := rc.SetReadDeadline(time.Time{}); err != nil {
+		return c.r.Body
+	}
+	return &idleReader{r: c.r.Body, rc: rc, timeout: h.cfg.BodyIdleTimeout}
+}
+
+type idleReader struct {
+	r       io.Reader
+	rc      *http.ResponseController
+	timeout time.Duration
+}
+
+func (b *idleReader) Read(p []byte) (int, error) {
+	_ = b.rc.SetReadDeadline(time.Now().Add(b.timeout))
+	n, err := b.r.Read(p)
+	_ = b.rc.SetReadDeadline(time.Time{})
+	if err != nil && errors.Is(err, os.ErrDeadlineExceeded) {
+		return n, errBodyIdle
+	}
+	return n, err
+}
+
+// bodySize returns the length the request declares for its body, or -1.
+func bodySize(r *http.Request) int64 {
+	if r.ContentLength < 0 {
+		return -1
+	}
+	return r.ContentLength
 }
 
 func setObject(hd http.Header, u *storage.ResumableUpload) {
 	if u.Object == nil {
 		return
 	}
+	hd.Set(tusproto.HeaderComplete, "1")
 	hd.Set(tusproto.HeaderObjectID, u.Object.ID)
 	hd.Set(tusproto.HeaderObjectVersionID, u.Object.Version)
 }
@@ -274,17 +322,35 @@ func (h *Handler) load(c *call, op core.Operation, id tusproto.UploadID) (*stora
 
 func (h *Handler) head(c *call, id tusproto.UploadID) error {
 	_, _, u, err := h.load(c, core.OpTusGet, id)
+	if core.HasCode(err, core.CodeNoSuchUpload) {
+		// A completed upload stays resumable: clients learn it is done.
+		var s *storage.Service
+		if s, _, _, err = h.caller(c, core.OpTusGet, id.Bucket, id.Key); err == nil {
+			u, err = s.CompletedResumable(c.r.Context(), id.Bucket, id.Key, id.Version)
+		}
+	}
 	if err != nil {
 		return err
 	}
 	hd := c.w.Header()
 	hd.Set("Cache-Control", "no-store")
 	hd.Set(tusproto.HeaderUploadOffset, strconv.FormatInt(u.Offset, 10))
-	hd.Set(tusproto.HeaderUploadLength, strconv.FormatInt(u.Length, 10))
+	if u.Deferred() {
+		hd.Set(tusproto.HeaderUploadDeferLength, "1")
+	} else {
+		hd.Set(tusproto.HeaderUploadLength, strconv.FormatInt(u.Length, 10))
+	}
 	if u.Metadata != "" {
 		hd.Set(tusproto.HeaderUploadMetadata, u.Metadata)
 	}
-	hd.Set(tusproto.HeaderUploadExpires, tusproto.FormatExpires(u.CreatedAt.Add(h.cfg.Expiry)))
+	if u.Done() {
+		if u.Object != nil {
+			hd.Set(tusproto.HeaderObjectID, u.Object.ID)
+			hd.Set(tusproto.HeaderObjectVersionID, u.Object.Version)
+		}
+	} else {
+		hd.Set(tusproto.HeaderUploadExpires, tusproto.FormatExpires(u.CreatedAt.Add(h.cfg.Expiry)))
+	}
 	c.w.WriteHeader(http.StatusOK)
 	return nil
 }
@@ -297,6 +363,14 @@ func (h *Handler) patch(c *call, id tusproto.UploadID) error {
 	if !ok {
 		return tusproto.ErrMissingOffset
 	}
+	length := storage.UnknownLength
+	if v := c.r.Header.Get(tusproto.HeaderUploadLength); v != "" {
+		n, ok := tusproto.ParseSize(v)
+		if !ok {
+			return tusproto.ErrInvalidLength
+		}
+		length = n
+	}
 	s, owner, u, err := h.load(c, core.OpTusPart, id)
 	if err != nil {
 		return err
@@ -304,10 +378,10 @@ func (h *Handler) patch(c *call, id tusproto.UploadID) error {
 	if offset != u.Offset {
 		return tusproto.ErrOffsetConflict
 	}
-	if err := checkLength(c.r, u); err != nil {
-		return err
-	}
-	u, err = s.WriteResumable(c.r.Context(), id.Bucket, id.Key, id.Version, owner, offset, c.r.Body)
+	u, err = s.WriteResumable(c.r.Context(), storage.ResumableWrite{
+		BucketID: id.Bucket, Name: id.Key, Version: id.Version, OwnerID: owner,
+		Offset: offset, Length: length, BodySize: bodySize(c.r), Body: h.body(c),
+	})
 	if err != nil {
 		return h.writeFailed(c, err)
 	}
@@ -328,6 +402,12 @@ func (h *Handler) writeFailed(c *call, err error) error {
 		return tusproto.ErrOffsetConflict
 	case errors.Is(err, storage.ErrResumableSize):
 		return tusproto.ErrSizeExceeded
+	case errors.Is(err, storage.ErrResumableMaxSize):
+		return tusproto.ErrMaxSizeExceeded
+	case errors.Is(err, storage.ErrResumableLength):
+		return tusproto.ErrInvalidLength
+	case errors.Is(err, errBodyIdle):
+		return errBodyIdle
 	}
 	if _, ok := errors.AsType[*core.Error](err); ok {
 		return err

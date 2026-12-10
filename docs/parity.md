@@ -182,6 +182,8 @@
 | Upload ID encoding, metadata (`bucketName`, `objectName`, `contentType`, `cacheControl`, `metadata`) | same | libs/tusproto | done | Upload IDs use the path separator only |
 | Protocol headers, CORS headers, protocol errors | `@tus/server` 2.4.7 | libs/tusproto | done | |
 | Upload URL expiry, part size | `src/config.ts` | apps/server | done | An expired upload is dropped when next touched. Parts of one request upload in order, so there is no concurrency setting |
+| Deferred length (creation-defer-length), the bucket limit on every write | `@tus/server` 2.4.7, `src/http/routes/tus/index.ts` | apps/server, libs/storage | done | A zero limit refuses all but an empty upload |
+| Body idle timeout | `src/http/routes/tus/index.ts` | apps/server | done | Counts only time spent waiting for the client, so backend backpressure does not trip it |
 | Locking with PostgreSQL advisory locks | `src/http/routes/tus/` | libs/storage | done | No S3 locker (§3) |
 | Signed TUS uploads | same | apps/server | done | |
 
@@ -222,7 +224,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | Control database | `DATABASE_MULTITENANT_URL` | `GSTOR_CONTROL_DATABASE_*` |
 | Upload | `UPLOAD_FILE_SIZE_LIMIT`, `UPLOAD_SIGNED_URL_EXPIRATION_TIME` | `GSTOR_UPLOAD_*` |
 | Request limits | `REQUEST_HARD_LIMITS_ENABLED` | `GSTOR_REQUEST_HARD_LIMITS_ENABLED` |
-| TUS | `TUS_URL_PATH`, `TUS_PART_SIZE`, `TUS_URL_EXPIRY_MS`, `TUS_MAX_CONCURRENT_UPLOADS` | `GSTOR_TUS_*` |
+| TUS | `TUS_URL_PATH`, `TUS_PART_SIZE`, `TUS_URL_EXPIRY_MS`, `TUS_BODY_IDLE_TIMEOUT_MS`, `TUS_MAX_CONCURRENT_UPLOADS` | `GSTOR_TUS_*` |
 | S3 protocol | `S3_PROTOCOL_ENABLED`, `S3_PROTOCOL_PREFIX`, `S3_PROTOCOL_ENFORCE_REGION`, `S3_PROTOCOL_ACCESS_KEY_ID` | `GSTOR_S3_*` |
 | Backend | `STORAGE_BACKEND`, `STORAGE_S3_*`, `STORAGE_FILE_BACKEND_PATH` | `GSTOR_BACKEND_*` |
 | Versioning and lifecycle | `STORAGE_VERSIONING_ENABLED`, `STORAGE_LIFECYCLE_*` | `GSTOR_LIFECYCLE_*` |

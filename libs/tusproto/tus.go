@@ -12,7 +12,7 @@ const Version = "1.0.0"
 
 // Extensions are the protocol extensions gstor implements, as announced in
 // Tus-Extension.
-var Extensions = []string{"creation", "creation-with-upload", "termination", "expiration"}
+var Extensions = []string{"creation", "creation-with-upload", "creation-defer-length", "termination", "expiration"}
 
 // Protocol headers.
 const (
@@ -89,7 +89,6 @@ var (
 	ErrAborted          = &Error{http.StatusBadRequest, "Request aborted due to lock acquired"}
 	ErrWrite            = &Error{http.StatusInternalServerError, "Something went wrong receiving the file\n"}
 	ErrConcatenation    = &Error{http.StatusNotImplemented, "Concatenation extension is not (yet) supported. Disable parallel uploads in the tus client.\n"}
-	ErrDeferLength      = &Error{http.StatusNotImplemented, "creation-defer-length extension is not (yet) supported.\n"}
 	ErrUnsupported      = &Error{http.StatusPreconditionFailed, "Unsupported version\n"}
 )
 

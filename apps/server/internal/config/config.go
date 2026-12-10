@@ -120,6 +120,9 @@ type Config struct {
 	TUSPath      string        `koanf:"tus_path"`
 	TUSPartSize  int64         `koanf:"tus_part_size"`
 	TUSURLExpiry time.Duration `koanf:"tus_url_expiry"`
+	// TUSBodyIdleTimeout fails a TUS request whose body sends no byte for
+	// that long; zero disables it.
+	TUSBodyIdleTimeout time.Duration `koanf:"tus_body_idle_timeout"`
 
 	// S3 protocol.
 	S3Enabled       bool   `koanf:"s3_enabled"`
@@ -281,6 +284,7 @@ func Defaults() Config {
 		TUSPath:                       "/upload/resumable",
 		TUSPartSize:                   50 << 20,
 		TUSURLExpiry:                  time.Hour,
+		TUSBodyIdleTimeout:            time.Minute,
 		S3Enabled:                     true,
 		S3Prefix:                      "/s3",
 		VectorProvider:                VectorPGVector,
@@ -456,6 +460,7 @@ func (c *Config) Validate() error {
 		"iceberg_max_catalogs, iceberg_max_namespaces and iceberg_max_tables must be positive")
 	check(c.TUSPartSize >= 5<<20, "tus_part_size must be at least 5 MiB")
 	check(c.TUSURLExpiry > 0, "tus_url_expiry must be positive")
+	check(c.TUSBodyIdleTimeout >= 0, "tus_body_idle_timeout must not be negative")
 	check(strings.HasPrefix(c.TUSPath, "/") && !strings.HasSuffix(c.TUSPath, "/"),
 		"tus_path %q must start and not end with /", c.TUSPath)
 	check(c.TransformRequestTimeout > 0, "transform_request_timeout must be positive")

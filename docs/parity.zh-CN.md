@@ -182,6 +182,8 @@
 | 上传 ID 编码，元数据（`bucketName`、`objectName`、`contentType`、`cacheControl`、`metadata`） | 同上 | libs/tusproto | done | 上传 ID 只使用路径分隔符 |
 | 协议头、CORS 头、协议错误 | `@tus/server` 2.4.7 | libs/tusproto | done | |
 | 上传 URL 过期、分片大小 | `src/config.ts` | apps/server | done | 过期的上传在下次访问时被丢弃。一个请求内的分片按顺序上传，因此没有并发设置 |
+| 延迟长度（creation-defer-length），每次写入都检查存储桶上限 | `@tus/server` 2.4.7、`src/http/routes/tus/index.ts` | apps/server、libs/storage | done | 上限为零时只接受空上传 |
+| 请求体空闲超时 | `src/http/routes/tus/index.ts` | apps/server | done | 只计算等待客户端的时间，因此后端背压不会触发超时 |
 | 使用 PostgreSQL 咨询锁加锁 | `src/http/routes/tus/` | libs/storage | done | 没有 S3 锁（见 §3） |
 | 签名 TUS 上传 | 同上 | apps/server | done | |
 
@@ -222,7 +224,7 @@
 | 控制数据库 | `DATABASE_MULTITENANT_URL` | `GSTOR_CONTROL_DATABASE_*` |
 | 上传 | `UPLOAD_FILE_SIZE_LIMIT`、`UPLOAD_SIGNED_URL_EXPIRATION_TIME` | `GSTOR_UPLOAD_*` |
 | 请求上限 | `REQUEST_HARD_LIMITS_ENABLED` | `GSTOR_REQUEST_HARD_LIMITS_ENABLED` |
-| TUS | `TUS_URL_PATH`、`TUS_PART_SIZE`、`TUS_URL_EXPIRY_MS`、`TUS_MAX_CONCURRENT_UPLOADS` | `GSTOR_TUS_*` |
+| TUS | `TUS_URL_PATH`、`TUS_PART_SIZE`、`TUS_URL_EXPIRY_MS`、`TUS_BODY_IDLE_TIMEOUT_MS`、`TUS_MAX_CONCURRENT_UPLOADS` | `GSTOR_TUS_*` |
 | S3 协议 | `S3_PROTOCOL_ENABLED`、`S3_PROTOCOL_PREFIX`、`S3_PROTOCOL_ENFORCE_REGION`、`S3_PROTOCOL_ACCESS_KEY_ID` | `GSTOR_S3_*` |
 | 后端 | `STORAGE_BACKEND`、`STORAGE_S3_*`、`STORAGE_FILE_BACKEND_PATH` | `GSTOR_BACKEND_*` |
 | 版本控制与生命周期 | `STORAGE_VERSIONING_ENABLED`、`STORAGE_LIFECYCLE_*` | `GSTOR_LIFECYCLE_*` |

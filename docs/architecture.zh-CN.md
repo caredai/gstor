@@ -158,7 +158,7 @@ apps/server ──► storage ──► core ──► 纯库
   - 会话令牌：访问密钥是租户 ID，会话令牌是用户 JWT。
 
 ### 4.4 TUS
-- 实现 TUS 1.0.0，包括 creation、creation-with-upload、termination 和 expiration 扩展。
+- 实现 TUS 1.0.0，包括 creation、creation-with-upload、creation-defer-length、termination 和 expiration 扩展。
 - 上传 ID 编码了租户、存储桶、键和版本。
 - 上传存储为后端分片上传。PostgreSQL 咨询锁使同一上传上的 PATCH 请求串行执行。
 

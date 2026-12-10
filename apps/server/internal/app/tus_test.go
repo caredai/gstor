@@ -81,7 +81,7 @@ func TestTUS(t *testing.T) {
 
 	resp := tusDo(t, http.MethodOptions, base, "", nil, map[string]string{"Tus-Resumable": ""})
 	if resp.StatusCode != http.StatusNoContent || resp.Header.Get("Tus-Version") != "1.0.0" ||
-		resp.Header.Get("Tus-Extension") != "creation,creation-with-upload,termination,expiration" {
+		resp.Header.Get("Tus-Extension") != "creation,creation-with-upload,creation-defer-length,termination,expiration" {
 		t.Fatalf("OPTIONS = %d %v", resp.StatusCode, resp.Header)
 	}
 	if resp := tusDo(t, http.MethodPost, base, tok, nil, map[string]string{"Tus-Resumable": "0.2.2"}); resp.StatusCode != http.StatusPreconditionFailed {
@@ -138,8 +138,10 @@ func TestTUS(t *testing.T) {
 	if body != string(data) || r.Header.Get("Content-Type") != "video/mp4" || r.Header.Get("Cache-Control") != "max-age=3600" {
 		t.Fatalf("download = %d bytes, %v", len(body), r.Header)
 	}
-	if resp := tusDo(t, http.MethodHead, loc, tok, nil, nil); resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("HEAD after completion = %d, want = %d", resp.StatusCode, http.StatusNotFound)
+	if resp := tusDo(t, http.MethodHead, loc, tok, nil, nil); resp.StatusCode != http.StatusOK ||
+		resp.Header.Get("Upload-Offset") != strconv.Itoa(len(data)) || resp.Header.Get("Upload-Length") != strconv.Itoa(len(data)) ||
+		resp.Header.Get("Gstor-Object-Id") == "" {
+		t.Fatalf("HEAD after completion = %d %v, want = 200 complete", resp.StatusCode, resp.Header)
 	}
 
 	// A second create-only upload of the key is refused; X-Upsert allows it.

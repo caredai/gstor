@@ -29,16 +29,27 @@ var (
 	// ErrResumableOffset reports a write at an offset other than the
 	// upload's.
 	ErrResumableOffset = errors.New("upload offset conflict")
-	// ErrResumableSize reports a write past the upload's length.
+	// ErrResumableSize reports a write past the upload's length, or a
+	// request body larger than a deferred upload may still take.
 	ErrResumableSize = errors.New("upload length exceeded")
+	// ErrResumableMaxSize reports an upload larger than the bucket's
+	// current object size limit.
+	ErrResumableMaxSize = errors.New("upload exceeds the maximum size")
+	// ErrResumableLength reports an invalid length declaration: one for an
+	// upload whose length is known, or one below the bytes received.
+	ErrResumableLength = errors.New("invalid upload length")
 )
+
+// UnknownLength is the length of a deferred upload, which declares its
+// length on a later write.
+const UnknownLength int64 = -1
 
 // ResumableRequest starts a resumable upload.
 type ResumableRequest struct {
 	BucketID string
 	Name     string
 	OwnerID  string
-	// Length is the total size of the upload.
+	// Length is the total size of the upload, or UnknownLength.
 	Length int64
 	// Upsert allows the upload to replace a live object.
 	Upsert          bool
@@ -84,7 +95,10 @@ type resumablePart struct {
 }
 
 // Done reports whether every byte has arrived.
-func (u *ResumableUpload) Done() bool { return u.Offset == u.Length }
+func (u *ResumableUpload) Done() bool { return u.Length >= 0 && u.Offset == u.Length }
+
+// Deferred reports whether the upload's length is still unknown.
+func (u *ResumableUpload) Deferred() bool { return u.Length < 0 }
 
 // The backend keys of a resumable upload in flight: its version with these
 // suffixes.
@@ -112,12 +126,13 @@ func (s *Service) partSize() int64 {
 func (u *ResumableUpload) draft(owner string) core.ObjectWrite {
 	return core.ObjectWrite{
 		BucketID: u.BucketID, Name: u.Name, OwnerID: owner, UserMetadata: u.UserMetadata,
-		Metadata: core.ObjectMetadata{Mimetype: u.ContentType, CacheControl: u.CacheControl, ContentEncoding: u.ContentEncoding, Size: u.Length},
+		Metadata: core.ObjectMetadata{Mimetype: u.ContentType, CacheControl: u.CacheControl, ContentEncoding: u.ContentEncoding, Size: max(u.Length, u.Offset)},
 	}
 }
 
 // CreateResumable starts a resumable upload after checking the bucket's
 // limits and the caller's policies. An empty upload is committed at once.
+// A deferred upload is refused only by a zero limit.
 func (s *Service) CreateResumable(ctx context.Context, r ResumableRequest) (*ResumableUpload, error) {
 	if err := checkBucketName(r.BucketID); err != nil {
 		return nil, err
@@ -125,7 +140,7 @@ func (s *Service) CreateResumable(ctx context.Context, r ResumableRequest) (*Res
 	if err := checkKey(r.Name); err != nil {
 		return nil, err
 	}
-	if r.Length < 0 {
+	if r.Length < 0 && r.Length != UnknownLength {
 		return nil, core.InvalidParameter("Upload-Length", "")
 	}
 	if r.ContentType == "" {
@@ -151,7 +166,7 @@ func (s *Service) CreateResumable(ctx context.Context, r ResumableRequest) (*Res
 		if err != nil {
 			return err
 		}
-		if r.Length > s.objectSizeLimit(b.FileSizeLimit) {
+		if limit := s.objectSizeLimit(b.FileSizeLimit); r.Length > limit || (r.Length == UnknownLength && limit == 0) {
 			return core.EntityTooLarge("", "")
 		}
 		if len(b.AllowedMimeTypes) > 0 {
@@ -236,6 +251,47 @@ func (s *Service) GetResumable(ctx context.Context, bucketID, name, version, own
 	return u, err
 }
 
+// CompletedResumable returns the state of an upload whose object was
+// committed: its offset is its length. Object is set when the caller may
+// read the row. It fails with NoSuchUpload when no such version exists.
+func (s *Service) CompletedResumable(ctx context.Context, bucketID, name, version string) (*ResumableUpload, error) {
+	var row *core.Object
+	err := s.store.Service(ctx, func(ctx context.Context, tx core.Tx) error {
+		rows, err := tx.FindVersions(ctx, bucketID, []core.ObjectTarget{{Name: name, Version: version}}, core.LockNone)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 1 && !rows[0].IsDeleteMarker {
+			row = &rows[0]
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return nil, core.NoSuchUpload(version)
+	}
+	u := &ResumableUpload{
+		BucketID: bucketID, Name: name, Version: version, Length: row.Size(), Offset: row.Size(), CreatedAt: row.CreatedAt,
+	}
+	err = s.store.Caller(ctx, func(ctx context.Context, tx core.Tx) error {
+		rows, err := tx.FindVersions(ctx, bucketID, []core.ObjectTarget{{Name: name, Version: version}}, core.LockNone)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 1 {
+			u.Object = &rows[0]
+		}
+		return nil
+	})
+	if core.HasCode(err, core.CodeAccessDenied) {
+		// The caller may write but not read objects.
+		err = nil
+	}
+	return u, err
+}
+
 // lockResumable runs fn holding the upload's advisory lock, which
 // serializes writes and termination.
 func (s *Service) lockResumable(ctx context.Context, bucketID, version string, fn func(ctx context.Context, tx core.Tx) error) error {
@@ -249,46 +305,129 @@ func (s *Service) lockResumable(ctx context.Context, bucketID, version string, f
 	})
 }
 
-// WriteResumable appends body at offset, which must be the upload's
-// offset, and commits the object once every byte has arrived. Bytes past
-// the upload's length are ignored. Bytes received before body fails are
-// kept.
-func (s *Service) WriteResumable(ctx context.Context, bucketID, name, version, ownerID string, offset int64, body io.Reader) (*ResumableUpload, error) {
+// ResumableWrite is one write to a resumable upload.
+type ResumableWrite struct {
+	BucketID string
+	Name     string
+	Version  string
+	OwnerID  string
+	// Offset must be the upload's offset.
+	Offset int64
+	// Length declares the length of a deferred upload; UnknownLength
+	// declares nothing.
+	Length int64
+	// BodySize is the length the request declares for Body, or -1 when it
+	// declares none.
+	BodySize int64
+	Body     io.Reader
+}
+
+// WriteResumable appends the body of w at its offset and commits the object
+// once every byte has arrived. The bucket's current size limit applies to
+// every write: a zero limit refuses any but the declaration of an empty
+// upload. Bytes past a known length are ignored; a deferred upload fails
+// with ErrResumableMaxSize past the limit. Bytes received before the body
+// fails are kept.
+func (s *Service) WriteResumable(ctx context.Context, w ResumableWrite) (*ResumableUpload, error) {
 	var u *ResumableUpload
 	completed := false
-	err := s.lockResumable(ctx, bucketID, version, func(ctx context.Context, tx core.Tx) error {
+	err := s.lockResumable(ctx, w.BucketID, w.Version, func(ctx context.Context, tx core.Tx) error {
 		var err error
-		if u, err = s.loadResumable(ctx, bucketID, name, version); err != nil {
+		if u, err = s.loadResumable(ctx, w.BucketID, w.Name, w.Version); err != nil {
 			return err
 		}
-		if err := s.canWrite(ctx, tx, u.draft(ownerID), u.Upsert); err != nil {
+		if err := s.canWrite(ctx, tx, u.draft(w.OwnerID), u.Upsert); err != nil {
 			return err
 		}
-		if offset != u.Offset {
+		b, err := tx.FindBucket(ctx, w.BucketID, core.LockNone)
+		if err != nil {
+			return err
+		}
+		limit := s.objectSizeLimit(b.FileSizeLimit)
+		if limit == 0 && w.Length != 0 {
+			return ErrResumableMaxSize
+		}
+		if w.Offset != u.Offset {
 			return ErrResumableOffset
 		}
-		if err := s.appendResumable(ctx, u, io.LimitReader(body, u.Length-u.Offset)); err != nil {
+		if w.Length != UnknownLength {
+			if !u.Deferred() || w.Length < u.Offset {
+				return ErrResumableLength
+			}
+			if w.Length > limit {
+				return ErrResumableMaxSize
+			}
+			u.Length = w.Length
+		}
+		var body io.Reader
+		if u.Deferred() {
+			if w.BodySize >= 0 && u.Offset+w.BodySize > limit {
+				return ErrResumableSize
+			}
+			body = &capReader{r: w.Body, n: limit - u.Offset}
+		} else {
+			if w.BodySize >= 0 && u.Offset+w.BodySize > u.Length {
+				return ErrResumableSize
+			}
+			body = io.LimitReader(w.Body, u.Length-u.Offset)
+		}
+		if err := s.appendResumable(ctx, u, body); err != nil {
 			return err
 		}
 		if !u.Done() {
 			return nil
 		}
-		parts := make([]core.CompletedPart, len(u.Parts))
-		for i, p := range u.Parts {
-			parts[i] = core.CompletedPart{PartNumber: p.Number, ETag: p.ETag}
-		}
-		md, err := s.backend.CompleteMultipart(ctx, s.loc(u.BucketID, u.Name, u.Version), u.MultipartID, parts)
-		if err != nil {
-			return fmt.Errorf("complete backend multipart upload: %w", err)
+		loc := s.loc(u.BucketID, u.Name, u.Version)
+		var md core.ObjectMetadata
+		if len(u.Parts) == 0 {
+			// A deferred upload declared empty.
+			_ = s.backend.AbortMultipart(context.WithoutCancel(ctx), loc, u.MultipartID)
+			md, err = s.backend.Put(ctx, loc, bytes.NewReader(nil), core.PutOptions{ContentType: u.ContentType, CacheControl: u.CacheControl, ContentEncoding: u.ContentEncoding})
+			if err != nil {
+				return fmt.Errorf("store object bytes: %w", err)
+			}
+		} else {
+			parts := make([]core.CompletedPart, len(u.Parts))
+			for i, p := range u.Parts {
+				parts[i] = core.CompletedPart{PartNumber: p.Number, ETag: p.ETag}
+			}
+			md, err = s.backend.CompleteMultipart(ctx, loc, u.MultipartID, parts)
+			if err != nil {
+				return fmt.Errorf("complete backend multipart upload: %w", err)
+			}
 		}
 		completed = true
-		return s.commitResumable(ctx, tx, u, ownerID, md)
+		return s.commitResumable(ctx, tx, u, w.OwnerID, md)
 	})
 	if err != nil && completed {
 		u.Object = nil
-		s.cleanupUncommitted(ctx, bucketID, name, version)
+		s.cleanupUncommitted(ctx, w.BucketID, w.Name, w.Version)
 	}
 	return u, err
+}
+
+// capReader reads at most n bytes of r and fails with ErrResumableMaxSize
+// when r has more.
+type capReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *capReader) Read(p []byte) (int, error) {
+	if c.n <= 0 {
+		var probe [1]byte
+		k, err := c.r.Read(probe[:])
+		if k > 0 {
+			return 0, ErrResumableMaxSize
+		}
+		return 0, err
+	}
+	if int64(len(p)) > c.n {
+		p = p[:c.n]
+	}
+	k, err := c.r.Read(p)
+	c.n -= int64(k)
+	return k, err
 }
 
 // appendResumable streams body into backend parts, keeping an incomplete
@@ -337,30 +476,40 @@ func (s *Service) appendResumable(ctx context.Context, u *ResumableUpload, body 
 		}
 	}()
 	partSize := s.partSize()
+	flush := func() error {
+		if err := s.uploadResumablePart(ctx, u, spool, size); err != nil {
+			u.Offset -= size
+			size = 0
+			return err
+		}
+		size = 0
+		if err := spool.Truncate(0); err != nil {
+			return fmt.Errorf("reset spool file: %w", err)
+		}
+		if _, err := spool.Seek(0, io.SeekStart); err != nil {
+			return fmt.Errorf("reset spool file: %w", err)
+		}
+		return nil
+	}
 	for !u.Done() {
 		n, rerr := io.CopyN(spool, body, partSize-size)
 		size += n
 		u.Offset += n
 		if size == partSize || (u.Done() && size > 0) {
-			if err := s.uploadResumablePart(ctx, u, spool, size); err != nil {
-				u.Offset -= size
-				size = 0
+			if err := flush(); err != nil {
 				return err
-			}
-			size = 0
-			if err := spool.Truncate(0); err != nil {
-				return fmt.Errorf("reset spool file: %w", err)
-			}
-			if _, err := spool.Seek(0, io.SeekStart); err != nil {
-				return fmt.Errorf("reset spool file: %w", err)
 			}
 		}
 		if errors.Is(rerr, io.EOF) {
-			return nil
+			break
 		}
 		if rerr != nil {
 			return rerr
 		}
+	}
+	// A deferred upload may complete with its tail already received.
+	if u.Done() && size > 0 {
+		return flush()
 	}
 	return nil
 }
