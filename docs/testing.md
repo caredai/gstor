@@ -53,3 +53,13 @@ cd libs/sigv4 && go test ./...            # one module
 go test -short ./...                      # skip container tests
 go test -run TestStreaming -v ./...       # one test
 ```
+
+## 5. Benchmarks
+- `libs/sigv4`: header verification and aws-chunked decoding, signed and unsigned.
+- `apps/server/internal/app`: `BenchmarkObjects` measures uploads and downloads of 1 KiB, 1 MiB and 16 MiB through the object routes, and S3 HEAD and listing, end to end on PostgreSQL and the file backend.
+
+```bash
+cd libs/sigv4 && go test -run '^$' -bench .
+cd apps/server && go test -run '^$' -bench BenchmarkObjects -cpuprofile cpu.out ./internal/app
+```
+- Signed aws-chunked decoding is bound by SHA-256 (about 2 GB/s on an Apple M-series core); MD5 bounds uploads to the file backend, and the file backend's fsync dominates small uploads.

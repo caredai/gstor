@@ -239,7 +239,7 @@ func TestURIEncode(t *testing.T) {
 
 // The streaming example of "Signature Calculations for the Authorization
 // Header: Transferring Payload in Multiple Chunks".
-func streamingExample(t *testing.T) (*Signature, *Match, []byte) {
+func streamingExample(t testing.TB) (*Signature, *Match, []byte) {
 	t.Helper()
 	h := http.Header{}
 	h.Set("Authorization", "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,SignedHeaders=content-encoding;content-length;host;x-amz-content-sha256;x-amz-date;x-amz-decoded-content-length;x-amz-storage-class,Signature=4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9")

@@ -101,7 +101,7 @@ func (c *client) json(method, path string, in any, out any) int {
 	return resp.StatusCode
 }
 
-func jwt(t *testing.T, claims map[string]any) string {
+func jwt(t testing.TB, claims map[string]any) string {
 	t.Helper()
 	k, err := token.SecretSigningKey([]byte(secret), "HS256")
 	if err != nil {
