@@ -393,7 +393,7 @@ type Bucket_builder struct {
 	// Whether anyone can download the bucket's objects.
 	Public *bool
 	// The largest object the bucket accepts, in bytes; unset for the tenant
-	// limit.
+	// limit. Zero accepts only empty objects.
 	FileSizeLimit *int64
 	// The MIME types the bucket accepts, with wildcards such as image/*;
 	// empty for any type.
@@ -2597,7 +2597,7 @@ const file_gstor_storage_v1_bucket_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\x10\xe2A\x01\x05\xbaH\t\xc8\x01\x01r\x04\x10\x01\x18dR\x02id\x12\x1f\n" +
 	"\bowner_id\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\aownerId\x12\x16\n" +
 	"\x06public\x18\x03 \x01(\bR\x06public\x12/\n" +
-	"\x0ffile_size_limit\x18\x04 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\rfileSizeLimit\x12:\n" +
+	"\x0ffile_size_limit\x18\x04 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\rfileSizeLimit\x12:\n" +
 	"\x12allowed_mime_types\x18\x05 \x03(\tB\f\xbaH\t\x92\x01\x06\"\x04r\x02\x10\x01R\x10allowedMimeTypes\x126\n" +
 	"\x04type\x18\x06 \x01(\x0e2\x1c.gstor.storage.v1.BucketTypeB\x04\xe2A\x01\x05R\x04type\x12<\n" +
 	"\n" +

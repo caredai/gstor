@@ -125,8 +125,8 @@ message Bucket {
   // Whether anyone can download the bucket's objects.
   bool public = 3;
   // The largest object the bucket accepts, in bytes; unset for the tenant
-  // limit.
-  int64 file_size_limit = 4 [(buf.validate.field).int64.gt = 0];
+  // limit. Zero accepts only empty objects.
+  int64 file_size_limit = 4 [(buf.validate.field).int64.gte = 0];
   // The MIME types the bucket accepts, with wildcards such as image/*;
   // empty for any type.
   repeated string allowed_mime_types = 5 [(buf.validate.field).repeated.items.string.min_len = 1];
