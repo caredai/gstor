@@ -108,8 +108,14 @@ func objectPath(key string) (string, error) {
 	return dataDir + "/" + key, nil
 }
 
+// path returns the data path of loc. A key the file system cannot hold,
+// such as one with a ".." segment, is an invalid key.
 func (f *File) path(loc naming.Location) (string, error) {
-	return objectPath(loc.BackendKey())
+	p, err := objectPath(loc.BackendKey())
+	if err != nil {
+		return "", core.InvalidKey(loc.Key).Wrap(err)
+	}
+	return p, nil
 }
 
 func notExist(err error, loc naming.Location) error {

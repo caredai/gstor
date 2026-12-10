@@ -316,6 +316,7 @@ func TestPresignGet(t *testing.T) {
 	})
 }
 
+// source: src/test/tus.test.ts:1638
 func TestFileKeys(t *testing.T) {
 	f, err := backend.NewFile(t.TempDir(), nil)
 	if err != nil {
@@ -324,8 +325,8 @@ func TestFileKeys(t *testing.T) {
 	defer f.Close()
 	for _, key := range []string{"../x", "a/../../x", "a//b", "/abs"} {
 		_, err := f.Put(context.Background(), naming.Location{Tenant: "t", Bucket: "b", Key: key, Version: "v"}, strings.NewReader("x"), core.PutOptions{Size: 1})
-		if err == nil {
-			t.Errorf("Put of key %q succeeded, want an error", key)
+		if !core.HasCode(err, core.CodeInvalidKey) {
+			t.Errorf("Put of key %q error = %v, want = %s", key, err, core.CodeInvalidKey)
 		}
 	}
 }
