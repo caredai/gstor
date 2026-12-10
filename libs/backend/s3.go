@@ -76,7 +76,10 @@ type S3 struct {
 	raw bool
 }
 
-var _ core.Backend = (*S3)(nil)
+var (
+	_ core.Backend    = (*S3)(nil)
+	_ core.PartLister = (*S3)(nil)
+)
 
 // NewS3 returns the backend of cfg.
 func NewS3(cfg S3Config) (*S3, error) {
@@ -564,6 +567,25 @@ func (b *S3) AbortMultipart(ctx context.Context, loc naming.Location, uploadID s
 		Bucket: aws.String(b.cfg.Bucket), Key: b.key(loc), UploadId: aws.String(uploadID),
 	})
 	return mapError("abort multipart upload", err, loc, uploadID)
+}
+
+// ListParts implements core.PartLister.
+func (b *S3) ListParts(ctx context.Context, loc naming.Location, uploadID string, after, limit int) ([]core.Part, bool, error) {
+	out, err := b.client.ListParts(ctx, &s3.ListPartsInput{
+		Bucket: aws.String(b.cfg.Bucket), Key: b.key(loc), UploadId: aws.String(uploadID),
+		PartNumberMarker: aws.String(strconv.Itoa(after)), MaxParts: aws.Int32(int32(min(limit, 1000))), //nolint:gosec // bounded above
+	})
+	if err != nil {
+		return nil, false, mapError("list parts", err, loc, uploadID)
+	}
+	parts := make([]core.Part, 0, len(out.Parts))
+	for _, p := range out.Parts {
+		parts = append(parts, core.Part{
+			PartNumber: int(aws.ToInt32(p.PartNumber)), Size: aws.ToInt64(p.Size),
+			ETag: aws.ToString(p.ETag), CreatedAt: aws.ToTime(p.LastModified).UTC(),
+		})
+	}
+	return parts, aws.ToBool(out.IsTruncated), nil
 }
 
 // PresignGet implements core.Backend.

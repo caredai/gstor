@@ -158,8 +158,13 @@ func (h *Handler) listParts(c *call) error {
 	if err != nil {
 		return err
 	}
+	return writeXML(c.w, http.StatusOK, partsResult(c.bucket, c.key, uploadID, marker, limit, parts, truncated))
+}
+
+// partsResult answers ListParts.
+func partsResult(bucket, key, uploadID string, marker *int, limit int, parts []core.Part, truncated bool) s3xml.ListPartsResult {
 	out := s3xml.ListPartsResult{
-		Bucket: c.bucket, Key: c.key, UploadID: uploadID, PartNumberMarker: marker,
+		Bucket: bucket, Key: key, UploadID: uploadID, PartNumberMarker: marker,
 		MaxParts: limit, IsTruncated: truncated, Parts: []s3xml.Part{},
 	}
 	for _, p := range parts {
@@ -169,7 +174,7 @@ func (h *Handler) listParts(c *call) error {
 		next := parts[len(parts)-1].PartNumber
 		out.NextPartNumberMarker = &next
 	}
-	return writeXML(c.w, http.StatusOK, out)
+	return out
 }
 
 func (h *Handler) listMultipartUploads(c *call) error {

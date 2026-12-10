@@ -12,6 +12,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/caredai/gstor/apps/server/internal/app"
 	"github.com/caredai/gstor/apps/server/internal/config"
@@ -240,6 +241,18 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	path := strings.TrimPrefix(r.URL.Path, "/")
+	if r.Method == http.MethodGet && r.URL.Query().Has("uploadId") {
+		// One part of any upload, past the marker 0.
+		w.Header().Set("Content-Type", "application/xml")
+		if r.URL.Query().Get("part-number-marker") != "0" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, `<ListPartsResult><Bucket>main</Bucket><Key>k</Key><UploadId>`+r.URL.Query().Get("uploadId")+
+			`</UploadId><IsTruncated>true</IsTruncated><Part><PartNumber>1</PartNumber><ETag>"p1"</ETag><Size>5</Size>`+
+			`<LastModified>2026-01-02T03:04:05.000Z</LastModified></Part></ListPartsResult>`)
+		return
+	}
 	switch r.Method {
 	case http.MethodPut:
 		b, _ := io.ReadAll(r.Body)
@@ -333,6 +346,20 @@ func TestIcebergS3(t *testing.T) {
 	}
 	if h, err := c.HeadObject(ctx, &s3.HeadObjectInput{Bucket: bucket, Key: aws.String("data/0.parquet")}); err != nil || aws.ToInt64(h.ContentLength) != 4 {
 		t.Errorf("HeadObject = %+v, %v", h, err)
+	}
+	// source: src/http/routes/s3/commands/get-object-attributes.ts:28
+	attrs, err := c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{
+		Bucket: bucket, Key: aws.String("data/0.parquet"),
+		ObjectAttributes: []types.ObjectAttributes{types.ObjectAttributesEtag, types.ObjectAttributesObjectSize},
+	})
+	if err != nil || aws.ToString(attrs.ETag) != "e" || aws.ToInt64(attrs.ObjectSize) != 4 {
+		t.Errorf("GetObjectAttributes = %+v, %v", attrs, err)
+	}
+	// source: src/http/routes/s3/commands/list-parts.ts:31
+	parts, err := c.ListParts(ctx, &s3.ListPartsInput{Bucket: bucket, Key: aws.String("data/0.parquet"), UploadId: aws.String("up-1")})
+	if err != nil || aws.ToString(parts.UploadId) != "up-1" || len(parts.Parts) != 1 || aws.ToInt32(parts.Parts[0].PartNumber) != 1 ||
+		aws.ToInt64(parts.Parts[0].Size) != 5 || !aws.ToBool(parts.IsTruncated) || aws.ToString(parts.NextPartNumberMarker) != "1" {
+		t.Errorf("ListParts = %+v, %v", parts, err)
 	}
 	// source: src/storage/protocols/s3/copy-object.ts:31
 	_, err = c.CopyObject(ctx, &s3.CopyObjectInput{Bucket: bucket, Key: aws.String("b"), CopySource: aws.String("abct1--table-s3/data/0.parquet")})

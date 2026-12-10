@@ -56,6 +56,16 @@ type DeleteResult struct {
 	Err error
 }
 
+// PartLister is a Backend that lists the parts of its own multipart
+// uploads. Only Iceberg table data, whose uploads the database does not
+// record, needs it; backends without it answer NotSupported there.
+type PartLister interface {
+	// ListParts returns up to limit parts numbered above after, and
+	// whether more follow. Only PartNumber, Size, ETag and CreatedAt are
+	// set.
+	ListParts(ctx context.Context, loc naming.Location, uploadID string, after, limit int) ([]Part, bool, error)
+}
+
 // BackendObject is a key a backend holds.
 type BackendObject struct {
 	// Key is the backend key, as naming.Location.BackendKey spells it.

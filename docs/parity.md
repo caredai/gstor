@@ -276,7 +276,7 @@ Each upstream environment variable maps to exactly one gstor setting. Upstream's
 | REST catalog proxy (config, namespaces, tables, commit) | `src/http/routes/iceberg/` | libs/backend, apps/server | done | `/iceberg/bucket` and `/iceberg/v1/{prefix}/…`, service role only; the upstream REST catalog is reached with SigV4 or a bearer token; table bodies pass through unparsed |
 | Quotas (catalogs, namespaces, tables) | same | libs/storage | done | Per-tenant limits, zero taking the server's (§3) |
 | Shard reservation and slot reclamation | `src/internal/sharding/` | libs/store/control, libs/storage, libs/jobs | done | Fill-first warehouse slots on a multi-tenant server, one fixed warehouse for a single tenant; reclamation runs as batches of 100 on the `iceberg` queue |
-| Table data over S3 (`--table-s3` buckets) | `src/http/plugins/iceberg.ts`, `src/storage/protocols/s3/` | apps/server | done | Get, head, put, multipart and (when enabled) delete go to the table's warehouse bucket; copy, versioning and lifecycle are refused. Needs the S3 backend |
+| Table data over S3 (`--table-s3` buckets) | `src/http/plugins/iceberg.ts`, `src/storage/protocols/s3/` | apps/server | done | Get, head, object attributes, put, multipart with part listing and (when enabled) delete go to the table's warehouse bucket; copy, versioning and lifecycle are refused. Needs the S3 backend |
 
 ### 1.19 Vector Buckets (phase 5)
 

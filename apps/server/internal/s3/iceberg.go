@@ -94,6 +94,10 @@ func (h *Handler) icebergCommand(c *call) func(*icebergCall) error {
 		return icebergCompleteMultipart
 	case core.OpS3AbortMultipart:
 		return icebergAbortMultipart
+	case core.OpS3ListParts:
+		return icebergListParts
+	case core.OpS3GetAttributes:
+		return icebergGetAttributes
 	case core.OpS3CopyObject, core.OpS3UploadPartCopy:
 		return func(*icebergCall) error { return core.NotSupported("CopyObject on Iceberg buckets") }
 	case core.OpS3GetVersioning, core.OpS3PutVersioning:
@@ -259,4 +263,45 @@ func icebergAbortMultipart(c *icebergCall) error {
 	}
 	c.w.WriteHeader(http.StatusOK)
 	return nil
+}
+
+func icebergGetAttributes(c *icebergCall) error {
+	want, err := c.objectAttributes()
+	if err != nil {
+		return err
+	}
+	md, err := c.backend.Head(c.r.Context(), c.loc())
+	if err != nil {
+		return err
+	}
+	if md.LastModified != nil {
+		c.w.Header().Set("Last-Modified", md.LastModified.UTC().Format(http.TimeFormat))
+	}
+	return writeXML(c.w, http.StatusOK, attributesResponse(want, md))
+}
+
+func icebergListParts(c *icebergCall) error {
+	lister, ok := c.backend.(core.PartLister)
+	if !ok {
+		return core.NotSupported("only S3 driver is supported for this operation")
+	}
+	limit, err := c.intParam("max-parts", 1, 1000, 1000)
+	if err != nil {
+		return err
+	}
+	after := 0
+	var marker *int
+	if v := c.q.Get("part-number-marker"); c.q.Has("part-number-marker") {
+		if !partMarkerPattern.MatchString(v) {
+			return core.InvalidRequest("Querystring, part-number-marker must match pattern")
+		}
+		after, _ = strconv.Atoi(v)
+		marker = &after
+	}
+	uploadID := c.q.Get("uploadId")
+	parts, truncated, err := lister.ListParts(c.r.Context(), c.loc(), uploadID, after, limit)
+	if err != nil {
+		return err
+	}
+	return writeXML(c.w, http.StatusOK, partsResult(c.bucket, c.key, uploadID, marker, limit, parts, truncated))
 }

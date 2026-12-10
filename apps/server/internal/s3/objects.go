@@ -538,12 +538,14 @@ func (h *Handler) deleteObjects(c *call) error {
 // objectAttributes are the attributes GetObjectAttributes accepts.
 var objectAttributes = []string{"ETag", "ObjectSize", "StorageClass", "Checksum", "ObjectParts"}
 
-func (h *Handler) getObjectAttributes(c *call) error {
+// objectAttributes reads the attributes a GetObjectAttributes request asks
+// for.
+func (c *call) objectAttributes() (map[string]bool, error) {
 	if err := c.guardSigned("x-amz-object-attributes"); err != nil {
-		return err
+		return nil, err
 	}
 	if err := c.versionNotSupported(); err != nil {
-		return err
+		return nil, err
 	}
 	// The list comes comma-separated, in one header line or several.
 	want := map[string]bool{}
@@ -551,19 +553,19 @@ func (h *Handler) getObjectAttributes(c *call) error {
 		for a := range strings.SplitSeq(line, ",") {
 			a = strings.TrimSpace(a)
 			if !slices.Contains(objectAttributes, a) {
-				return core.InvalidArgument("Invalid attribute name specified: " + a)
+				return nil, core.InvalidArgument("Invalid attribute name specified: " + a)
 			}
 			want[a] = true
 		}
 	}
 	if len(want) == 0 {
-		return core.MissingParameter("x-amz-object-attributes")
+		return nil, core.MissingParameter("x-amz-object-attributes")
 	}
-	o, err := c.service().FindObject(c.r.Context(), c.bucket, c.key, "")
-	if err != nil {
-		return err
-	}
-	md := metadata(o)
+	return want, nil
+}
+
+// attributesResponse answers GetObjectAttributes for an object of md.
+func attributesResponse(want map[string]bool, md core.ObjectMetadata) s3xml.GetObjectAttributesResponse {
 	out := s3xml.GetObjectAttributesResponse{}
 	if want["ETag"] {
 		e := strings.Trim(md.ETag, `"`)
@@ -575,6 +577,20 @@ func (h *Handler) getObjectAttributes(c *call) error {
 	if want["ObjectSize"] {
 		out.ObjectSize = &md.Size
 	}
+	return out
+}
+
+func (h *Handler) getObjectAttributes(c *call) error {
+	want, err := c.objectAttributes()
+	if err != nil {
+		return err
+	}
+	o, err := c.service().FindObject(c.r.Context(), c.bucket, c.key, "")
+	if err != nil {
+		return err
+	}
+	md := metadata(o)
+	out := attributesResponse(want, md)
 	c.w.Header().Set("Last-Modified", lastModified(o, md).Format(http.TimeFormat))
 	if o.IsVersioned {
 		c.w.Header().Set("X-Amz-Version-Id", o.Version)

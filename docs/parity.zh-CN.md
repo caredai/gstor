@@ -276,7 +276,7 @@
 | REST 目录代理（配置、命名空间、表、提交） | `src/http/routes/iceberg/` | libs/backend, apps/server | done | `/iceberg/bucket` 与 `/iceberg/v1/{prefix}/…`，仅限 service 角色；以 SigV4 或 bearer 令牌访问上游 REST 目录；表的请求与响应体原样透传 |
 | 配额（目录、命名空间、表） | 同上 | libs/storage | done | 按租户限制，零表示采用服务器的值（§3） |
 | 分片预留与槽位回收 | `src/internal/sharding/` | libs/store/control, libs/storage, libs/jobs | done | 多租户服务器上按填满优先分配仓库槽位，单租户使用一个固定仓库；回收在 `iceberg` 队列上每批 100 条运行 |
-| 经 S3 访问表数据（`--table-s3` 存储桶） | `src/http/plugins/iceberg.ts`、`src/storage/protocols/s3/` | apps/server | done | get、head、put、分片上传及（启用时的）delete 转到表所在的仓库存储桶；拒绝复制、版本控制与生命周期。需要 S3 后端 |
+| 经 S3 访问表数据（`--table-s3` 存储桶） | `src/http/plugins/iceberg.ts`、`src/storage/protocols/s3/` | apps/server | done | get、head、对象属性、put、分片上传（含分片列表）及（启用时的）delete 转到表所在的仓库存储桶；拒绝复制、版本控制与生命周期。需要 S3 后端 |
 
 ### 1.19 向量存储桶（第 5 阶段）
 
