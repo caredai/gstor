@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"cmp"
 	"compress/gzip"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -1804,4 +1805,285 @@ func TestS3ProtocolObjects(t *testing.T) {
 			t.Errorf("message: got = %q, want = KeyTooLongError", apiMessage(err))
 		}
 	})
+}
+
+// policy creates an RLS policy on storage.objects for anon, dropped when t
+// ends.
+func (f *s3fix) policy(t *testing.T, command, using string) {
+	t.Helper()
+	name := "s3_" + strings.ToLower(command) + "_" + uid()
+	if _, err := f.db.Exec(t.Context(), fmt.Sprintf(`CREATE POLICY %q ON storage.objects AS PERMISSIVE FOR %s TO anon USING (%s)`, name, command, using)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.db.Exec(context.Background(), fmt.Sprintf(`DROP POLICY IF EXISTS %q ON storage.objects`, name))
+	})
+}
+
+func deleted(out *s3.DeleteObjectsOutput) []string {
+	var keys []string
+	for _, d := range out.Deleted {
+		keys = append(keys, aws.ToString(d.Key))
+	}
+	return keys
+}
+
+func objectIDs(keys ...string) *types.Delete {
+	d := &types.Delete{}
+	for _, k := range keys {
+		d.Objects = append(d.Objects, types.ObjectIdentifier{Key: aws.String(k)})
+	}
+	return d
+}
+
+func TestS3ProtocolDeleteObjects(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	empty := func(t *testing.T, b string) {
+		t.Helper()
+		got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b})
+		if err != nil || len(got.Contents) != 0 {
+			t.Errorf("ListObjectsV2: got = %q, %v, want = none", keysOf(got.Contents), err)
+		}
+	}
+
+	// source: src/test/s3-protocol.test.ts:3115, 3227, 3292
+	for _, keys := range [][]string{{"test-1.jpg"}, {"test-1.jpg", "test-2.jpg", "test-3.jpg"}} {
+		t.Run(fmt.Sprintf("deletes %d objects", len(keys)), func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			for _, k := range keys {
+				f.upload(t, b, k, 1, nil)
+			}
+			out, err := c.DeleteObjects(t.Context(), &s3.DeleteObjectsInput{Bucket: &b, Delete: objectIDs(keys...)})
+			if err != nil || !slices.Equal(deleted(out), keys) {
+				t.Fatalf("DeleteObjects: got = %q, %v, want = %q", deleted(out), err, keys)
+			}
+			empty(t, b)
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:3292
+	t.Run("reports missing objects as deleted", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-1.jpg", 1, nil)
+		keys := []string{"test-1.jpg", "test-2.jpg", "test-3.jpg"}
+		out, err := c.DeleteObjects(t.Context(), &s3.DeleteObjectsInput{Bucket: &b, Delete: objectIDs(keys...)})
+		if err != nil || !slices.Equal(deleted(out), keys) || len(out.Errors) != 0 {
+			t.Fatalf("DeleteObjects: got = %q, errors %v, %v, want = %q", deleted(out), out.Errors, err, keys)
+		}
+		empty(t, b)
+	})
+
+	// source: src/test/s3-protocol.test.ts:3160
+	t.Run("keeps whitespace, numeric and boolean looking keys", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		refs := []string{"0", "1"}
+		keys := append([]string{"   ", " file ", "007", "1e3", "0x10", "12345678901234567890", "true", "FALSE"}, refs...)
+		for _, k := range keys {
+			f.put(t, b, k, "x")
+		}
+		code, _, body := f.signed(t, http.MethodPost, "/s3/"+b, url.Values{"delete": {""}}, http.Header{"Content-Type": {"application/xml"}},
+			[]byte("<Delete><Object><Key>&#48;</Key></Object><Object><Key>&#x31;</Key></Object></Delete>"))
+		if code != http.StatusOK || !strings.Contains(body, "<Key>0</Key>") || !strings.Contains(body, "<Key>1</Key>") {
+			t.Fatalf("entity delete: got = %d %s", code, body)
+		}
+		rest := keys[:len(keys)-len(refs)]
+		got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b})
+		if err != nil || !slices.Equal(keysOf(got.Contents), slices.Sorted(slices.Values(rest))) {
+			t.Fatalf("ListObjectsV2: got = %q, %v, want = %q", keysOf(got.Contents), err, rest)
+		}
+		out, err := c.DeleteObjects(t.Context(), &s3.DeleteObjectsInput{Bucket: &b, Delete: objectIDs(rest...)})
+		if err != nil || !slices.Equal(deleted(out), rest) {
+			t.Fatalf("DeleteObjects: got = %q, %v, want = %q", deleted(out), err, rest)
+		}
+		empty(t, b)
+	})
+
+	// source: src/test/s3-protocol.test.ts:3332
+	t.Run("reports a missing bucket", func(t *testing.T) {
+		_, err := c.DeleteObjects(t.Context(), &s3.DeleteObjectsInput{Bucket: aws.String("missing-bucket-" + uid()), Delete: objectIDs("test-1.jpg")})
+		if status(err) != http.StatusNotFound || apiCode(err) != "NoSuchBucket" {
+			t.Errorf("got = %v, want = 404 NoSuchBucket", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3350
+	t.Run("reports objects RLS keeps as AccessDenied", func(t *testing.T) {
+		b := f.bucket(t, "delete-permission", false)
+		allowed, denied, missing := "allowed/delete-me.jpg", "denied/keep-me.jpg", "missing/not-there.jpg"
+		f.upload(t, b, allowed, 1, nil)
+		f.upload(t, b, denied, 1, nil)
+		using := fmt.Sprintf("bucket_id = '%s' AND name = '%s'", b, allowed)
+		f.policy(t, "SELECT", using)
+		f.policy(t, "DELETE", using)
+		out, err := f.session(t, "anon").DeleteObjects(t.Context(), &s3.DeleteObjectsInput{Bucket: &b, Delete: objectIDs(allowed, missing, denied)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(deleted(out), []string{allowed, missing}) || len(out.Errors) != 1 || aws.ToString(out.Errors[0].Key) != denied ||
+			aws.ToString(out.Errors[0].Code) != "AccessDenied" || aws.ToString(out.Errors[0].Message) != "Access Denied" {
+			t.Errorf("DeleteObjects: got = deleted %q, errors %+v, want = %q and AccessDenied for %s", deleted(out), out.Errors, []string{allowed, missing}, denied)
+		}
+		for key, want := range map[string]int{allowed: 0, denied: 1} {
+			got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b, Prefix: aws.String(key)})
+			if err != nil || len(got.Contents) != want {
+				t.Errorf("ListObjectsV2 %s: got = %q, %v, want = %d", key, keysOf(got.Contents), err, want)
+			}
+		}
+	})
+}
+
+func TestS3ProtocolCopyObject(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	head := func(t *testing.T, b, key string) *s3.HeadObjectOutput {
+		t.Helper()
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key})
+		if err != nil {
+			t.Fatalf("HeadObject %s: %v", key, err)
+		}
+		return h
+	}
+	copied := func(t *testing.T, in *s3.CopyObjectInput) {
+		t.Helper()
+		out, err := c.CopyObject(t.Context(), in)
+		if err != nil || out.CopyObjectResult == nil || aws.ToString(out.CopyObjectResult.ETag) == "" {
+			t.Fatalf("CopyObject: got = %v, want = an ETag", err)
+		}
+	}
+
+	// source: src/test/s3-protocol.test.ts:3462
+	for _, tc := range []struct {
+		directive *string
+		code      int
+	}{
+		{nil, 200},
+		{aws.String("COPY"), 200},
+		{aws.String("REPLACE"), 200},
+		{aws.String("UNKNOWN"), 400},
+		{aws.String("copy"), 400},
+		{aws.String("replace"), 400},
+		{aws.String(""), 400},
+		{aws.String("COPY,REPLACE"), 400},
+	} {
+		t.Run(fmt.Sprintf("checks metadata directive %q", aws.ToString(tc.directive)), func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			if _, err := c.PutObject(t.Context(), &s3.PutObjectInput{
+				Bucket: &b, Key: aws.String("source.txt"), Body: strings.NewReader("metadata directive"),
+				ContentType: aws.String("text/plain"), CacheControl: aws.String("max-age=60"), Metadata: map[string]string{"origin": "source"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			header := http.Header{
+				"X-Amz-Copy-Source": {b + "/source.txt"}, "Content-Type": {"application/json"},
+				"Cache-Control": {"max-age=200"}, "X-Amz-Meta-Origin": {"replacement"},
+			}
+			if tc.directive != nil {
+				header.Set("X-Amz-Metadata-Directive", *tc.directive)
+			}
+			code, _, body := f.signed(t, http.MethodPut, "/s3/"+b+"/copied.txt", nil, header, nil)
+			if code != tc.code {
+				t.Fatalf("PUT copy: got = %d %s, want = %d", code, body, tc.code)
+			}
+			if code == http.StatusBadRequest {
+				if !strings.Contains(body, "<Code>InvalidRequest</Code>") {
+					t.Errorf("body: got = %s, want = InvalidRequest", body)
+				}
+				if _, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("copied.txt")}); status(err) != http.StatusNotFound {
+					t.Errorf("HeadObject: got = %v, want = 404", err)
+				}
+				return
+			}
+			if !strings.Contains(body, "<CopyObjectResult ") {
+				t.Errorf("body: got = %s, want = CopyObjectResult", body)
+			}
+			h := head(t, b, "copied.txt")
+			want := []string{"text/plain", "max-age=60", "source"}
+			if aws.ToString(tc.directive) == "REPLACE" {
+				want = []string{"application/json", "max-age=200", "replacement"}
+			}
+			got := []string{aws.ToString(h.ContentType), aws.ToString(h.CacheControl), h.Metadata["origin"]}
+			if !slices.Equal(got, want) || len(h.Metadata) != 1 {
+				t.Errorf("copy: got = %q %v, want = %q", got, h.Metadata, want)
+			}
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:3532, 3561
+	t.Run("copies within and across buckets", func(t *testing.T) {
+		b1, b2 := f.bucket(t, "TestBucket", true), f.bucket(t, "TestBucket", true)
+		f.upload(t, b1, "test-copy-1.jpg", 1, nil)
+		for _, dst := range []string{b1, b2} {
+			copied(t, &s3.CopyObjectInput{Bucket: &dst, Key: aws.String("test-copied-2.jpg"), CopySource: aws.String(b1 + "/test-copy-1.jpg")})
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3576
+	t.Run("replaces the metadata", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-copy-1.jpg", 1, nil)
+		copied(t, &s3.CopyObjectInput{
+			Bucket: &b, Key: aws.String("test-copied-2.png"), CopySource: aws.String(b + "/test-copy-1.jpg"),
+			ContentType: aws.String("image/png"), CacheControl: aws.String("max-age=2009"), Metadata: map[string]string{"color": "blue"},
+			MetadataDirective: types.MetadataDirectiveReplace,
+		})
+		h := head(t, b, "test-copied-2.png")
+		if aws.ToString(h.ContentType) != "image/png" || aws.ToString(h.CacheControl) != "max-age=2009" || h.Metadata["color"] != "blue" {
+			t.Errorf("HeadObject: got = %v %v %v", h.ContentType, h.CacheControl, h.Metadata)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3604
+	t.Run("drops omitted metadata on replace", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-copy-1.jpg", 1, nil)
+		copied(t, &s3.CopyObjectInput{
+			Bucket: &b, Key: aws.String("test-copied-2.jpg"), CopySource: aws.String(b + "/test-copy-1.jpg"),
+			CacheControl: aws.String("max-age=2009"), MetadataDirective: types.MetadataDirectiveReplace,
+		})
+		out, _ := f.get(t, &s3.GetObjectInput{Bucket: &b, Key: aws.String("test-copied-2.jpg")})
+		if aws.ToString(out.CacheControl) != "max-age=2009" || aws.ToString(out.ContentType) != "application/octet-stream" {
+			t.Errorf("GetObject: got = %v %v, want = max-age=2009 application/octet-stream", out.CacheControl, out.ContentType)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3634
+	t.Run("copies an object onto itself to change its metadata", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-copy-1.jpg", 1, nil)
+		copied(t, &s3.CopyObjectInput{
+			Bucket: &b, Key: aws.String("test-copy-1.jpg"), CopySource: aws.String(b + "/test-copy-1.jpg"),
+			ContentType: aws.String("image/png"), CacheControl: aws.String("max-age=2009"), MetadataDirective: types.MetadataDirectiveReplace,
+		})
+		h := head(t, b, "test-copy-1.jpg")
+		if aws.ToString(h.ContentType) != "image/png" || aws.ToString(h.CacheControl) != "max-age=2009" {
+			t.Errorf("HeadObject: got = %v %v", h.ContentType, h.CacheControl)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3661
+	t.Run("reports a missing source", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		_, err := c.CopyObject(t.Context(), &s3.CopyObjectInput{Bucket: &b, Key: aws.String("test-copied-2.jpg"), CopySource: aws.String(b + "/test-doesnt-exist.jpg")})
+		if status(err) != http.StatusNotFound || apiMessage(err) != "Object not found" {
+			t.Errorf("CopyObject: got = %v, want = 404 Object not found", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3681
+	for _, sep := range []string{"/", "%2F"} {
+		t.Run("copies an encoded source with "+sep+" separators", func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			if _, err := c.PutObject(t.Context(), &s3.PutObjectInput{Bucket: &b, Key: aws.String("folder/my file+1?.txt"), Body: strings.NewReader("encoded-copy-source"), ContentType: aws.String("text/plain")}); err != nil {
+				t.Fatal(err)
+			}
+			src := b + sep + "folder" + sep + "my%20file%2B1%3F.txt"
+			if code, _, body := f.signed(t, http.MethodPut, "/s3/"+b+"/copied.txt", nil, http.Header{"X-Amz-Copy-Source": {src}}, nil); code != http.StatusOK {
+				t.Fatalf("PUT copy: got = %d %s", code, body)
+			}
+			if got := f.read(t, b, "copied.txt"); got != "encoded-copy-source" {
+				t.Errorf("body: got = %q", got)
+			}
+		})
+	}
 }
