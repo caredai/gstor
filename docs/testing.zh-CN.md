@@ -31,20 +31,43 @@
 
 | 上游套件 | gstor 测试 |
 | :--- | :--- |
-| `s3-protocol.test.ts`、`s3-object-versioning.test.ts` | `apps/server/internal/app/s3proto_test.go` |
+| `s3-protocol.test.ts`、`s3-object-versioning.test.ts` | `apps/server/internal/app/s3proto_test.go`、`libs/s3xml`、`libs/sigv4` |
+| `s3-backend-encoding.test.ts` | `libs/backend/backend_test.go` |
+| `object.test.ts` | `apps/server/internal/app/objects_test.go`、`objects_rest_test.go`、`libs/storage`、`libs/store/search_test.go`、`libs/media` |
+| `object-list-v2.test.ts` | `libs/listing/listing_test.go` |
 | `object-versioning-writes.test.ts`、`-copies`、`-moves` | `apps/server/internal/app/versioning_test.go`、`libs/store/versioning_test.go` |
 | `object-versioning-rls.test.ts` | `apps/server/internal/app/versioning_rls_test.go` |
 | `object-versioning-bucket-status.test.ts` | `libs/storage/storage_test.go`、`libs/store/buckets_test.go` |
-| `noncurrent-lifecycle-executor.test.ts` | `apps/server/internal/app/lifecycle_test.go` |
+| `object-write-denied-by-trigger.test.ts` | `apps/server/internal/app/trigger_test.go` |
+| `object-delete-commit.test.ts` | `apps/server/internal/app/delete_commit_test.go` |
+| `rls.test.ts` | `apps/server/internal/app/rls_test.go` |
+| `jwt-role.test.ts` | `apps/server/internal/app/jwt_role_test.go` |
+| `database-protection.test.ts`、`search-filters.test.ts` | `libs/store/store_test.go`、`buckets_test.go`、`iceberg_test.go` |
 | `bucket.test.ts` | `apps/server/internal/app/buckets_test.go` |
+| `bucket-lifecycle.test.ts`、`bucket-lifecycle-rest.test.ts`、`bucket-lifecycle-configuration.test.ts` | `apps/server/internal/app/lifecycle_rest_test.go` |
+| `noncurrent-lifecycle-executor.test.ts` | `apps/server/internal/app/lifecycle_test.go` |
 | `uploader.test.ts`（流式大小限制） | `apps/server/internal/app/uploads_test.go` |
-| `well-known-jwks.test.ts` | `apps/server/internal/app/app_test.go` |
+| `tus.test.ts`、`tus-timeout.test.ts` | `apps/server/internal/app/tus_cases_test.go`、`libs/storage/resumable_test.go` |
+| `render-routes.test.ts` | `apps/server/internal/app/render_cases_test.go` |
+| `webhooks.test.ts` | `apps/server/internal/app/webhooks_test.go` |
+| `cdn.test.ts`、`x-forwarded-host.test.ts`、`admin-orphan-objects.test.ts`、`well-known-jwks.test.ts` | `apps/server/internal/app/app_test.go` |
+| `scanner.test.ts` | `libs/storage/orphans_test.go` |
+| `tenant.test.ts`、`tenant-s3-credentials.test.ts` | `apps/server/internal/app/tenant_admin_test.go`、`libs/store/control` |
+| `tenant-jwks.test.ts` | `apps/server/internal/app/app_test.go`、`libs/store/control/control_test.go` |
+| `sharding.test.ts` | `libs/store/control/shards_test.go` |
+| `iceberg.test.ts`、`iceberg-s3.test.ts` | `apps/server/internal/app/iceberg_test.go`、`libs/storage/iceberg_test.go`、`libs/store/iceberg_test.go` |
+| `iceberg-reclaim-shard-slots.test.ts` | `libs/store/control/shards_test.go`、`libs/storage/iceberg_test.go` |
+| `vectors.test.ts`、`vectors-pgvector.test.ts`、`vector-pg-store.test.ts`、`pgvector-adapter.test.ts` | `apps/server/internal/app/vectors_test.go`、`libs/store/vectors_test.go` |
 
 以下用例因 gstor 没有对应物而未移植：
 - `object-versioning-writes.test.ts:1858`，重放已提交的可恢复上传的完成：gstor 在提交时删除可恢复上传的状态。
 - `object-versioning-copies.test.ts:113` 与 `:150`：它们模拟独立任务发送前后的后端失败与时序；gstor 在写入的事务中排队任务。
 - 上游的 schema 测试，生命周期租户存储、控制面与迁移升级套件，`tenant-jwks-pg-store.test.ts`，以及 `uploader.test.ts` 中的流管道用例：它们测试上游自己的表、调度队列与请求内部实现。gstor 的 schema 与管理 API 是自己的设计（见[功能对齐 §3](parity.zh-CN.md#3-重新设计的行为)）。
 - 上游存储桶状态触发器的消息：gstor 以自己的消息报告同样的状态转换。
+- `bucket-lifecycle.test.ts` 与 `bucket-lifecycle-configuration.test.ts` 中关于已装载的续跑、删除存储桶时的 `ResourceReferenced`、SQL 路径控制面触发器、约束名与角色成员探测的用例：它们测试上游的生命周期表与触发器。gstor 把状态保存在 `storage.bucket_lifecycle_states`，其调度与约束有自己的测试。
+- `tenant.test.ts` 中关于 `POST` 与 `PATCH`、`ADMIN_RETURN_TENANT_SENSITIVE_DATA`、缓存 TTL 与能力的用例：gstor 的管理 API 以 `PUT` 替换租户、从不返回密钥，并依据变更通知而非 TTL 使缓存失效。
+- `iceberg-reclaim-shard-slots.test.ts` 中命名空间锁时序的用例，以及 `s3-error-code.test.ts` 中非 S3 驱动的用例：gstor 的 Iceberg 仓库总是使用 S3 后端；不支持分片列表的后端与上游一样返回 `NotSupported`。
+- `s3-backend-encoding.test.ts` 中的流错误用例与 `jwt-role.test.ts` 中对连接的 RLS 探测：gstor 在后端之上执行大小限制，其角色切换经 API 覆盖。
 
 ## 3. 测试基础设施
 

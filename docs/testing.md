@@ -31,20 +31,43 @@
 
 | Upstream suite | gstor tests |
 | :--- | :--- |
-| `s3-protocol.test.ts`, `s3-object-versioning.test.ts` | `apps/server/internal/app/s3proto_test.go` |
+| `s3-protocol.test.ts`, `s3-object-versioning.test.ts` | `apps/server/internal/app/s3proto_test.go`, `libs/s3xml`, `libs/sigv4` |
+| `s3-backend-encoding.test.ts` | `libs/backend/backend_test.go` |
+| `object.test.ts` | `apps/server/internal/app/objects_test.go`, `objects_rest_test.go`, `libs/storage`, `libs/store/search_test.go`, `libs/media` |
+| `object-list-v2.test.ts` | `libs/listing/listing_test.go` |
 | `object-versioning-writes.test.ts`, `-copies`, `-moves` | `apps/server/internal/app/versioning_test.go`, `libs/store/versioning_test.go` |
 | `object-versioning-rls.test.ts` | `apps/server/internal/app/versioning_rls_test.go` |
 | `object-versioning-bucket-status.test.ts` | `libs/storage/storage_test.go`, `libs/store/buckets_test.go` |
-| `noncurrent-lifecycle-executor.test.ts` | `apps/server/internal/app/lifecycle_test.go` |
+| `object-write-denied-by-trigger.test.ts` | `apps/server/internal/app/trigger_test.go` |
+| `object-delete-commit.test.ts` | `apps/server/internal/app/delete_commit_test.go` |
+| `rls.test.ts` | `apps/server/internal/app/rls_test.go` |
+| `jwt-role.test.ts` | `apps/server/internal/app/jwt_role_test.go` |
+| `database-protection.test.ts`, `search-filters.test.ts` | `libs/store/store_test.go`, `buckets_test.go`, `iceberg_test.go` |
 | `bucket.test.ts` | `apps/server/internal/app/buckets_test.go` |
+| `bucket-lifecycle.test.ts`, `bucket-lifecycle-rest.test.ts`, `bucket-lifecycle-configuration.test.ts` | `apps/server/internal/app/lifecycle_rest_test.go` |
+| `noncurrent-lifecycle-executor.test.ts` | `apps/server/internal/app/lifecycle_test.go` |
 | `uploader.test.ts` (streamed size limits) | `apps/server/internal/app/uploads_test.go` |
-| `well-known-jwks.test.ts` | `apps/server/internal/app/app_test.go` |
+| `tus.test.ts`, `tus-timeout.test.ts` | `apps/server/internal/app/tus_cases_test.go`, `libs/storage/resumable_test.go` |
+| `render-routes.test.ts` | `apps/server/internal/app/render_cases_test.go` |
+| `webhooks.test.ts` | `apps/server/internal/app/webhooks_test.go` |
+| `cdn.test.ts`, `x-forwarded-host.test.ts`, `admin-orphan-objects.test.ts`, `well-known-jwks.test.ts` | `apps/server/internal/app/app_test.go` |
+| `scanner.test.ts` | `libs/storage/orphans_test.go` |
+| `tenant.test.ts`, `tenant-s3-credentials.test.ts` | `apps/server/internal/app/tenant_admin_test.go`, `libs/store/control` |
+| `tenant-jwks.test.ts` | `apps/server/internal/app/app_test.go`, `libs/store/control/control_test.go` |
+| `sharding.test.ts` | `libs/store/control/shards_test.go` |
+| `iceberg.test.ts`, `iceberg-s3.test.ts` | `apps/server/internal/app/iceberg_test.go`, `libs/storage/iceberg_test.go`, `libs/store/iceberg_test.go` |
+| `iceberg-reclaim-shard-slots.test.ts` | `libs/store/control/shards_test.go`, `libs/storage/iceberg_test.go` |
+| `vectors.test.ts`, `vectors-pgvector.test.ts`, `vector-pg-store.test.ts`, `pgvector-adapter.test.ts` | `apps/server/internal/app/vectors_test.go`, `libs/store/vectors_test.go` |
 
 Not ported, because gstor has no equivalent:
 - `object-versioning-writes.test.ts:1858`, replaying the completion of a committed resumable upload: gstor removes the resumable state at commit.
 - `object-versioning-copies.test.ts:113` and `:150`: they mock backend failures and timings around a separate job send; gstor queues jobs in the write's transaction.
 - The upstream schema tests, the lifecycle tenant store, control plane and migration-upgrade suites, `tenant-jwks-pg-store.test.ts`, and the `uploader.test.ts` stream-plumbing cases: they test upstream's own tables, dispatch queue and request internals. gstor's schema and management API are its own design ([parity §3](parity.md#3-redesigned-behavior)).
 - Upstream's bucket status trigger messages: gstor reports the same transitions with its own messages.
+- `bucket-lifecycle.test.ts` and `bucket-lifecycle-configuration.test.ts` cases on armed continuations, `ResourceReferenced` on bucket deletion, SQL-path control-plane triggers, constraint names and role-membership probes: they test upstream's lifecycle tables and triggers. gstor keeps the state in `storage.bucket_lifecycle_states`, whose scheduling and constraints have their own tests.
+- `tenant.test.ts` cases on `POST` and `PATCH`, `ADMIN_RETURN_TENANT_SENSITIVE_DATA`, cache TTLs and capabilities: gstor's admin API replaces a tenant with `PUT`, never returns secrets, and invalidates its cache on change notifications instead of a TTL.
+- The namespace-lock timing cases of `iceberg-reclaim-shard-slots.test.ts`, and the `s3-error-code.test.ts` case on a non-S3 driver: Iceberg warehouses always use the S3 backend in gstor; a backend without part listing answers `NotSupported` as upstream does.
+- The `s3-backend-encoding.test.ts` stream-error cases and the `jwt-role.test.ts` RLS probe of a connection: gstor enforces size limits above the backend, and its role switch is covered through the API.
 
 ## 3. Test Infrastructure
 
