@@ -163,13 +163,13 @@ func writeUserMetadata(h http.Header, md map[string]any) {
 	missing := 0
 	for _, k := range slices.Sorted(maps.Keys(md)) {
 		s, ok := md[k].(string)
-		if !ok || k == "" || !validHeaderValue(s) {
+		name := "X-Amz-Meta-" + k
+		if prev := h.Get(name); ok && prev != "" {
+			s = prev + "," + s
+		}
+		if !ok || k == "" || !validHeaderName(name) || !validHeaderValue(s) {
 			missing++
 			continue
-		}
-		name := "X-Amz-Meta-" + k
-		if prev := h.Get(name); prev != "" {
-			s = prev + "," + s
 		}
 		h.Set(name, s)
 	}
@@ -179,12 +179,41 @@ func writeUserMetadata(h http.Header, md map[string]any) {
 }
 
 func validHeaderValue(s string) bool {
+	if len(s) > maxHeaderLen {
+		return false
+	}
 	for i := range len(s) {
 		if c := s[i]; (c < 0x20 && c != '\t') || c > 0x7e {
 			return false
 		}
 	}
 	return true
+}
+
+// maxHeaderLen bounds the name and the value of a metadata header.
+const maxHeaderLen = 8 << 10
+
+// validHeaderName reports whether s is an HTTP token of at most
+// maxHeaderLen bytes.
+func validHeaderName(s string) bool {
+	if s == "" || len(s) > maxHeaderLen {
+		return false
+	}
+	for i := range len(s) {
+		if !tokenChar(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// tokenChar reports whether c may appear in an HTTP token.
+func tokenChar(c byte) bool {
+	switch {
+	case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		return true
+	}
+	return strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0
 }
 
 // createOnly reports a write conditioned on If-None-Match: *, the only
