@@ -18,10 +18,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -2413,6 +2415,446 @@ func TestS3ProtocolSessionToken(t *testing.T) {
 	t.Run("rejects a session token that is not a JWT", func(t *testing.T) {
 		if err := list(f.tenant, "not-a-jwt"); status(err) != http.StatusForbidden || apiCode(err) != "AccessDenied" {
 			t.Errorf("got = %v, want = 403 AccessDenied", err)
+		}
+	})
+}
+
+// tampered sends a request signed over header and body, with extra headers
+// added after signing.
+func (f *s3fix) tampered(t *testing.T, method, path string, query url.Values, header, extra http.Header, body []byte) (int, string) {
+	t.Helper()
+	u := f.base + path
+	if len(query) > 0 {
+		u += "?" + strings.ReplaceAll(query.Encode(), "=&", "&")
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, u, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	sign(t, req, body)
+	for k, v := range extra {
+		req.Header[k] = v
+	}
+	code, _, out := send(t, req)
+	return code, out
+}
+
+func TestS3ProtocolPresigned(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	pc := s3.NewPresignClient(c)
+	head := func(t *testing.T, b, key string) *s3.HeadObjectOutput {
+		t.Helper()
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key})
+		if err != nil {
+			t.Fatalf("HeadObject %s: %v", key, err)
+		}
+		return h
+	}
+	body := make([]byte, 1024)
+
+	// source: src/test/s3-protocol.test.ts:4563
+	t.Run("calls a method through a presigned URL", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		if code, _, out := fetch(t, http.MethodGet, f.presign(t, http.MethodGet, "/s3/"+b, url.Values{"versioning": {""}}), nil, nil); code != http.StatusOK {
+			t.Errorf("got = %d %s", code, out)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4574
+	t.Run("rejects an expired presigned URL", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		req, err := pc.PresignGetObject(t.Context(), &s3.GetObjectInput{Bucket: &b, Key: aws.String("k")}, s3.WithPresignExpires(time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(1500 * time.Millisecond)
+		if code, _, out := fetch(t, http.MethodGet, req.URL, nil, nil); code != http.StatusBadRequest {
+			t.Errorf("got = %d %s, want = 400", code, out)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4587
+	t.Run("counts metadata it cannot return", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-1.jpg", 2, map[string]string{"invalid-header-r": strings.Repeat("a", 9<<10)})
+		if h := head(t, b, "test-1.jpg"); aws.ToInt32(h.MissingMeta) != 1 {
+			t.Errorf("MissingMeta: got = %d, want = 1", aws.ToInt32(h.MissingMeta))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4605, 4839
+	t.Run("uploads and fetches through presigned URLs", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		put, err := pc.PresignPutObject(t.Context(), &s3.PutObjectInput{Bucket: &b, Key: aws.String("test-1.jpg")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, _, out := fetch(t, http.MethodPut, put.URL, nil, make([]byte, 2048)); code != http.StatusOK {
+			t.Fatalf("PUT: got = %d %s", code, out)
+		}
+		get, err := pc.PresignGetObject(t.Context(), &s3.GetObjectInput{Bucket: &b, Key: aws.String("test-1.jpg")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, _, out := fetch(t, http.MethodGet, get.URL, nil, nil); code != http.StatusOK || len(out) != 2048 {
+			t.Errorf("GET: got = %d, %d bytes", code, len(out))
+		}
+		// source: src/test/s3-protocol.test.ts:4859, 4886
+		bearer := http.Header{"Authorization": {"Bearer not-a-sigv4-value"}}
+		if code, _, out := fetch(t, http.MethodGet, get.URL, bearer, nil); code != http.StatusOK {
+			t.Errorf("GET with a bearer header: got = %d %s", code, out)
+		}
+		if code, _, out := fetch(t, http.MethodPut, put.URL, bearer, body); code != http.StatusOK {
+			t.Errorf("PUT with a bearer header: got = %d %s", code, out)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4913
+	t.Run("rejects a bearer header without a query signature", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		code, _, out := fetch(t, http.MethodGet, f.base+"/s3/"+b+"/test-key", http.Header{"Authorization": {"Bearer not-a-sigv4-value"}}, nil)
+		if code != http.StatusForbidden || !strings.Contains(out, "AccessDenied") {
+			t.Errorf("got = %d %s, want = 403 AccessDenied", code, out)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4631
+	for _, v := range []string{"alpha,beta", ""} {
+		t.Run(fmt.Sprintf("keeps presigned metadata value %q", v), func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			u := f.presign(t, http.MethodPut, "/s3/"+b+"/test-meta.jpg", url.Values{"x-amz-meta-foo": {v}})
+			if code, _, out := fetch(t, http.MethodPut, u, nil, body); code != http.StatusOK {
+				t.Fatalf("PUT: got = %d %s", code, out)
+			}
+			if h := head(t, b, "test-meta.jpg"); !maps.Equal(h.Metadata, map[string]string{"foo": v}) {
+				t.Errorf("metadata: got = %v", h.Metadata)
+			}
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:4658
+	t.Run("rejects repeated presigned metadata values", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u := f.presign(t, http.MethodPut, "/s3/"+b+"/k.jpg", url.Values{"x-amz-meta-foo": {"alpha", "beta"}})
+		code, _, out := fetch(t, http.MethodPut, u, nil, body)
+		if code != http.StatusBadRequest || !strings.Contains(out, "<Code>InvalidRequest</Code>") || !strings.Contains(out, "single string value") {
+			t.Errorf("got = %d %s, want = 400 InvalidRequest", code, out)
+		}
+		if _, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("k.jpg")}); status(err) != http.StatusNotFound {
+			t.Errorf("HeadObject: got = %v, want = 404", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4697
+	t.Run("prefers query metadata over a header", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u := f.presign(t, http.MethodPut, "/s3/"+b+"/k.jpg", url.Values{"x-amz-meta-foo": {"bar"}})
+		if code, _, out := fetch(t, http.MethodPut, u, http.Header{"X-Amz-Meta-Foo": {"baz"}}, body); code != http.StatusOK {
+			t.Fatalf("PUT: got = %d %s", code, out)
+		}
+		if h := head(t, b, "k.jpg"); !maps.Equal(h.Metadata, map[string]string{"foo": "bar"}) {
+			t.Errorf("metadata: got = %v", h.Metadata)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4719
+	t.Run("routes a presigned copy URL to CopyObject", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "source.jpg", 1, nil)
+		f.upload(t, b, "dest.jpg", 2, nil)
+		u := f.presign(t, http.MethodPut, "/s3/"+b+"/dest.jpg", url.Values{
+			"x-amz-copy-source": {b + "/source.jpg"}, "x-amz-metadata-directive": {"REPLACE"}, "x-amz-meta-copied": {"yes"},
+		})
+		if code, _, out := fetch(t, http.MethodPut, u, nil, nil); code != http.StatusOK {
+			t.Fatalf("PUT: got = %d %s", code, out)
+		}
+		if h := head(t, b, "dest.jpg"); aws.ToInt64(h.ContentLength) != 1024 || !maps.Equal(h.Metadata, map[string]string{"copied": "yes"}) {
+			t.Errorf("HeadObject: got = %d %v", aws.ToInt64(h.ContentLength), h.Metadata)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4745, 4769
+	for name, edit := range map[string]func(url.Values){
+		"a tampered metadata value": func(q url.Values) { q.Set("x-amz-meta-foo", "tampered") },
+		"injected metadata":         func(q url.Values) { q.Set("x-amz-meta-injected", "attacker-controlled") },
+	} {
+		t.Run("rejects "+name, func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			u, err := url.Parse(f.presign(t, http.MethodPut, "/s3/"+b+"/k.jpg", url.Values{"x-amz-meta-foo": {"bar"}}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := u.Query()
+			edit(q)
+			u.RawQuery = q.Encode()
+			if code, _, out := fetch(t, http.MethodPut, u.String(), nil, body); code != http.StatusForbidden || !strings.Contains(out, "SignatureDoesNotMatch") {
+				t.Errorf("got = %d %s, want = 403 SignatureDoesNotMatch", code, out)
+			}
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:4792
+	t.Run("completes a multipart upload through presigned URLs", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		path := "/s3/" + b + "/presigned-mpu.jpg"
+		code, _, out := fetch(t, http.MethodPost, f.presign(t, http.MethodPost, path, url.Values{"uploads": {""}, "x-amz-meta-foo": {"bar"}}), nil, nil)
+		m := regexp.MustCompile(`<UploadId>([^<]+)</UploadId>`).FindStringSubmatch(out)
+		if code != http.StatusOK || m == nil {
+			t.Fatalf("create: got = %d %s", code, out)
+		}
+		code, h, out := fetch(t, http.MethodPut, f.presign(t, http.MethodPut, path, url.Values{"partNumber": {"1"}, "uploadId": {m[1]}}), nil, bytes.Repeat([]byte("a"), 1024))
+		if code != http.StatusOK {
+			t.Fatalf("part: got = %d %s", code, out)
+		}
+		xml := `<CompleteMultipartUpload xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Part><PartNumber>1</PartNumber><ETag>` +
+			h.Get("ETag") + `</ETag></Part></CompleteMultipartUpload>`
+		if code, _, out := fetch(t, http.MethodPost, f.presign(t, http.MethodPost, path, url.Values{"uploadId": {m[1]}}),
+			http.Header{"Content-Type": {"application/xml"}}, []byte(xml)); code != http.StatusOK {
+			t.Fatalf("complete: got = %d %s", code, out)
+		}
+		if h := head(t, b, "presigned-mpu.jpg"); aws.ToInt64(h.ContentLength) != 1024 || !maps.Equal(h.Metadata, map[string]string{"foo": "bar"}) {
+			t.Errorf("HeadObject: got = %d %v", aws.ToInt64(h.ContentLength), h.Metadata)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4930
+	t.Run("rejects a presigned PUT with an unsigned copy source", func(t *testing.T) {
+		src, dst := f.bucket(t, "TestBucket", true), f.bucket(t, "TestBucket", true)
+		f.put(t, src, "secret.txt", "THIS-IS-THE-VICTIM-FILE")
+		f.put(t, dst, "target.txt", "PLACEHOLDER-ORIGINAL-CONTENT")
+		u := f.presign(t, http.MethodPut, "/s3/"+dst+"/target.txt", nil)
+		code, _, out := fetch(t, http.MethodPut, u, http.Header{"X-Amz-Copy-Source": {src + "/secret.txt"}}, nil)
+		if code != http.StatusForbidden || !strings.Contains(out, "AccessDenied") {
+			t.Errorf("got = %d %s, want = 403 AccessDenied", code, out)
+		}
+		if got := f.read(t, dst, "target.txt"); got != "PLACEHOLDER-ORIGINAL-CONTENT" {
+			t.Errorf("target: got = %q", got)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:5446
+	t.Run("takes an unsigned content type on a presigned upload", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u := f.presign(t, http.MethodPut, "/s3/"+b+"/target.png", nil)
+		if code, _, out := fetch(t, http.MethodPut, u, http.Header{"Content-Type": {"image/png"}}, []byte("fake-png-bytes")); code != http.StatusOK {
+			t.Fatalf("PUT: got = %d %s", code, out)
+		}
+		if h := head(t, b, "target.png"); aws.ToString(h.ContentType) != "image/png" {
+			t.Errorf("ContentType: got = %v", aws.ToString(h.ContentType))
+		}
+	})
+}
+
+func TestS3ProtocolUnsignedHeaders(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	contentType := func(t *testing.T, b, key string) *s3.HeadObjectOutput {
+		t.Helper()
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key})
+		if err != nil {
+			t.Fatalf("HeadObject %s: %v", key, err)
+		}
+		return h
+	}
+	copySrc := func(b string) http.Header { return http.Header{"X-Amz-Copy-Source": {b + "/source.txt"}} }
+	replace := func(b string) http.Header {
+		h := copySrc(b)
+		h.Set("X-Amz-Metadata-Directive", "REPLACE")
+		return h
+	}
+	withSource := func(t *testing.T) string {
+		t.Helper()
+		b := f.bucket(t, "TestBucket", true)
+		if _, err := c.PutObject(t.Context(), &s3.PutObjectInput{Bucket: &b, Key: aws.String("source.txt"), Body: strings.NewReader("0123456789"), ContentType: aws.String("text/plain")}); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	part := func(t *testing.T, b string) url.Values {
+		t.Helper()
+		return url.Values{"partNumber": {"1"}, "uploadId": {f.createUpload(t, b, "target.txt", "text/plain")}}
+	}
+	denied := func(t *testing.T) func(int, string) {
+		t.Helper()
+		return func(code int, out string) {
+			t.Helper()
+			if code != http.StatusForbidden || !strings.Contains(out, "AccessDenied") {
+				t.Errorf("got = %d %s, want = 403 AccessDenied", code, out)
+			}
+		}
+	}
+	allowed := func(t *testing.T) func(int, string) {
+		t.Helper()
+		return func(code int, out string) {
+			t.Helper()
+			if code != http.StatusOK {
+				t.Fatalf("got = %d %s, want = 200", code, out)
+			}
+		}
+	}
+	obj := func(b string) string { return "/s3/" + b + "/target.txt" }
+	hello := []byte("hello-world")
+
+	// source: src/test/s3-protocol.test.ts:4973
+	t.Run("rejects an unsigned copy source on a PUT", func(t *testing.T) {
+		src, dst := withSource(t), f.bucket(t, "TestBucket", true)
+		denied(t)(f.tampered(t, http.MethodPut, obj(dst), nil, nil, copySrc(src), nil))
+	})
+
+	// source: src/test/s3-protocol.test.ts:5001
+	t.Run("rejects an unsigned copy source on an UploadPart", func(t *testing.T) {
+		src, dst := withSource(t), f.bucket(t, "TestBucket", true)
+		denied(t)(f.tampered(t, http.MethodPut, obj(dst), part(t, dst), nil, copySrc(src), nil))
+	})
+
+	// source: src/test/s3-protocol.test.ts:5043, 5073, 5176
+	for name, extra := range map[string]http.Header{
+		"copy-source-if-none-match": {"X-Amz-Copy-Source-If-None-Match": {"*"}},
+		"x-amz-metadata-directive":  {"X-Amz-Metadata-Directive": {"REPLACE"}},
+	} {
+		t.Run("rejects an unsigned "+name+" on a CopyObject", func(t *testing.T) {
+			b := withSource(t)
+			denied(t)(f.tampered(t, http.MethodPut, obj(b), nil, copySrc(b), extra, nil))
+		})
+	}
+	t.Run("rejects unsigned metadata on a REPLACE CopyObject", func(t *testing.T) {
+		b := withSource(t)
+		denied(t)(f.tampered(t, http.MethodPut, obj(b), nil, replace(b), http.Header{"X-Amz-Meta-Injected": {"attacker-controlled"}}, nil))
+	})
+
+	// source: src/test/s3-protocol.test.ts:5103, 5140
+	t.Run("takes an unsigned content type on a CopyObject only with REPLACE", func(t *testing.T) {
+		b := withSource(t)
+		html := http.Header{"Content-Type": {"text/html"}}
+		allowed(t)(f.tampered(t, http.MethodPut, "/s3/"+b+"/replaced.txt", nil, replace(b), html, nil))
+		allowed(t)(f.tampered(t, http.MethodPut, "/s3/"+b+"/copied.txt", nil, copySrc(b), html, nil))
+		if got := aws.ToString(contentType(t, b, "replaced.txt").ContentType); got != "text/html" {
+			t.Errorf("REPLACE: got = %s, want = text/html", got)
+		}
+		if got := aws.ToString(contentType(t, b, "copied.txt").ContentType); got != "text/plain" {
+			t.Errorf("COPY: got = %s, want = text/plain", got)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:5207, 5228
+	t.Run("requires x-amz-acl to be signed on CreateBucket", func(t *testing.T) {
+		acl := http.Header{"X-Amz-Acl": {"public-read"}}
+		denied(t)(f.tampered(t, http.MethodPut, "/s3/sbio-test-"+uid(), nil, nil, acl, nil))
+		b := "sbio-test-" + uid()
+		allowed(t)(f.tampered(t, http.MethodPut, "/s3/"+b, nil, acl, nil, nil))
+		t.Cleanup(func() { _, _ = c.DeleteBucket(context.Background(), &s3.DeleteBucketInput{Bucket: &b}) })
+	})
+
+	// source: src/test/s3-protocol.test.ts:5248, 5292
+	t.Run("requires the copy source range to be signed on UploadPartCopy", func(t *testing.T) {
+		b := withSource(t)
+		denied(t)(f.tampered(t, http.MethodPut, obj(b), part(t, b), copySrc(b), http.Header{"X-Amz-Copy-Source-Range": {"bytes=0-3"}}, nil))
+		allowed(t)(f.tampered(t, http.MethodPut, obj(b), part(t, b), copySrc(b), http.Header{"Content-Type": {"text/html"}}, nil))
+	})
+
+	// source: src/test/s3-protocol.test.ts:5335, 5364
+	t.Run("rejects unsigned metadata on uploads", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		meta := http.Header{"X-Amz-Meta-Injected": {"attacker-controlled"}}
+		denied(t)(f.tampered(t, http.MethodPut, obj(b), nil, nil, meta, hello))
+		if _, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("target.txt")}); err == nil {
+			t.Error("HeadObject: got = the object, want = none")
+		}
+		denied(t)(f.tampered(t, http.MethodPost, obj(b), url.Values{"uploads": {""}}, nil, meta, nil))
+	})
+
+	// source: src/test/s3-protocol.test.ts:5390, 5419
+	t.Run("takes an unsigned content type and encoding on a PutObject", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		allowed(t)(f.tampered(t, http.MethodPut, "/s3/"+b+"/a.txt", nil, nil, http.Header{"Content-Type": {"text/html"}}, hello))
+		allowed(t)(f.tampered(t, http.MethodPut, "/s3/"+b+"/b.txt", nil, nil, http.Header{"Content-Encoding": {"gzip, aws-chunked"}}, hello))
+		if got := aws.ToString(contentType(t, b, "a.txt").ContentType); got != "text/html" {
+			t.Errorf("ContentType: got = %s", got)
+		}
+		if got := aws.ToString(contentType(t, b, "b.txt").ContentEncoding); got != "gzip" {
+			t.Errorf("ContentEncoding: got = %s", got)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:5468, 5493
+	t.Run("takes an unsigned content type and encoding on a CreateMultipartUpload", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		for _, h := range []http.Header{{"Content-Type": {"application/json"}}, {"Content-Encoding": {"gzip, aws-chunked"}}} {
+			allowed(t)(f.tampered(t, http.MethodPost, obj(b), url.Values{"uploads": {""}}, nil, h, nil))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:5518
+	t.Run("rejects an unsigned decoded content length on an UploadPart", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		denied(t)(f.tampered(t, http.MethodPut, obj(b), part(t, b), nil, http.Header{"X-Amz-Decoded-Content-Length": {"999999"}}, []byte("part-body")))
+	})
+}
+
+func TestS3ProtocolResponseOverrides(t *testing.T) {
+	f := newS3Fix(t)
+	b := f.bucket(t, "TestBucket", true)
+	f.upload(t, b, "test.jpg", 2, nil)
+	get := func(t *testing.T, in s3.GetObjectInput) *s3.GetObjectOutput {
+		t.Helper()
+		in.Bucket, in.Key = &b, aws.String("test.jpg")
+		out, _ := f.get(t, &in)
+		return out
+	}
+
+	// source: src/test/s3-protocol.test.ts:5558, 5597, 5614, 5631
+	t.Run("overrides response headers", func(t *testing.T) {
+		out := get(t, s3.GetObjectInput{
+			ResponseContentDisposition: aws.String(`inline; filename="test.txt"`), ResponseContentType: aws.String("application/octet-stream"),
+			ResponseCacheControl: aws.String("max-age=0"), ResponseContentLanguage: aws.String("en-US"), ResponseContentEncoding: aws.String("gzip"),
+		})
+		got := []string{
+			aws.ToString(out.ContentDisposition), aws.ToString(out.ContentType), aws.ToString(out.CacheControl),
+			aws.ToString(out.ContentLanguage), aws.ToString(out.ContentEncoding),
+		}
+		if want := []string{`inline; filename="test.txt"`, "application/octet-stream", "max-age=0", "en-US", "gzip"}; !slices.Equal(got, want) {
+			t.Errorf("got = %q, want = %q", got, want)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:5575
+	t.Run("overrides the disposition through a presigned URL", func(t *testing.T) {
+		req, err := s3.NewPresignClient(f.c).PresignGetObject(t.Context(), &s3.GetObjectInput{
+			Bucket: &b, Key: aws.String("test.jpg"), ResponseContentDisposition: aws.String(`attachment; filename="presigned.pdf"`),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, h, _ := fetch(t, http.MethodGet, req.URL, nil, nil)
+		if code != http.StatusOK || h.Get("Content-Disposition") != `attachment; filename="presigned.pdf"` {
+			t.Errorf("got = %d %q", code, h.Get("Content-Disposition"))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:5656
+	t.Run("overrides Expires", func(t *testing.T) {
+		exp := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+		if got := aws.ToString(get(t, s3.GetObjectInput{ResponseExpires: &exp}).ExpiresString); got != exp.Format(http.TimeFormat) {
+			t.Errorf("got = %q, want = %q", got, exp.Format(http.TimeFormat))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:5675-5762
+	t.Run("drops overrides with invalid characters", func(t *testing.T) {
+		out := get(t, s3.GetObjectInput{
+			ResponseContentDisposition: aws.String("attachment; filename=\"test\n\r\x00.txt\""),
+			ResponseContentType:        aws.String("text/html\nX-Evil: injection\r\x00"),
+			ResponseCacheControl:       aws.String("no-cache\nX-Evil: header\r\x00"),
+			ResponseContentEncoding:    aws.String("gzip\nX-Evil: header\r\x00"),
+			ResponseContentLanguage:    aws.String("en-US\nX-Evil: header\r\x00"),
+		})
+		if out.ContentDisposition != nil || out.ContentEncoding != nil || out.ContentLanguage != nil ||
+			aws.ToString(out.ContentType) != "image/jpg" || aws.ToString(out.CacheControl) != "no-cache" {
+			t.Errorf("got = %v %v %v %v %v", out.ContentDisposition, out.ContentEncoding, out.ContentLanguage, aws.ToString(out.ContentType), aws.ToString(out.CacheControl))
 		}
 	})
 }
