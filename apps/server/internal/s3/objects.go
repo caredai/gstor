@@ -512,17 +512,19 @@ func (h *Handler) getObjectAttributes(c *call) error {
 	if err := c.versionNotSupported(); err != nil {
 		return err
 	}
-	raw := c.r.Header.Get("X-Amz-Object-Attributes")
-	if raw == "" {
-		return core.MissingParameter("x-amz-object-attributes")
-	}
+	// The list comes comma-separated, in one header line or several.
 	want := map[string]bool{}
-	for a := range strings.SplitSeq(raw, ",") {
-		a = strings.TrimSpace(a)
-		if !slices.Contains(objectAttributes, a) {
-			return core.InvalidArgument("Invalid attribute name specified: " + a)
+	for _, line := range c.r.Header.Values("X-Amz-Object-Attributes") {
+		for a := range strings.SplitSeq(line, ",") {
+			a = strings.TrimSpace(a)
+			if !slices.Contains(objectAttributes, a) {
+				return core.InvalidArgument("Invalid attribute name specified: " + a)
+			}
+			want[a] = true
 		}
-		want[a] = true
+	}
+	if len(want) == 0 {
+		return core.MissingParameter("x-amz-object-attributes")
 	}
 	o, err := c.service().FindObject(c.r.Context(), c.bucket, c.key, "")
 	if err != nil {
