@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -449,4 +450,260 @@ func TestConcurrentPromotion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVersionedDeletes(t *testing.T) {
+	e := newEnv(t)
+	v := func(n int) string { return "00000000-0000-4000-8000-00000000000" + string(rune('0'+n)) }
+	n := 0
+	bucket := func(t *testing.T, status core.VersioningStatus) string {
+		t.Helper()
+		n++
+		b := "d" + string(rune('a'+n))
+		e.bucket(t, b, core.VersioningEnabled)
+		if status != core.VersioningEnabled {
+			e.setStatus(t, b, status)
+		}
+		return b
+	}
+	deleteVersion := func(t *testing.T, b, name, version string) (deleted, promoted []core.Object) {
+		t.Helper()
+		e.must(t, func(ctx context.Context, tx core.Tx) error {
+			var err error
+			deleted, promoted, err = tx.DeleteVersions(ctx, b, []core.ObjectTarget{{Name: name, Version: version}}, false)
+			return err
+		})
+		return deleted, promoted
+	}
+
+	// source: src/test/object-versioning-writes.test.ts:1115, 1145
+	t.Run("a version delete removes the row and promotes the newest left", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		for i := 1; i <= 3; i++ {
+			e.versioned(t, b, "k", v(i), 1)
+		}
+		if d, p := deleteVersion(t, b, "k", v(1)); len(d) != 1 || d[0].Version != v(1) || len(p) != 0 {
+			t.Errorf("delete v1 = %+v, promoted %+v", d, p)
+		}
+		if d, p := deleteVersion(t, b, "k", v(3)); len(d) != 1 || len(p) != 1 || p[0].Version != v(2) {
+			t.Errorf("delete v3 = %+v, promoted %+v, want v2", d, p)
+		}
+		if got := e.rowsOf(t, b, "k"); len(got) != 1 || got[0] != (row{Version: v(2), Current: true, Versioned: true, Size: 1}) {
+			t.Errorf("rows = %+v", got)
+		}
+	})
+
+	// source: src/test/object-versioning-writes.test.ts:1179
+	t.Run("deleting a current marker promotes the content before it", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		e.versioned(t, b, "k", v(1), 1)
+		marker := e.deleteKey(t, b, "k")[0].Object
+		if d, p := deleteVersion(t, b, "k", marker.Version); len(d) != 1 || len(p) != 1 || p[0].Version != v(1) || p[0].IsDeleteMarker {
+			t.Errorf("delete marker = %+v, promoted %+v", d, p)
+		}
+	})
+
+	// source: src/test/object-versioning-writes.test.ts:1085
+	t.Run("ENABLED then SUSPENDED delete keeps the enabled version", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		e.versioned(t, b, "k", v(1), 1)
+		e.setStatus(t, b, core.VersioningSuspended)
+		marker := e.deleteKey(t, b, "k")[0].Object
+		if got := e.rowsOf(t, b, "k"); len(got) != 2 || got[0] != (row{Version: v(1), Versioned: true, Size: 1}) ||
+			got[1] != (row{Version: marker.Version, Current: true, Marker: true}) {
+			t.Errorf("rows = %+v", got)
+		}
+	})
+
+	// source: src/test/object-versioning-writes.test.ts:1618, 1649
+	for _, status := range []core.VersioningStatus{core.VersioningEnabled, core.VersioningSuspended} {
+		t.Run(string(status)+" bulk delete writes a marker per key", func(t *testing.T) {
+			b := bucket(t, status)
+			e.versioned(t, b, "a", v(1), 1)
+			e.versioned(t, b, "b", v(2), 1)
+			d := e.deleteKey(t, b, "a", "b", "missing")
+			if len(d) != 3 {
+				t.Fatalf("deleted = %+v, want 3 markers", d)
+			}
+			for _, r := range d {
+				if !r.Marker() || r.Object.IsVersioned != (status == core.VersioningEnabled) {
+					t.Errorf("marker = %+v", r.Object)
+				}
+			}
+			want := 2
+			if status == core.VersioningSuspended {
+				want = 1
+			}
+			for _, k := range []string{"a", "b"} {
+				if got := e.rowsOf(t, b, k); len(got) != want {
+					t.Errorf("rows of %s = %+v, want %d", k, got, want)
+				}
+			}
+		})
+	}
+
+	// source: src/test/object-versioning-writes.test.ts:1681
+	t.Run("bulk delete deduplicates names", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		e.versioned(t, b, "k", v(1), 1)
+		if d := e.deleteKey(t, b, "k", "k"); len(d) != 1 {
+			t.Errorf("ENABLED deleted = %+v, want one marker", d)
+		}
+		e.setStatus(t, b, core.VersioningSuspended)
+		if d := e.deleteKey(t, b, "k", "k"); len(d) != 1 {
+			t.Errorf("SUSPENDED deleted = %+v, want one marker", d)
+		}
+		current := 0
+		for _, r := range e.rowsOf(t, b, "k") {
+			if r.Current {
+				current++
+			}
+		}
+		if current != 1 {
+			t.Errorf("current rows = %d, want = 1", current)
+		}
+	})
+
+	// source: src/test/object-versioning-writes.test.ts:867
+	t.Run("concurrent deletes of an absent key serialize", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for i := range errs {
+			wg.Go(func() {
+				errs[i] = e.db.Scoped(service).Service(context.Background(), func(ctx context.Context, tx core.Tx) error {
+					if err := tx.LockObjects(ctx, []core.ObjectKey{{BucketID: b, Name: "k"}}, 5*time.Second); err != nil {
+						return err
+					}
+					_, err := tx.DeleteCurrent(ctx, b, []string{"k"}, core.DeleteOptions{Status: core.VersioningEnabled})
+					return err
+				})
+			})
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			t.Fatal(err)
+		}
+		got := e.rowsOf(t, b, "k")
+		if len(got) != 2 || !got[0].Marker || !got[1].Marker || got[0].Current == got[1].Current {
+			t.Errorf("rows = %+v, want two markers, one current", got)
+		}
+	})
+
+	// source: src/test/object-versioning-writes.test.ts:1799, 1830
+	for _, status := range []core.VersioningStatus{core.VersioningEnabled, core.VersioningSuspended} {
+		t.Run(string(status)+" markers record the deleting principal", func(t *testing.T) {
+			b := "owner-" + strings.ToLower(string(status))
+			e.bucket(t, b, core.VersioningDisabled)
+			w := write(b, "k", "first-owner")
+			e.must(t, func(ctx context.Context, tx core.Tx) error {
+				_, err := tx.WriteObject(ctx, w, core.VersioningDisabled)
+				return err
+			})
+			e.setStatus(t, b, core.VersioningEnabled)
+			if status == core.VersioningSuspended {
+				e.setStatus(t, b, status)
+			}
+			e.must(t, func(ctx context.Context, tx core.Tx) error {
+				d, err := tx.DeleteCurrent(ctx, b, []string{"k", "missing"}, core.DeleteOptions{Status: status, OwnerID: "deleter"})
+				if err != nil {
+					return err
+				}
+				if len(d) != 2 {
+					t.Fatalf("deleted = %+v, want two markers", d)
+				}
+				cur, err := tx.FindCurrent(ctx, b, []string{"k", "missing"}, core.LockNone)
+				for _, o := range cur {
+					if !o.IsDeleteMarker || o.OwnerID != "deleter" {
+						t.Errorf("marker of %s = %+v, want owner deleter", o.Name, o)
+					}
+				}
+				if len(cur) != 2 {
+					t.Errorf("FindCurrent = %+v, want both markers", cur)
+				}
+				return err
+			})
+		})
+	}
+
+	// source: src/test/object-versioning-writes.test.ts:1559
+	t.Run("FindCurrent includes markers, FindObject hides them", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		e.versioned(t, b, "k", v(1), 1)
+		e.deleteKey(t, b, "k")
+		e.must(t, func(ctx context.Context, tx core.Tx) error {
+			cur, err := tx.FindCurrent(ctx, b, []string{"k"}, core.LockNone)
+			if err != nil {
+				return err
+			}
+			o, err := tx.FindObject(ctx, b, "k", core.FindObjectOptions{})
+			if len(cur) != 1 || o != nil {
+				t.Errorf("FindCurrent = %+v, FindObject = %+v", cur, o)
+			}
+			return err
+		})
+	})
+
+	// source: src/test/object-versioning-writes.test.ts:1582
+	t.Run("owner updates change only the current version", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		e.versioned(t, b, "k", v(1), 1)
+		e.versioned(t, b, "k", v(2), 1)
+		e.must(t, func(ctx context.Context, tx core.Tx) error {
+			_, err := tx.UpdateObjectOwner(ctx, b, "k", "new-owner")
+			return err
+		})
+		rs, err := e.pool.Query(t.Context(), `SELECT version, COALESCE(owner_id, '') FROM storage.objects WHERE bucket_id = $1 ORDER BY version`, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		owners := map[string]string{}
+		for rs.Next() {
+			var ver, owner string
+			if err := rs.Scan(&ver, &owner); err != nil {
+				t.Fatal(err)
+			}
+			owners[ver] = owner
+		}
+		rs.Close()
+		if owners[v(1)] != "" || owners[v(2)] != "new-owner" {
+			t.Errorf("owners = %v", owners)
+		}
+	})
+
+	// source: src/test/object-versioning-writes.test.ts:1748
+	t.Run("archives in write order when an older transaction writes last", func(t *testing.T) {
+		b := bucket(t, core.VersioningEnabled)
+		e.versioned(t, b, "k", v(1), 1)
+		started, release, late := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+		go func() {
+			late <- e.db.Scoped(service).Service(context.Background(), func(ctx context.Context, tx core.Tx) error {
+				if _, err := tx.FindBucket(ctx, b, core.LockNone); err != nil {
+					close(started)
+					return err
+				}
+				close(started)
+				<-release
+				w := write(b, "k", "")
+				w.Version = v(3)
+				_, err := tx.WriteObject(ctx, w, core.VersioningEnabled)
+				return err
+			})
+		}()
+		<-started
+		time.Sleep(20 * time.Millisecond)
+		e.versioned(t, b, "k", v(2), 1)
+		close(release)
+		if err := <-late; err != nil {
+			t.Fatal(err)
+		}
+		var ordered bool
+		if err := e.pool.QueryRow(t.Context(), `SELECT max(archived_at) FILTER (WHERE version = $2) > max(archived_at) FILTER (WHERE version = $3)
+			FROM storage.objects WHERE bucket_id = $1 AND archived_at IS NOT NULL`, b, v(2), v(1)).Scan(&ordered); err != nil || !ordered {
+			t.Errorf("v2 archived after v1 = %v, %v, want true", ordered, err)
+		}
+		if _, p := deleteVersion(t, b, "k", v(3)); len(p) != 1 || p[0].Version != v(2) {
+			t.Errorf("promoted = %+v, want = v2", p)
+		}
+	})
 }
