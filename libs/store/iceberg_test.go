@@ -39,6 +39,10 @@ func TestIcebergMetadata(t *testing.T) {
 		if err != nil || len(bs) != 1 || bs[0].Name != "a_1" {
 			t.Errorf("ListAnalyticsBuckets(_) = %v, %v", bs, err)
 		}
+		// source: src/test/search-filters.test.ts:81
+		if bs, err := tx.ListAnalyticsBuckets(ctx, core.AnalyticsListOptions{Search: "%"}); err != nil || len(bs) != 0 {
+			t.Errorf("ListAnalyticsBuckets(%%) = %v, %v", bs, err)
+		}
 		bs, err = tx.ListAnalyticsBuckets(ctx, core.AnalyticsListOptions{Descending: true, Limit: 2, Offset: 1})
 		if err != nil || len(bs) != 2 || bs[0].Name != "ab" || bs[1].Name != "a_1" {
 			t.Errorf("ListAnalyticsBuckets(desc) = %v, %v", bs, err)

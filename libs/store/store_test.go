@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/caredai/gstor/libs/core"
@@ -103,14 +105,76 @@ func TestMigrateIdempotent(t *testing.T) {
 	wantCode(t, store.Migrate(t.Context(), pool), core.CodeDatabaseSchemaMismatch)
 }
 
+// source: src/test/database-protection.test.ts:22, :52, :91, :111
 func TestDeleteNeedsStore(t *testing.T) {
 	e := newEnv(t)
+	ctx := t.Context()
 	e.bucket(t, "b", core.VersioningDisabled)
+	if _, err := e.pool.Exec(ctx, `INSERT INTO storage.objects (bucket_id, name, version) VALUES ('b', 'o', 'v')`); err != nil {
+		t.Fatal(err)
+	}
 	// A DELETE outside the store's transactions is refused by the
-	// protect_delete trigger.
-	_, err := e.pool.Exec(t.Context(), `DELETE FROM storage.buckets`)
-	if err == nil {
-		t.Fatal("raw DELETE succeeded, want an error")
+	// protect_delete trigger, unless the transaction allows it.
+	for _, table := range []string{"objects", "buckets"} {
+		if _, err := e.pool.Exec(ctx, `DELETE FROM storage.`+table); err == nil {
+			t.Errorf("raw DELETE FROM %s succeeded, want an error", table)
+		}
+	}
+	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+		for _, q := range []string{
+			`SELECT set_config('storage.allow_delete_query', 'true', true)`,
+			`DELETE FROM storage.objects`,
+			`DELETE FROM storage.buckets`,
+		} {
+			if _, err := tx.Exec(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("allowed DELETE: %v", err)
+	}
+	var n int
+	if err := e.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM storage.objects) + (SELECT count(*) FROM storage.buckets)`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("rows left = %d, %v", n, err)
+	}
+}
+
+// source: src/test/database-protection.test.ts:179, :194
+func TestTablePrivileges(t *testing.T) {
+	e := newEnv(t)
+	privileges := []string{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"}
+	want := map[string][]string{
+		"buckets": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+		"objects": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+		// Multipart uploads are listed through RLS; vectors and Iceberg
+		// metadata are the service's alone.
+		"s3_multipart_uploads":       {"SELECT"},
+		"s3_multipart_uploads_parts": {"SELECT"},
+		"buckets_analytics":          nil,
+		"iceberg_namespaces":         nil,
+		"iceberg_tables":             nil,
+		"buckets_vectors":            nil,
+		"vector_indexes":             nil,
+		"job_outbox":                 nil,
+		"bucket_lifecycle_states":    nil,
+	}
+	for _, role := range []string{core.RoleAnon, core.RoleAuthenticated} {
+		for table, w := range want {
+			rows, err := e.pool.Query(t.Context(), `SELECT p FROM unnest($1::text[]) WITH ORDINALITY AS u(p, i)
+				WHERE has_table_privilege($2, $3, p) ORDER BY i`, privileges, role, "storage."+table)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, w) {
+				t.Errorf("%s on storage.%s = %v, want = %v", role, table, got, w)
+			}
+		}
 	}
 }
 

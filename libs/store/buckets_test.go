@@ -51,7 +51,9 @@ func TestBuckets(t *testing.T) {
 		{"descending", core.BucketListOptions{Descending: true, Limit: 2}, []string{"gammax1", "gamma_1"}},
 		{"offset", core.BucketListOptions{Limit: 2, Offset: 1}, []string{"beta", "gamma_1"}},
 		// The underscore is literal, not a LIKE wildcard.
+		// source: src/test/search-filters.test.ts:21, :35
 		{"search", core.BucketListOptions{Search: "A_"}, []string{"gamma_1"}},
+		{"search percent", core.BucketListOptions{Search: "%"}, nil},
 		{"prefix", core.BucketListOptions{Prefix: ptr("gam")}, []string{"gamma_1", "gammax1"}},
 		{"start after", core.BucketListOptions{StartAfter: "beta"}, []string{"gamma_1", "gammax1"}},
 		{"created at", core.BucketListOptions{SortColumn: "created_at"}, []string{"alpha", "beta", "gamma_1", "gammax1"}},
