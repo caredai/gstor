@@ -324,6 +324,9 @@ func (s *Service) GetLifecycle(ctx context.Context, bucketID string) (*lifecycle
 	if err != nil {
 		return nil, err
 	}
+	if l.Type != core.BucketStandard {
+		return nil, core.LifecycleRequiresStandardBucket()
+	}
 	if l.Configuration == nil {
 		return nil, core.NoSuchLifecycleConfiguration(bucketID)
 	}

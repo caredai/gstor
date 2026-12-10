@@ -135,6 +135,8 @@ apps/server ──► storage ──► core ──► 纯库
 | 管理后台 | 管理端口 | Connect + REST、NDJSON | Connect、`net/http`（见 §4.6） |
 | 健康检查与指标 | `/healthz`、`/metrics` | | `net/http` |
 
+REST 请求体中出现 API 未定义的字段时返回 400，而不是被静默丢弃。Connect 客户端仍保持 protobuf 对未知字段的通常容忍。
+
 ### 4.1 管理 API
 - 覆盖存储桶（创建、获取、列举、更新、删除、清空）、生命周期配置、对象元数据（信息、列举、搜索、复制、移动、批量删除）和签名（签名下载 URL、签名上传 URL）。
 - 采用 AIP 风格的资源，每个请求都经过 protovalidate 校验。

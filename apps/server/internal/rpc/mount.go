@@ -41,6 +41,10 @@ func Mount(mux *http.ServeMux, server *connect.Server, restPrefix string) error 
 		vanguard.WithCodec(func(res connectproto.TypeResolver) vanguard.RESTCodec {
 			c := vanguard.NewJSONCodec(res)
 			c.MarshalOptions.UseProtoNames = true
+			// A REST body is written by hand: a field gstor does not know,
+			// such as an unsupported lifecycle action, is an error rather
+			// than silently dropped.
+			c.UnmarshalOptions.DiscardUnknown = false
 			return c
 		}),
 		vanguard.WithMaxReadBytes(MaxMessageBytes),

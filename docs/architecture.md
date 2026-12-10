@@ -135,6 +135,8 @@ One server process serves several surfaces on the public port, plus an admin sur
 | Admin | admin port | Connect + REST, NDJSON | Connect, `net/http` (§4.6) |
 | Health and metrics | `/healthz`, `/metrics` | | `net/http` |
 
+A REST body with a field the API does not define is rejected with 400, rather than silently dropped. Connect clients keep protobuf's usual tolerance of unknown fields.
+
 ### 4.1 Management API
 - Covers buckets (create, get, list, update, delete, empty), lifecycle configuration, object metadata (info, list, search, copy, move, delete-many) and signing (signed download URLs, signed upload URLs).
 - Uses AIP-style resources, and protovalidate on every request.
