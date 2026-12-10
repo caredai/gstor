@@ -104,13 +104,16 @@ func (s *Service) SignURLs(ctx context.Context, bucketID string, names []string,
 
 // SignUploadRequest asks for a signed upload URL token.
 type SignUploadRequest struct {
-	BucketID     string
-	Name         string
-	OwnerID      string
-	Upsert       bool
-	ContentType  string
-	UserMetadata map[string]any
-	ExpiresIn    int64
+	BucketID string
+	Name     string
+	OwnerID  string
+	Upsert   bool
+	// ContentType, ContentLength and UserMetadata describe the upload to
+	// come for the caller's insert policies.
+	ContentType   string
+	ContentLength int64
+	UserMetadata  map[string]any
+	ExpiresIn     int64
 }
 
 // SignUploadURL returns a token that lets anyone upload to a key the caller
@@ -121,7 +124,8 @@ func (s *Service) SignUploadURL(ctx context.Context, r SignUploadRequest) (strin
 	}
 	w := core.ObjectWrite{
 		BucketID: r.BucketID, Name: r.Name, OwnerID: r.OwnerID,
-		Metadata: core.ObjectMetadata{Mimetype: r.ContentType}, UserMetadata: r.UserMetadata,
+		Metadata:     core.ObjectMetadata{Mimetype: r.ContentType, ContentLength: r.ContentLength, Size: r.ContentLength},
+		UserMetadata: r.UserMetadata,
 	}
 	err := s.store.Service(ctx, func(ctx context.Context, tx core.Tx) error {
 		if _, err := tx.FindBucket(ctx, r.BucketID, core.LockNone); err != nil {

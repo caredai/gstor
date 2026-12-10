@@ -3287,15 +3287,18 @@ func (b0 SignDownloadURLsResponse_builder) Build() *SignDownloadURLsResponse {
 
 // SignUploadURLRequest is the request of SignUploadURL.
 type SignUploadURLRequest struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_BucketId    *string                `protobuf:"bytes,1,opt,name=bucket_id,json=bucketId"`
-	xxx_hidden_Name        *string                `protobuf:"bytes,2,opt,name=name"`
-	xxx_hidden_Upsert      bool                   `protobuf:"varint,3,opt,name=upsert"`
-	xxx_hidden_ExpiresIn   int64                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_BucketId      *string                `protobuf:"bytes,1,opt,name=bucket_id,json=bucketId"`
+	xxx_hidden_Name          *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_Upsert        bool                   `protobuf:"varint,3,opt,name=upsert"`
+	xxx_hidden_ExpiresIn     int64                  `protobuf:"varint,4,opt,name=expires_in,json=expiresIn"`
+	xxx_hidden_ContentType   *string                `protobuf:"bytes,5,opt,name=content_type,json=contentType"`
+	xxx_hidden_ContentLength int64                  `protobuf:"varint,6,opt,name=content_length,json=contentLength"`
+	xxx_hidden_UserMetadata  *structpb.Struct       `protobuf:"bytes,7,opt,name=user_metadata,json=userMetadata"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *SignUploadURLRequest) Reset() {
@@ -3357,24 +3360,62 @@ func (x *SignUploadURLRequest) GetExpiresIn() int64 {
 	return 0
 }
 
+func (x *SignUploadURLRequest) GetContentType() string {
+	if x != nil {
+		if x.xxx_hidden_ContentType != nil {
+			return *x.xxx_hidden_ContentType
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SignUploadURLRequest) GetContentLength() int64 {
+	if x != nil {
+		return x.xxx_hidden_ContentLength
+	}
+	return 0
+}
+
+func (x *SignUploadURLRequest) GetUserMetadata() *structpb.Struct {
+	if x != nil {
+		return x.xxx_hidden_UserMetadata
+	}
+	return nil
+}
+
 func (x *SignUploadURLRequest) SetBucketId(v string) {
 	x.xxx_hidden_BucketId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
 }
 
 func (x *SignUploadURLRequest) SetName(v string) {
 	x.xxx_hidden_Name = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
 }
 
 func (x *SignUploadURLRequest) SetUpsert(v bool) {
 	x.xxx_hidden_Upsert = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
 }
 
 func (x *SignUploadURLRequest) SetExpiresIn(v int64) {
 	x.xxx_hidden_ExpiresIn = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *SignUploadURLRequest) SetContentType(v string) {
+	x.xxx_hidden_ContentType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *SignUploadURLRequest) SetContentLength(v int64) {
+	x.xxx_hidden_ContentLength = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *SignUploadURLRequest) SetUserMetadata(v *structpb.Struct) {
+	x.xxx_hidden_UserMetadata = v
 }
 
 func (x *SignUploadURLRequest) HasBucketId() bool {
@@ -3405,6 +3446,27 @@ func (x *SignUploadURLRequest) HasExpiresIn() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *SignUploadURLRequest) HasContentType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *SignUploadURLRequest) HasContentLength() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *SignUploadURLRequest) HasUserMetadata() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UserMetadata != nil
+}
+
 func (x *SignUploadURLRequest) ClearBucketId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_BucketId = nil
@@ -3425,6 +3487,20 @@ func (x *SignUploadURLRequest) ClearExpiresIn() {
 	x.xxx_hidden_ExpiresIn = 0
 }
 
+func (x *SignUploadURLRequest) ClearContentType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_ContentType = nil
+}
+
+func (x *SignUploadURLRequest) ClearContentLength() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ContentLength = 0
+}
+
+func (x *SignUploadURLRequest) ClearUserMetadata() {
+	x.xxx_hidden_UserMetadata = nil
+}
+
 type SignUploadURLRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3436,6 +3512,12 @@ type SignUploadURLRequest_builder struct {
 	Upsert *bool
 	// The lifetime of the URL in seconds; two hours when zero.
 	ExpiresIn *int64
+	// The content type the upload will have, for the insert policy check.
+	ContentType *string
+	// The size the upload will have in bytes, for the insert policy check.
+	ContentLength *int64
+	// The user metadata the upload will have, for the insert policy check.
+	UserMetadata *structpb.Struct
 }
 
 func (b0 SignUploadURLRequest_builder) Build() *SignUploadURLRequest {
@@ -3443,21 +3525,30 @@ func (b0 SignUploadURLRequest_builder) Build() *SignUploadURLRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.BucketId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
 		x.xxx_hidden_BucketId = b.BucketId
 	}
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
 		x.xxx_hidden_Name = b.Name
 	}
 	if b.Upsert != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
 		x.xxx_hidden_Upsert = *b.Upsert
 	}
 	if b.ExpiresIn != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_ExpiresIn = *b.ExpiresIn
 	}
+	if b.ContentType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_ContentType = b.ContentType
+	}
+	if b.ContentLength != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_ContentLength = *b.ContentLength
+	}
+	x.xxx_hidden_UserMetadata = b.UserMetadata
 	return m0
 }
 
@@ -3699,13 +3790,16 @@ const file_gstor_storage_v1_object_proto_rawDesc = "" +
 	"signed_url\x18\x02 \x01(\tR\tsignedUrl\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\"K\n" +
 	"\x18SignDownloadURLsResponse\x12/\n" +
-	"\x04urls\x18\x01 \x03(\v2\x1b.gstor.storage.v1.SignedURLR\x04urls\"\xa7\x01\n" +
+	"\x04urls\x18\x01 \x03(\v2\x1b.gstor.storage.v1.SignedURLR\x04urls\"\xb8\x02\n" +
 	"\x14SignUploadURLRequest\x12+\n" +
 	"\tbucket_id\x18\x01 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\bbucketId\x12\"\n" +
 	"\x04name\x18\x02 \x01(\tB\x0e\xe2A\x01\x02\xbaH\a\xc8\x01\x01r\x02\x10\x01R\x04name\x12\x16\n" +
 	"\x06upsert\x18\x03 \x01(\bR\x06upsert\x12&\n" +
 	"\n" +
-	"expires_in\x18\x04 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\texpiresIn\"L\n" +
+	"expires_in\x18\x04 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\texpiresIn\x12!\n" +
+	"\fcontent_type\x18\x05 \x01(\tR\vcontentType\x12.\n" +
+	"\x0econtent_length\x18\x06 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\rcontentLength\x12<\n" +
+	"\ruser_metadata\x18\a \x01(\v2\x17.google.protobuf.StructR\fuserMetadata\"L\n" +
 	"\x15SignUploadURLResponse\x12\x1d\n" +
 	"\n" +
 	"signed_url\x18\x01 \x01(\tR\tsignedUrl\x12\x14\n" +
@@ -3775,27 +3869,28 @@ var file_gstor_storage_v1_object_proto_depIdxs = []int32{
 	1,  // 16: gstor.storage.v1.DeleteObjectsResponse.objects:type_name -> gstor.storage.v1.Object
 	13, // 17: gstor.storage.v1.SignDownloadURLsRequest.objects:type_name -> gstor.storage.v1.ObjectTarget
 	17, // 18: gstor.storage.v1.SignDownloadURLsResponse.urls:type_name -> gstor.storage.v1.SignedURL
-	2,  // 19: gstor.storage.v1.ObjectService.GetObject:input_type -> gstor.storage.v1.GetObjectRequest
-	4,  // 20: gstor.storage.v1.ObjectService.ListObjects:input_type -> gstor.storage.v1.ListObjectsRequest
-	6,  // 21: gstor.storage.v1.ObjectService.SearchObjects:input_type -> gstor.storage.v1.SearchObjectsRequest
-	9,  // 22: gstor.storage.v1.ObjectService.CopyObject:input_type -> gstor.storage.v1.CopyObjectRequest
-	11, // 23: gstor.storage.v1.ObjectService.MoveObject:input_type -> gstor.storage.v1.MoveObjectRequest
-	14, // 24: gstor.storage.v1.ObjectService.DeleteObjects:input_type -> gstor.storage.v1.DeleteObjectsRequest
-	16, // 25: gstor.storage.v1.ObjectService.SignDownloadURLs:input_type -> gstor.storage.v1.SignDownloadURLsRequest
-	19, // 26: gstor.storage.v1.ObjectService.SignUploadURL:input_type -> gstor.storage.v1.SignUploadURLRequest
-	3,  // 27: gstor.storage.v1.ObjectService.GetObject:output_type -> gstor.storage.v1.GetObjectResponse
-	5,  // 28: gstor.storage.v1.ObjectService.ListObjects:output_type -> gstor.storage.v1.ListObjectsResponse
-	7,  // 29: gstor.storage.v1.ObjectService.SearchObjects:output_type -> gstor.storage.v1.SearchObjectsResponse
-	10, // 30: gstor.storage.v1.ObjectService.CopyObject:output_type -> gstor.storage.v1.CopyObjectResponse
-	12, // 31: gstor.storage.v1.ObjectService.MoveObject:output_type -> gstor.storage.v1.MoveObjectResponse
-	15, // 32: gstor.storage.v1.ObjectService.DeleteObjects:output_type -> gstor.storage.v1.DeleteObjectsResponse
-	18, // 33: gstor.storage.v1.ObjectService.SignDownloadURLs:output_type -> gstor.storage.v1.SignDownloadURLsResponse
-	20, // 34: gstor.storage.v1.ObjectService.SignUploadURL:output_type -> gstor.storage.v1.SignUploadURLResponse
-	27, // [27:35] is the sub-list for method output_type
-	19, // [19:27] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	21, // 19: gstor.storage.v1.SignUploadURLRequest.user_metadata:type_name -> google.protobuf.Struct
+	2,  // 20: gstor.storage.v1.ObjectService.GetObject:input_type -> gstor.storage.v1.GetObjectRequest
+	4,  // 21: gstor.storage.v1.ObjectService.ListObjects:input_type -> gstor.storage.v1.ListObjectsRequest
+	6,  // 22: gstor.storage.v1.ObjectService.SearchObjects:input_type -> gstor.storage.v1.SearchObjectsRequest
+	9,  // 23: gstor.storage.v1.ObjectService.CopyObject:input_type -> gstor.storage.v1.CopyObjectRequest
+	11, // 24: gstor.storage.v1.ObjectService.MoveObject:input_type -> gstor.storage.v1.MoveObjectRequest
+	14, // 25: gstor.storage.v1.ObjectService.DeleteObjects:input_type -> gstor.storage.v1.DeleteObjectsRequest
+	16, // 26: gstor.storage.v1.ObjectService.SignDownloadURLs:input_type -> gstor.storage.v1.SignDownloadURLsRequest
+	19, // 27: gstor.storage.v1.ObjectService.SignUploadURL:input_type -> gstor.storage.v1.SignUploadURLRequest
+	3,  // 28: gstor.storage.v1.ObjectService.GetObject:output_type -> gstor.storage.v1.GetObjectResponse
+	5,  // 29: gstor.storage.v1.ObjectService.ListObjects:output_type -> gstor.storage.v1.ListObjectsResponse
+	7,  // 30: gstor.storage.v1.ObjectService.SearchObjects:output_type -> gstor.storage.v1.SearchObjectsResponse
+	10, // 31: gstor.storage.v1.ObjectService.CopyObject:output_type -> gstor.storage.v1.CopyObjectResponse
+	12, // 32: gstor.storage.v1.ObjectService.MoveObject:output_type -> gstor.storage.v1.MoveObjectResponse
+	15, // 33: gstor.storage.v1.ObjectService.DeleteObjects:output_type -> gstor.storage.v1.DeleteObjectsResponse
+	18, // 34: gstor.storage.v1.ObjectService.SignDownloadURLs:output_type -> gstor.storage.v1.SignDownloadURLsResponse
+	20, // 35: gstor.storage.v1.ObjectService.SignUploadURL:output_type -> gstor.storage.v1.SignUploadURLResponse
+	28, // [28:36] is the sub-list for method output_type
+	20, // [20:28] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_gstor_storage_v1_object_proto_init() }

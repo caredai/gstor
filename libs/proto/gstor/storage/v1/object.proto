@@ -417,6 +417,12 @@ message SignUploadURLRequest {
   bool upsert = 3;
   // The lifetime of the URL in seconds; two hours when zero.
   int64 expires_in = 4 [(buf.validate.field).int64.gte = 0];
+  // The content type the upload will have, for the insert policy check.
+  string content_type = 5;
+  // The size the upload will have in bytes, for the insert policy check.
+  int64 content_length = 6 [(buf.validate.field).int64.gte = 0];
+  // The user metadata the upload will have, for the insert policy check.
+  google.protobuf.Struct user_metadata = 7;
 }
 
 // SignUploadURLResponse is the response of SignUploadURL.

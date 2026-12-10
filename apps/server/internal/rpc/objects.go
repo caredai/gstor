@@ -263,9 +263,14 @@ func (o Objects) SignUploadURL(ctx context.Context, req *storagev1.SignUploadURL
 	if expiresIn == 0 {
 		expiresIn = o.UploadExpiresIn
 	}
-	tok, err := s.SignUploadURL(ctx, storage.SignUploadRequest{
+	sr := storage.SignUploadRequest{
 		BucketID: req.GetBucketId(), Name: req.GetName(), OwnerID: p.Sub, Upsert: req.GetUpsert(), ExpiresIn: expiresIn,
-	})
+		ContentType: req.GetContentType(), ContentLength: req.GetContentLength(),
+	}
+	if req.HasUserMetadata() {
+		sr.UserMetadata = req.GetUserMetadata().AsMap()
+	}
+	tok, err := s.SignUploadURL(ctx, sr)
 	if err != nil {
 		return nil, err
 	}

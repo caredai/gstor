@@ -769,6 +769,21 @@ paths:
                   minimum: 0
                   format: int64
                   description: The lifetime of the URL in seconds; two hours when zero.
+                content_type:
+                  type: string
+                  title: content_type
+                  description: The content type the upload will have, for the insert policy check.
+                content_length:
+                  type: string
+                  title: content_length
+                  minimum: 0
+                  format: int64
+                  description: The size the upload will have in bytes, for the insert policy check.
+                user_metadata:
+                  allOf:
+                    - $ref: '#/components/schemas/google.protobuf.Struct'
+                  title: user_metadata
+                  description: The user metadata the upload will have, for the insert policy check.
               title: SignUploadURLRequest
               required:
                 - name
@@ -3113,6 +3128,21 @@ components:
           minimum: 0
           format: int64
           description: The lifetime of the URL in seconds; two hours when zero.
+        content_type:
+          type: string
+          title: content_type
+          description: The content type the upload will have, for the insert policy check.
+        content_length:
+          type: string
+          title: content_length
+          minimum: 0
+          format: int64
+          description: The size the upload will have in bytes, for the insert policy check.
+        user_metadata:
+          allOf:
+            - $ref: '#/components/schemas/google.protobuf.Struct'
+          title: user_metadata
+          description: The user metadata the upload will have, for the insert policy check.
       title: SignUploadURLRequest
       required:
         - bucket_id
