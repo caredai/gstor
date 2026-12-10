@@ -87,7 +87,15 @@ func (h *Handler) verify(c *call, sig *sigv4.Signature, bucket string) error {
 			return core.AccessDenied("Invalid Access Key")
 		}
 		secret = tenant.ID
-		principal = func() (core.Principal, error) { return c.req.Authenticate(sig.SessionToken) }
+		principal = func() (core.Principal, error) {
+			// A session token that does not verify denies access, as the
+			// signature of the session would.
+			p, err := c.req.Authenticate(sig.SessionToken)
+			if e, ok := errors.AsType[*core.Error](err); ok && e.Code == core.CodeInvalidJWT {
+				return p, core.AccessDenied(e.Message).Wrap(err)
+			}
+			return p, err
+		}
 	} else {
 		cred, err := tenant.S3Credentials(ctx, sig.Scope.AccessKey)
 		if err != nil {
