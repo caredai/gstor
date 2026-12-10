@@ -129,6 +129,22 @@ func (m fileMeta) object(info fs.FileInfo) core.ObjectMetadata {
 }
 
 // Head implements core.Backend.
+// describe returns the metadata of an open data file and its sidecar.
+func (f *File) describe(file *os.File, meta string, loc naming.Location) (core.ObjectMetadata, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return core.ObjectMetadata{}, fmt.Errorf("backend: stat %s: %w", loc.BackendKey(), err)
+	}
+	if info.IsDir() {
+		return core.ObjectMetadata{}, core.NoSuchKey(loc.Key)
+	}
+	m, err := f.readMeta(meta)
+	if err != nil {
+		return core.ObjectMetadata{}, err
+	}
+	return m.object(info), nil
+}
+
 func (f *File) Head(_ context.Context, loc naming.Location) (core.ObjectMetadata, error) {
 	data, meta, err := f.paths(loc)
 	if err != nil {
@@ -149,22 +165,30 @@ func (f *File) Head(_ context.Context, loc naming.Location) (core.ObjectMetadata
 }
 
 // Get implements core.Backend.
-func (f *File) Get(ctx context.Context, loc naming.Location, opts core.GetOptions) (*core.ObjectReader, error) {
-	md, err := f.Head(ctx, loc)
+func (f *File) Get(_ context.Context, loc naming.Location, opts core.GetOptions) (*core.ObjectReader, error) {
+	data, meta, err := f.paths(loc)
 	if err != nil {
+		return nil, err
+	}
+	// Open first and stat the open file: the bytes read are the ones
+	// described, and the path is resolved once.
+	file, err := f.root.Open(data)
+	if err != nil {
+		return nil, notExist(err, loc)
+	}
+	md, err := f.describe(file, meta, loc)
+	if err != nil {
+		_ = file.Close()
 		return nil, err
 	}
 	switch opts.Preconditions.EvaluateRead(md.ETag, *md.LastModified) {
 	case delivery.NotModified:
+		_ = file.Close()
 		md.HTTPStatusCode = http.StatusNotModified
 		return &core.ObjectReader{Metadata: md, Status: http.StatusNotModified}, nil
 	case delivery.PreconditionFailed:
+		_ = file.Close()
 		return nil, core.PreconditionFailed()
-	}
-	data, _, _ := f.paths(loc)
-	file, err := f.root.Open(data)
-	if err != nil {
-		return nil, notExist(err, loc)
 	}
 	r := &core.ObjectReader{Body: file, Metadata: md, Status: http.StatusOK}
 	if rg := opts.Range; rg != nil {
