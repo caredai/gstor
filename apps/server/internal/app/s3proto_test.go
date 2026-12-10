@@ -6,13 +6,16 @@ package app_test
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -31,6 +34,7 @@ import (
 
 	"github.com/caredai/gstor/apps/server/internal/app"
 	"github.com/caredai/gstor/apps/server/internal/config"
+	"github.com/caredai/gstor/libs/sigv4"
 )
 
 // s3fix is a server with the S3 protocol and its clients.
@@ -833,4 +837,280 @@ func TestS3ProtocolList(t *testing.T) {
 			}
 		})
 	}
+}
+
+// form is the ordered fields of a POST object form; set replaces a field as
+// FormData.set does.
+type form [][2]string
+
+func (fm *form) set(k, v string) {
+	for i := range *fm {
+		if (*fm)[i][0] == k {
+			(*fm)[i][1] = v
+			return
+		}
+	}
+	*fm = append(*fm, [2]string{k, v})
+}
+
+// signPolicy signs policy with the static credentials on longDate.
+func signPolicy(t *testing.T, policy map[string]any, longDate string) (encoded, signature, credential string) {
+	t.Helper()
+	raw, err := json.Marshal(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded = base64.StdEncoding.EncodeToString(raw)
+	mac := hmac.New(sha256.New, sigv4.SigningKey("secret-key", longDate[:8], "us-east-1", "s3"))
+	mac.Write([]byte(encoded))
+	return encoded, hex.EncodeToString(mac.Sum(nil)), "AKIDTEST/" + longDate[:8] + "/us-east-1/s3/aws4_request"
+}
+
+// presignedPost returns the URL and fields of a presigned POST the way the
+// AWS SDK for JavaScript's createPresignedPost builds them: every field gets
+// an exact condition, and a key ending in ${filename} a starts-with one.
+func (f *s3fix) presignedPost(t *testing.T, bucket, key string, fields form, conds ...any) (string, form) {
+	t.Helper()
+	longDate := time.Now().UTC().Format("20060102T150405Z")
+	credential := "AKIDTEST/" + longDate[:8] + "/us-east-1/s3/aws4_request"
+	all := append([]any{}, conds...)
+	for _, fl := range fields {
+		all = append(all, map[string]string{fl[0]: fl[1]})
+	}
+	all = append(all, map[string]string{"bucket": bucket})
+	if p, ok := strings.CutSuffix(key, "${filename}"); ok {
+		all = append(all, []any{"starts-with", "$key", p})
+	} else {
+		all = append(all, map[string]string{"key": key})
+	}
+	all = append(all,
+		map[string]string{"X-Amz-Algorithm": "AWS4-HMAC-SHA256"},
+		map[string]string{"X-Amz-Credential": credential},
+		map[string]string{"X-Amz-Date": longDate})
+	policy, sig, _ := signPolicy(t, map[string]any{"expiration": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "conditions": all}, longDate)
+	out := append(form{}, fields...)
+	out = append(out, form{
+		{"bucket", bucket},
+		{"X-Amz-Algorithm", "AWS4-HMAC-SHA256"},
+		{"X-Amz-Credential", credential},
+		{"X-Amz-Date", longDate},
+		{"key", key},
+		{"Policy", policy},
+		{"X-Amz-Signature", sig},
+	}...)
+	return f.base + "/s3/" + bucket, out
+}
+
+// submit posts fields and file as multipart/form-data to u.
+func submit(t *testing.T, u string, fields form, file []byte, filename string) (int, string) {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for _, fl := range fields {
+		_ = mw.WriteField(fl[0], fl[1])
+	}
+	fw, _ := mw.CreateFormFile("file", filename)
+	_, _ = fw.Write(file)
+	_ = mw.Close()
+	code, _, out := fetch(t, http.MethodPost, u, http.Header{"Content-Type": {mw.FormDataContentType()}}, body.Bytes())
+	return code, out
+}
+
+func TestS3ProtocolPostObject(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	headErr := func(t *testing.T, b, k string) error {
+		_, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &k})
+		return err
+	}
+
+	// source: src/test/s3-protocol.test.ts:1279
+	t.Run("uploads with multipart/form-data", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, b, "test.jpg", form{{"Content-Type", "image/jpg"}, {"X-Amz-Meta-Custom", "meta-field"}})
+		if code, body := submit(t, u, fields, make([]byte, 1024), "test.jpg"); code != http.StatusOK {
+			t.Fatalf("POST: got = %d %s, want = 200", code, body)
+		}
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("test.jpg")})
+		if err != nil || aws.ToInt64(h.ContentLength) != 1024 || aws.ToString(h.ContentType) != "image/jpg" || h.Metadata["custom"] != "meta-field" {
+			t.Errorf("HeadObject: got = %+v, %v, want = 1024 bytes of image/jpg with custom metadata", h, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1323
+	t.Run("stores the Content-Encoding field", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, b, "test.gz", form{{"Content-Type", "application/octet-stream"}, {"Content-Encoding", "gzip"}})
+		if code, body := submit(t, u, fields, []byte("\x1f\x8b payload"), "test.gz"); code != http.StatusOK {
+			t.Fatalf("POST: got = %d %s, want = 200", code, body)
+		}
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("test.gz")})
+		if err != nil || aws.ToString(h.ContentEncoding) != "gzip" {
+			t.Errorf("HeadObject: got = %v, %v, want = gzip", h.ContentEncoding, err)
+		}
+	})
+
+	limited := newS3Fix(t, func(c *config.Config) { c.UploadFileSizeLimit = 1024 })
+
+	// source: src/test/s3-protocol.test.ts:1349
+	t.Run("rejects files over the upload limit", func(t *testing.T) {
+		b := limited.bucket(t, "TestBucket", true)
+		u, fields := limited.presignedPost(t, b, "test.jpg", form{{"Content-Type", "image/jpg"}})
+		if code, body := submit(t, u, fields, make([]byte, 2048), "test.jpg"); code != http.StatusRequestEntityTooLarge {
+			t.Errorf("POST: got = %d %s, want = 413", code, body)
+		}
+	})
+
+	sized := func(t *testing.T, f *s3fix, b string, size, lo, hi int) (int, string) {
+		u, fields := f.presignedPost(t, b, "sized.bin", nil, []any{"content-length-range", lo, hi})
+		return submit(t, u, fields, make([]byte, size), "sized.bin")
+	}
+
+	// source: src/test/s3-protocol.test.ts:1393, 1401
+	for _, size := range []int{50, 10, 100} {
+		t.Run(fmt.Sprintf("accepts %d bytes within the range", size), func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			if code, body := sized(t, f, b, size, 10, 100); code != http.StatusOK {
+				t.Errorf("POST: got = %d %s, want = 200", code, body)
+			}
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:1409
+	t.Run("keeps the tenant limit when the range allows more", func(t *testing.T) {
+		b := limited.bucket(t, "TestBucket", true)
+		if code, body := sized(t, limited, b, 2048, 0, 4096); code != http.StatusRequestEntityTooLarge {
+			t.Errorf("POST: got = %d %s, want = 413", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1418
+	t.Run("keeps the bucket limit when the range allows more", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		if code := f.svc.json(http.MethodPatch, "/v1/buckets/"+b+"?update_mask=fileSizeLimit", map[string]any{"file_size_limit": 1024}, nil); code != http.StatusOK {
+			t.Fatalf("PATCH bucket = %d", code)
+		}
+		if code, body := sized(t, f, b, 2048, 0, 4096); code != http.StatusRequestEntityTooLarge {
+			t.Errorf("POST: got = %d %s, want = 413", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1434
+	t.Run("rejects a file larger than the range", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		if code, body := sized(t, f, b, 101, 10, 100); code != http.StatusRequestEntityTooLarge {
+			t.Errorf("POST: got = %d %s, want = 413", code, body)
+		}
+		if headErr(t, b, "sized.bin") == nil {
+			t.Error("HeadObject: got = stored, want = absent")
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1445
+	t.Run("rejects a file smaller than the range without storing it", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		if code, body := sized(t, f, b, 9, 10, 100); code != http.StatusBadRequest || !strings.Contains(body, "EntityTooSmall") {
+			t.Errorf("POST: got = %d %s, want = 400 EntityTooSmall", code, body)
+		}
+		if headErr(t, b, "sized.bin") == nil {
+			t.Error("HeadObject: got = stored, want = absent")
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1458
+	t.Run("rejects a policy replayed against another bucket", func(t *testing.T) {
+		signed, other := f.bucket(t, "TestBucket", true), f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, signed, "allowed/test.jpg", form{{"Content-Type", "image/jpg"}})
+		u = strings.Replace(u, "/s3/"+signed, "/s3/"+other, 1)
+		if code, body := submit(t, u, fields, make([]byte, 16), "object.txt"); code != http.StatusForbidden {
+			t.Errorf("POST: got = %d %s, want = 403", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1481
+	t.Run("rejects a key outside the signed starts-with", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, b, "allowed/${filename}", form{{"Content-Type", "image/jpg"}})
+		fields.set("key", "outside/object.txt")
+		if code, body := submit(t, u, fields, make([]byte, 16), "object.txt"); code != http.StatusForbidden {
+			t.Errorf("POST: got = %d %s, want = 403", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1505
+	t.Run("rejects a Content-Type list outside the signed starts-with", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, b, "test.jpg", nil, []any{"starts-with", "$Content-Type", "image/"})
+		fields.set("Content-Type", "image/png,text/html")
+		if code, body := submit(t, u, fields, make([]byte, 16), "test.jpg"); code != http.StatusForbidden || !strings.Contains(body, "does not start with") {
+			t.Errorf("POST: got = %d %s, want = 403 does not start with", code, body)
+		}
+	})
+
+	manual := func(t *testing.T, b, key string, policy map[string]any, longDate string) (int, string) {
+		encoded, sig, credential := signPolicy(t, policy, longDate)
+		fields := form{
+			{"key", key},
+			{"Policy", encoded},
+			{"X-Amz-Algorithm", "AWS4-HMAC-SHA256"},
+			{"X-Amz-Credential", credential},
+			{"X-Amz-Date", longDate},
+			{"X-Amz-Signature", sig},
+		}
+		return submit(t, f.base+"/s3/"+b, fields, make([]byte, 16), "object.txt")
+	}
+
+	// source: src/test/s3-protocol.test.ts:1528
+	t.Run("rejects an expired policy despite a future X-Amz-Date", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		code, body := manual(t, b, "some-key.txt", map[string]any{
+			"expiration": "2020-01-01T00:00:00Z",
+			"conditions": []any{map[string]string{"bucket": b}, []any{"starts-with", "$key", ""}},
+		}, "99991231T235959Z")
+		if code != http.StatusBadRequest || !strings.Contains(body, "<Code>ExpiredToken</Code>") {
+			t.Errorf("POST: got = %d %s, want = 400 ExpiredToken", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1556
+	t.Run("rejects a key violating an eq condition", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		code, body := manual(t, b, "allowed/different.txt", map[string]any{
+			"expiration": "2099-01-01T00:00:00Z",
+			"conditions": []any{map[string]string{"bucket": b}, []any{"eq", "$key", "allowed/exact.txt"}},
+		}, time.Now().UTC().Format("20060102T150405Z"))
+		if code != http.StatusForbidden || !strings.Contains(body, "<Code>AccessDenied</Code>") || !strings.Contains(body, `Policy condition failed: &#34;key&#34; does not match`) &&
+			!strings.Contains(body, `Policy condition failed: "key" does not match`) {
+			t.Errorf("POST: got = %d %s, want = 403 AccessDenied key does not match", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1582
+	t.Run("ignores a covered field it does not act on", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, b, "test.jpg", form{{"acl", "public-read"}})
+		if code, body := submit(t, u, fields, make([]byte, 16), "test.jpg"); code != http.StatusOK {
+			t.Errorf("POST: got = %d %s, want = 200", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1606
+	t.Run("rejects a field no condition covers", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, b, "test.jpg", form{{"Content-Type", "image/jpg"}})
+		fields.set("x-amz-meta-extra", "value")
+		if code, body := submit(t, u, fields, make([]byte, 16), "test.jpg"); code != http.StatusForbidden {
+			t.Errorf("POST: got = %d %s, want = 403", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1629
+	t.Run("allows an uncovered x-ignore- field", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		u, fields := f.presignedPost(t, b, "test.jpg", form{{"Content-Type", "image/jpg"}})
+		fields.set("x-ignore-toolkit-field", "anything")
+		if code, body := submit(t, u, fields, make([]byte, 16), "test.jpg"); code != http.StatusOK {
+			t.Errorf("POST: got = %d %s, want = 200", code, body)
+		}
+	})
 }
