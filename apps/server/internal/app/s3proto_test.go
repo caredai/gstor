@@ -2087,3 +2087,183 @@ func TestS3ProtocolCopyObject(t *testing.T) {
 		})
 	}
 }
+
+func uploadKeys(us []types.MultipartUpload) []string {
+	var out []string
+	for _, u := range us {
+		out = append(out, aws.ToString(u.Key))
+	}
+	return out
+}
+
+func TestS3ProtocolListUploads(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	list := func(t *testing.T, in *s3.ListMultipartUploadsInput) *s3.ListMultipartUploadsOutput {
+		t.Helper()
+		out, err := c.ListMultipartUploads(t.Context(), in)
+		if err != nil {
+			t.Fatalf("ListMultipartUploads: %v", err)
+		}
+		return out
+	}
+	start := func(t *testing.T, b string, keys ...string) {
+		t.Helper()
+		for _, k := range keys {
+			f.createUpload(t, b, k, "image/jpg")
+		}
+	}
+	four := []string{"test-1.jpg", "test-2.jpg", "test-3.jpg", "nested/test-4.jpg"}
+
+	// source: src/test/s3-protocol.test.ts:3729
+	t.Run("lists uploads", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		start(t, b, four...)
+		got := list(t, &s3.ListMultipartUploadsInput{Bucket: &b})
+		if want := []string{"nested/test-4.jpg", "test-1.jpg", "test-2.jpg", "test-3.jpg"}; !slices.Equal(uploadKeys(got.Uploads), want) {
+			t.Errorf("uploads: got = %q, want = %q", uploadKeys(got.Uploads), want)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3757
+	t.Run("lists uploads with a delimiter", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		start(t, b, four...)
+		got := list(t, &s3.ListMultipartUploadsInput{Bucket: &b, Delimiter: aws.String("/")})
+		if !slices.Equal(uploadKeys(got.Uploads), four[:3]) || !slices.Equal(prefixesOf(got.CommonPrefixes), []string{"nested/"}) {
+			t.Errorf("got = %q %q", uploadKeys(got.Uploads), prefixesOf(got.CommonPrefixes))
+		}
+		const enc = "encoded !'()*/"
+		start(t, b, enc+"file.txt", enc+"folder/file.txt")
+		got = list(t, &s3.ListMultipartUploadsInput{Bucket: &b, Prefix: aws.String(enc), Delimiter: aws.String("/"), EncodingType: types.EncodingTypeUrl})
+		if aws.ToString(got.Prefix) != "encoded%20%21%27%28%29%2A%2F" || aws.ToString(got.Delimiter) != "%2F" ||
+			!slices.Equal(uploadKeys(got.Uploads), []string{"encoded%20%21%27%28%29%2A%2Ffile.txt"}) ||
+			!slices.Equal(prefixesOf(got.CommonPrefixes), []string{"encoded%20%21%27%28%29%2A%2Ffolder%2F"}) {
+			t.Errorf("url encoded: got = %q %q %q %q", aws.ToString(got.Prefix), aws.ToString(got.Delimiter), uploadKeys(got.Uploads), prefixesOf(got.CommonPrefixes))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3806
+	t.Run("treats % in a prefix literally", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		start(t, b, "percent-"+uid()+".jpg", "percent-"+uid()+".jpg")
+		got := list(t, &s3.ListMultipartUploadsInput{Bucket: &b, Delimiter: aws.String("/"), Prefix: aws.String("%")})
+		if len(got.Uploads) != 0 || len(got.CommonPrefixes) != 0 {
+			t.Errorf("got = %q %q, want = none", uploadKeys(got.Uploads), prefixesOf(got.CommonPrefixes))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3830
+	t.Run("treats _ in a prefix literally", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		run := uid()
+		hit := "wild_" + run + "/hit.jpg"
+		start(t, b, hit, "wildX"+run+"/miss.jpg")
+		got := list(t, &s3.ListMultipartUploadsInput{Bucket: &b, Delimiter: aws.String("/"), Prefix: aws.String("wild_" + run + "/")})
+		if !slices.Equal(uploadKeys(got.Uploads), []string{hit}) || len(got.CommonPrefixes) != 0 {
+			t.Errorf("got = %q %q, want = %s", uploadKeys(got.Uploads), prefixesOf(got.CommonPrefixes), hit)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3860
+	for _, delim := range []*string{nil, aws.String("/")} {
+		t.Run(fmt.Sprintf("matches prefixes case-sensitively with delimiter %q", aws.ToString(delim)), func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			prefix := "Case-" + uid() + "/"
+			start(t, b, prefix+"hit.jpg", strings.ToLower(prefix)+"miss.jpg")
+			got := list(t, &s3.ListMultipartUploadsInput{Bucket: &b, Prefix: &prefix, Delimiter: delim})
+			if !slices.Equal(uploadKeys(got.Uploads), []string{prefix + "hit.jpg"}) || len(got.CommonPrefixes) != 0 {
+				t.Errorf("got = %q %q", uploadKeys(got.Uploads), prefixesOf(got.CommonPrefixes))
+			}
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:3895
+	t.Run("pages uploads with a delimiter", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		start(t, b, four...)
+		var marker *string
+		for i, want := range [][2][]string{{nil, {"nested/"}}, {{"test-1.jpg"}, nil}, {{"test-2.jpg"}, nil}, {{"test-3.jpg"}, nil}} {
+			got := list(t, &s3.ListMultipartUploadsInput{Bucket: &b, Delimiter: aws.String("/"), MaxUploads: aws.Int32(1), KeyMarker: marker})
+			if !slices.Equal(uploadKeys(got.Uploads), want[0]) || !slices.Equal(prefixesOf(got.CommonPrefixes), want[1]) {
+				t.Fatalf("page %d: got = %q %q, want = %q %q", i+1, uploadKeys(got.Uploads), prefixesOf(got.CommonPrefixes), want[0], want[1])
+			}
+			marker = got.NextKeyMarker
+		}
+	})
+}
+
+func TestS3ProtocolListParts(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	parts := func(t *testing.T, in *s3.ListPartsInput) *s3.ListPartsOutput {
+		t.Helper()
+		out, err := c.ListParts(t.Context(), in)
+		if err != nil {
+			t.Fatalf("ListParts: %v", err)
+		}
+		return out
+	}
+
+	// source: src/test/s3-protocol.test.ts:3965
+	t.Run("reports a missing upload", func(t *testing.T) {
+		_, err := c.ListParts(t.Context(), &s3.ListPartsInput{Bucket: aws.String("no-bucket"), Key: aws.String("test-1.jpg"), UploadId: aws.String("test-upload-id")})
+		if status(err) != http.StatusNotFound || apiMessage(err) != "Upload not found" {
+			t.Errorf("got = %v, want = 404 Upload not found", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:3981, 4022
+	t.Run("lists and pages parts", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		id := f.createUpload(t, b, "test-1.jpg", "image/jpg")
+		for n := range int32(3) {
+			f.uploadPart(t, b, "test-1.jpg", id, n+1, make([]byte, 5<<10))
+		}
+		all := parts(t, &s3.ListPartsInput{Bucket: &b, Key: aws.String("test-1.jpg"), UploadId: &id})
+		if len(all.Parts) != 3 {
+			t.Fatalf("parts: got = %d, want = 3", len(all.Parts))
+		}
+		for _, p := range all.Parts {
+			if aws.ToInt64(p.Size) != 5<<10 {
+				t.Errorf("part %d size: got = %d", aws.ToInt32(p.PartNumber), aws.ToInt64(p.Size))
+			}
+		}
+		var marker *string
+		for want := int32(1); want <= 3; want++ {
+			got := parts(t, &s3.ListPartsInput{Bucket: &b, Key: aws.String("test-1.jpg"), UploadId: &id, MaxParts: aws.Int32(1), PartNumberMarker: marker})
+			if len(got.Parts) != 1 || aws.ToInt32(got.Parts[0].PartNumber) != want {
+				t.Fatalf("page %d: got = %+v", want, got.Parts)
+			}
+			marker = got.NextPartNumberMarker
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4086
+	t.Run("lists the latest upload of a part", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		id := f.createUpload(t, b, "test-1.jpg", "image/jpg")
+		f.uploadPart(t, b, "test-1.jpg", id, 1, bytes.Repeat([]byte("a"), 5<<10))
+		latest := f.uploadPart(t, b, "test-1.jpg", id, 1, bytes.Repeat([]byte("b"), 5<<10))
+		f.uploadPart(t, b, "test-1.jpg", id, 2, bytes.Repeat([]byte("c"), 5<<10))
+		got := parts(t, &s3.ListPartsInput{Bucket: &b, Key: aws.String("test-1.jpg"), UploadId: &id, MaxParts: aws.Int32(2)})
+		if len(got.Parts) != 2 || aws.ToInt32(got.Parts[0].PartNumber) != 1 || aws.ToInt32(got.Parts[1].PartNumber) != 2 ||
+			aws.ToString(got.Parts[0].ETag) != latest || aws.ToBool(got.IsTruncated) {
+			t.Errorf("parts: got = %+v, truncated %v, want = 1 (%s) and 2", got.Parts, aws.ToBool(got.IsTruncated), latest)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4126
+	t.Run("completes with the latest upload of a part when no list is sent", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		id := f.createUpload(t, b, "test-1.jpg", "image/jpg")
+		f.uploadPart(t, b, "test-1.jpg", id, 1, bytes.Repeat([]byte("a"), 1024))
+		f.uploadPart(t, b, "test-1.jpg", id, 1, bytes.Repeat([]byte("b"), 1024))
+		if _, err := c.CompleteMultipartUpload(t.Context(), &s3.CompleteMultipartUploadInput{Bucket: &b, Key: aws.String("test-1.jpg"), UploadId: &id}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.read(t, b, "test-1.jpg"); got != strings.Repeat("b", 1024) {
+			t.Errorf("body: got = %d bytes, want = 1024 of b", len(got))
+		}
+	})
+}
