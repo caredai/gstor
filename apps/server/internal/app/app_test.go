@@ -525,6 +525,15 @@ func TestMultiTenant(t *testing.T) {
 	if resp, _ := svc.do("GET", "/v1/objects/b/k.txt", nil, map[string]string{"X-Forwarded-Host": "other.storage.example"}); resp.StatusCode < 400 {
 		t.Errorf("download from an unknown tenant = %d, want an error", resp.StatusCode)
 	}
+	// source: src/test/x-forwarded-host.test.ts:142, :204, :217
+	for name, h := range map[string]map[string]string{
+		"no host":             nil,
+		"a non-matching host": {"X-Forwarded-Host": "_acme.storage.example"},
+	} {
+		if resp, body := svc.do("GET", "/v1/objects/b/k.txt", nil, h); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "X-Forwarded-Host") {
+			t.Errorf("download with %s = %d %s, want = 400", name, resp.StatusCode, body)
+		}
+	}
 	// source: src/test/well-known-jwks.test.ts:57
 	// source: src/test/well-known-jwks.test.ts:101
 	// The rolled ES256 key is public; a later HS512 key is never listed.
