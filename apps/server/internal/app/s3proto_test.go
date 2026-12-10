@@ -6,6 +6,8 @@ package app_test
 
 import (
 	"bytes"
+	"cmp"
+	"compress/gzip"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -20,6 +22,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -158,6 +161,13 @@ func (f *s3fix) signed(t *testing.T, method, path string, query url.Values, head
 	for k, v := range header {
 		req.Header[k] = v
 	}
+	sign(t, req, body)
+	return send(t, req)
+}
+
+// sign signs req with the static credentials over the payload hash of body.
+func sign(t *testing.T, req *http.Request, body []byte) {
+	t.Helper()
 	sum := sha256.Sum256(body)
 	hash := hex.EncodeToString(sum[:])
 	req.Header.Set("X-Amz-Content-Sha256", hash)
@@ -165,7 +175,6 @@ func (f *s3fix) signed(t *testing.T, method, path string, query url.Values, head
 	if err := v4.NewSigner().SignHTTP(t.Context(), creds, req, hash, "s3", "us-east-1", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	return send(t, req)
 }
 
 // presign returns a presigned URL of method, path and query, valid for a
@@ -1111,6 +1120,448 @@ func TestS3ProtocolPostObject(t *testing.T) {
 		fields.set("x-ignore-toolkit-field", "anything")
 		if code, body := submit(t, u, fields, make([]byte, 16), "test.jpg"); code != http.StatusOK {
 			t.Errorf("POST: got = %d %s, want = 200", code, body)
+		}
+	})
+}
+
+// chunkedOpts shapes an aws-chunked PUT.
+type chunkedOpts struct {
+	query    url.Values
+	encoding string // Content-Encoding; aws-chunked when empty
+	decoded  *int   // x-amz-decoded-content-length; the payload length when nil
+	omit     bool   // leave x-amz-decoded-content-length out
+	trailer  bool   // declare a checksum trailer but send none
+}
+
+// chunked PUTs payload to path as one signed aws-chunked chunk, as upstream's
+// sendAwsChunkedRequest.
+func (f *s3fix) chunked(t *testing.T, path string, payload []byte, o chunkedOpts) (int, string) {
+	t.Helper()
+	stream := "STREAMING-AWS4-HMAC-SHA256-PAYLOAD"
+	if o.trailer {
+		stream += "-TRAILER"
+	}
+	u := f.base + path
+	if len(o.query) > 0 {
+		u += "?" + o.query.Encode()
+	}
+	now := time.Now().UTC()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, u, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Amz-Content-Sha256", stream)
+	req.Header.Set("Content-Encoding", cmp.Or(o.encoding, "aws-chunked"))
+	if !o.omit {
+		n := len(payload)
+		if o.decoded != nil {
+			n = *o.decoded
+		}
+		req.Header.Set("X-Amz-Decoded-Content-Length", strconv.Itoa(n))
+	}
+	if o.trailer {
+		req.Header.Set("X-Amz-Trailer", "x-amz-checksum-crc32")
+	}
+	creds := aws.Credentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "secret-key"}
+	if err := v4.NewSigner().SignHTTP(t.Context(), creds, req, stream, "s3", "us-east-1", now); err != nil {
+		t.Fatal(err)
+	}
+	_, prev, _ := strings.Cut(req.Header.Get("Authorization"), "Signature=")
+	longDate := now.Format("20060102T150405Z")
+	scope := sigv4.Scope{AccessKey: "AKIDTEST", Date: longDate[:8], Region: "us-east-1", Service: "s3"}
+	key := sigv4.SigningKey("secret-key", scope.Date, scope.Region, scope.Service)
+	var body bytes.Buffer
+	for _, chunk := range [][]byte{payload, nil} {
+		sum := sha256.Sum256(chunk)
+		prev = sigv4.ChunkSignature(key, longDate, scope, prev, hex.EncodeToString(sum[:]))
+		fmt.Fprintf(&body, "%x;chunk-signature=%s\r\n%s\r\n", len(chunk), prev, chunk)
+	}
+	req.Body = io.NopCloser(&body)
+	req.ContentLength = int64(body.Len())
+	code, _, out := send(t, req)
+	return code, out
+}
+
+// createUpload starts a multipart upload of key.
+func (f *s3fix) createUpload(t *testing.T, b, key, contentType string) string {
+	t.Helper()
+	out, err := f.c.CreateMultipartUpload(t.Context(), &s3.CreateMultipartUploadInput{
+		Bucket: &b, Key: &key, ContentType: aws.String(contentType), CacheControl: aws.String("max-age=2000"),
+	})
+	if err != nil || aws.ToString(out.UploadId) == "" {
+		t.Fatalf("CreateMultipartUpload: %v", err)
+	}
+	return *out.UploadId
+}
+
+// uploadPart uploads body as part n.
+func (f *s3fix) uploadPart(t *testing.T, b, key, id string, n int32, body []byte) string {
+	t.Helper()
+	out, err := f.c.UploadPart(t.Context(), &s3.UploadPartInput{
+		Bucket: &b, Key: &key, UploadId: &id, PartNumber: &n, Body: bytes.NewReader(body), ContentLength: aws.Int64(int64(len(body))),
+	})
+	if err != nil || aws.ToString(out.ETag) == "" {
+		t.Fatalf("UploadPart %d: %v", n, err)
+	}
+	return *out.ETag
+}
+
+// complete completes upload id from parts given as ETags in order.
+func (f *s3fix) complete(t *testing.T, b, key, id string, etags ...string) (*s3.CompleteMultipartUploadOutput, error) {
+	t.Helper()
+	var parts []types.CompletedPart
+	for i, e := range etags {
+		parts = append(parts, types.CompletedPart{PartNumber: aws.Int32(int32(i + 1)), ETag: aws.String(e)})
+	}
+	return f.c.CompleteMultipartUpload(t.Context(), &s3.CompleteMultipartUploadInput{
+		Bucket: &b, Key: &key, UploadId: &id, MultipartUpload: &types.CompletedMultipartUpload{Parts: parts},
+	})
+}
+
+// get downloads bucket/key.
+func (f *s3fix) get(t *testing.T, in *s3.GetObjectInput) (*s3.GetObjectOutput, []byte) {
+	t.Helper()
+	out, err := f.c.GetObject(t.Context(), in)
+	if err != nil {
+		t.Fatalf("GetObject %s: %v", aws.ToString(in.Key), err)
+	}
+	defer func() { _ = out.Body.Close() }()
+	data, err := io.ReadAll(out.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out, data
+}
+
+// pending checks that upload id has not completed: the object is absent and
+// the one part etag is still listed.
+func (f *s3fix) pending(t *testing.T, b, key, id, etag string) {
+	t.Helper()
+	if _, err := f.c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key}); status(err) != http.StatusNotFound {
+		t.Errorf("HeadObject: got = %v, want = 404", err)
+	}
+	parts, err := f.c.ListParts(t.Context(), &s3.ListPartsInput{Bucket: &b, Key: &key, UploadId: &id})
+	if err != nil || len(parts.Parts) != 1 || aws.ToString(parts.Parts[0].ETag) != etag {
+		t.Errorf("ListParts: got = %+v, %v, want = the one part %s", parts, err, etag)
+	}
+}
+
+func gzipped(t *testing.T, s string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	_, _ = io.WriteString(w, s)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestS3ProtocolMultipart(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	absent := func(t *testing.T, f *s3fix, b, key string) {
+		t.Helper()
+		if _, err := f.c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key}); status(err) != http.StatusNotFound {
+			t.Errorf("HeadObject: got = %v, want = 404", err)
+		}
+	}
+	tooLarge := func(t *testing.T, err error) {
+		t.Helper()
+		if status(err) != http.StatusRequestEntityTooLarge || apiCode(err) != "EntityTooLarge" || apiMessage(err) != "The object exceeded the maximum allowed size" {
+			t.Errorf("got = %v, want = 413 EntityTooLarge", err)
+		}
+	}
+
+	// source: src/test/s3-protocol.test.ts:1659
+	t.Run("keeps Content-Encoding through a multipart upload", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		key, data := "multipart-compressed-object.gz", gzipped(t, strings.Repeat("multipart payload", 100))
+		out, err := c.CreateMultipartUpload(t.Context(), &s3.CreateMultipartUploadInput{
+			Bucket: &b, Key: &key, ContentType: aws.String("application/octet-stream"), ContentEncoding: aws.String("gzip"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.complete(t, b, key, *out.UploadId, f.uploadPart(t, b, key, *out.UploadId, 1, data)); err != nil {
+			t.Fatal(err)
+		}
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key})
+		if err != nil || aws.ToString(h.ContentEncoding) != "gzip" || aws.ToInt64(h.ContentLength) != int64(len(data)) {
+			t.Errorf("HeadObject: got = %v %d, %v, want = gzip %d", h.ContentEncoding, aws.ToInt64(h.ContentLength), err, len(data))
+		}
+		g, got := f.get(t, &s3.GetObjectInput{Bucket: &b, Key: &key})
+		if aws.ToString(g.ContentEncoding) != "gzip" || !bytes.Equal(got, data) {
+			t.Errorf("GetObject: got = %v, %d bytes, want = gzip, the same bytes", g.ContentEncoding, len(got))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1700, 1712
+	for _, key := range []string{"test-1.jpg", "test-1.json"} {
+		t.Run("creates a multipart upload of "+key, func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			f.createUpload(t, b, key, map[bool]string{true: "application/json", false: "image/jpg"}[strings.HasSuffix(key, ".json")])
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:1725
+	t.Run("creates an upload with a percent-encoded uploads query", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		key := "test-encoded-uploads-query.json"
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, f.base+"/s3/"+b+"/"+key+"?uploads=", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.ContentLength = 0
+		sign(t, req, nil)
+		req.URL.RawQuery = "up%6Co%61ds"
+		code, _, body := send(t, req)
+		id, _, _ := strings.Cut(strings.SplitAfterN(body, "<UploadId>", 2)[min(1, strings.Count(body, "<UploadId>"))], "</UploadId>")
+		if code != http.StatusOK || !strings.Contains(body, "<InitiateMultipartUploadResult") || id == "" {
+			t.Fatalf("POST ?up%%6Co%%61ds: got = %d %s, want = 200 with an UploadId", code, body)
+		}
+		if _, err := c.AbortMultipartUpload(t.Context(), &s3.AbortMultipartUploadInput{Bucket: &b, Key: &key, UploadId: &id}); err != nil {
+			t.Error(err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1771
+	t.Run("rejects an empty JSON POST without the uploads query", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		code, _, body := f.signed(t, http.MethodPost, "/s3/"+b+"/test-empty-json-without-uploads-query.json", nil, http.Header{"Content-Type": {"application/json"}}, nil)
+		if code != http.StatusBadRequest || !strings.Contains(body, "<Code>InvalidRequest</Code>") ||
+			!strings.Contains(body, "<Message>Body cannot be empty when content-type is set to &#39;application/json&#39;</Message>") &&
+				!strings.Contains(body, "<Message>Body cannot be empty when content-type is set to 'application/json'</Message>") {
+			t.Errorf("POST: got = %d %s, want = 400 InvalidRequest", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1794, 1820, 2187
+	t.Run("uploads, completes and aborts", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		id := f.createUpload(t, b, "test-1.jpg", "image/jpg")
+		out, err := f.complete(t, b, "test-1.jpg", id, f.uploadPart(t, b, "test-1.jpg", id, 1, make([]byte, 5<<10)))
+		if err != nil || aws.ToString(out.Key) != "test-1.jpg" {
+			t.Fatalf("CompleteMultipartUpload: got = %+v, %v", out, err)
+		}
+		id = f.createUpload(t, b, "test-2.jpg", "image/jpg")
+		f.uploadPart(t, b, "test-2.jpg", id, 1, make([]byte, 5<<10))
+		if _, err := c.AbortMultipartUpload(t.Context(), &s3.AbortMultipartUploadInput{Bucket: &b, Key: aws.String("test-2.jpg"), UploadId: &id}); err != nil {
+			t.Errorf("AbortMultipartUpload: %v", err)
+		}
+	})
+
+	malformed := []struct {
+		name, contentType, body, code, message string
+	}{
+		// source: src/test/s3-protocol.test.ts:1880
+		{"malformed XML", "application/xml", "<CompleteMultipartUpload><Part></CompleteMultipartUpload>", "MalformedXML", "<Message>Invalid XML payload:"},
+		// source: src/test/s3-protocol.test.ts:2024
+		{"malformed JSON", "application/json", `{"Parts":`, "InvalidRequest", "<Message>Body is not valid JSON but content-type is set to"},
+		// source: src/test/s3-protocol.test.ts:2107
+		{"empty JSON", "application/json", "", "InvalidRequest", "<Message>Body cannot be empty when content-type is set to"},
+	}
+	for _, tc := range malformed {
+		t.Run("does not complete on a "+tc.name+" body", func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			key := "test-complete.bin"
+			id := f.createUpload(t, b, key, tc.contentType)
+			part := bytes.Repeat([]byte("a"), 5<<10)
+			etag := f.uploadPart(t, b, key, id, 1, part)
+			code, _, body := f.signed(t, http.MethodPost, "/s3/"+b+"/"+key, url.Values{"uploadId": {id}}, http.Header{"Content-Type": {tc.contentType}}, []byte(tc.body))
+			if code != http.StatusBadRequest || !strings.Contains(body, "<Code>"+tc.code+"</Code>") || !strings.Contains(body, tc.message) {
+				t.Errorf("complete: got = %d %s, want = 400 %s", code, body, tc.code)
+			}
+			f.pending(t, b, key, id, etag)
+			if _, err := f.complete(t, b, key, id, etag); err != nil {
+				t.Fatal(err)
+			}
+			if _, got := f.get(t, &s3.GetObjectInput{Bucket: &b, Key: &key}); !bytes.Equal(got, part) {
+				t.Errorf("GetObject: got = %d bytes, want = the part", len(got))
+			}
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:1938
+	t.Run("rejects invalid part numbers", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		key := "test-non-decimal-part-number.bin"
+		id := f.createUpload(t, b, key, "application/octet-stream")
+		etag := f.uploadPart(t, b, key, id, 1, bytes.Repeat([]byte("p"), 5<<10))
+		for _, n := range []string{"<PartNumber>   </PartNumber>", "<PartNumber/>", "<PartNumber>Infinity</PartNumber>", "<PartNumber>" + strings.Repeat("9", 400) + "</PartNumber>"} {
+			body := "<CompleteMultipartUpload><Part>" + n + "<ETag>" + etag + "</ETag></Part></CompleteMultipartUpload>"
+			code, _, out := f.signed(t, http.MethodPost, "/s3/"+b+"/"+key, url.Values{"uploadId": {id}}, http.Header{"Content-Type": {"application/xml"}}, []byte(body))
+			if code != http.StatusBadRequest || !strings.Contains(out, "<Code>InvalidRequest</Code>") || !strings.Contains(out, "PartNumber") {
+				t.Errorf("%s: got = %d %s, want = 400 InvalidRequest about PartNumber", n, code, out)
+			}
+		}
+		f.pending(t, b, key, id, etag)
+	})
+
+	// source: src/test/s3-protocol.test.ts:2219, 2311
+	t.Run("puts objects with custom metadata", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		if _, err := c.PutObject(t.Context(), &s3.PutObjectInput{
+			Bucket: &b, Key: aws.String("test-1-put-object.jpg"), Body: bytes.NewReader(make([]byte, 12<<10)),
+			Metadata: map[string]string{"nice": "1111", "test2": "test3"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("test-1-put-object.jpg")})
+		if err != nil || h.Metadata["nice"] != "1111" || h.Metadata["test2"] != "test3" {
+			t.Errorf("HeadObject: got = %v, %v, want = the metadata", h.Metadata, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2247
+	t.Run("keeps Content-Encoding and no-transform through reads and ranges", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		key, data := "compressed-object.gz", gzipped(t, strings.Repeat("compressed object payload", 100))
+		if _, err := c.PutObject(t.Context(), &s3.PutObjectInput{
+			Bucket: &b, Key: &key, Body: bytes.NewReader(data), ContentType: aws.String("application/octet-stream"),
+			ContentEncoding: aws.String("gzip"), CacheControl: aws.String("no-transform"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key})
+		if err != nil || aws.ToString(h.ContentEncoding) != "gzip" || aws.ToString(h.CacheControl) != "no-transform" || aws.ToInt64(h.ContentLength) != int64(len(data)) {
+			t.Errorf("HeadObject: got = %v %v %d, %v", h.ContentEncoding, h.CacheControl, aws.ToInt64(h.ContentLength), err)
+		}
+		g, got := f.get(t, &s3.GetObjectInput{Bucket: &b, Key: &key})
+		if aws.ToString(g.ContentEncoding) != "gzip" || !bytes.Equal(got, data) {
+			t.Errorf("GetObject: got = %v, %d bytes", g.ContentEncoding, len(got))
+		}
+		g, got = f.get(t, &s3.GetObjectInput{Bucket: &b, Key: &key, Range: aws.String("bytes=0-9")})
+		if aws.ToString(g.ContentEncoding) != "gzip" || aws.ToString(g.ContentRange) == "" || !bytes.Equal(got, data[:10]) {
+			t.Errorf("ranged GetObject: got = %v %v, %x", g.ContentEncoding, g.ContentRange, got)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2280
+	t.Run("strips aws-chunked and keeps gzip", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		key, data := "streamed-compressed-object.gz", gzipped(t, strings.Repeat("streamed compressed payload", 100))
+		if code, body := f.chunked(t, "/s3/"+b+"/"+key, data, chunkedOpts{encoding: "aws-chunked,gzip"}); code != http.StatusOK {
+			t.Fatalf("PUT: got = %d %s", code, body)
+		}
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key})
+		if err != nil || aws.ToString(h.ContentEncoding) != "gzip" || aws.ToInt64(h.ContentLength) != int64(len(data)) {
+			t.Errorf("HeadObject: got = %v %d, %v, want = gzip %d", h.ContentEncoding, aws.ToInt64(h.ContentLength), err, len(data))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:2297
+	t.Run("puts a broken JSON body", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		if _, err := c.PutObject(t.Context(), &s3.PutObjectInput{
+			Bucket: &b, Key: aws.String("test-1-put-object.jpg"), ContentType: aws.String("application/json"), Body: strings.NewReader(`{"hello": "world"`),
+		}); err != nil {
+			t.Error(err)
+		}
+	})
+
+	lim10 := newS3Fix(t, func(c *config.Config) { c.UploadFileSizeLimit = 10 << 10 })
+
+	// source: src/test/s3-protocol.test.ts:2354, 2451
+	// lib-storage's Upload sends a body under one part as a single PutObject.
+	t.Run("rejects a PutObject over the upload limit", func(t *testing.T) {
+		b := lim10.bucket(t, "TestBucket", true)
+		_, err := lim10.c.PutObject(t.Context(), &s3.PutObjectInput{
+			Bucket: &b, Key: aws.String("test-1-put-object.jpg"), ContentType: aws.String("image/jpg"), Body: bytes.NewReader(make([]byte, 12<<10)),
+		})
+		tooLarge(t, err)
+	})
+
+	// source: src/test/s3-protocol.test.ts:2481
+	t.Run("rejects a part over the upload limit", func(t *testing.T) {
+		b := lim10.bucket(t, "try-test-1", true)
+		id := lim10.createUpload(t, b, "test-1.jpg", "image/jpg")
+		_, err := lim10.c.UploadPart(t.Context(), &s3.UploadPartInput{
+			Bucket: &b, Key: aws.String("test-1.jpg"), UploadId: &id, PartNumber: aws.Int32(1),
+			Body: bytes.NewReader(make([]byte, 12<<10)), ContentLength: aws.Int64(12 << 10),
+		})
+		tooLarge(t, err)
+	})
+
+	lim150 := newS3Fix(t, func(c *config.Config) { c.UploadFileSizeLimit = 150 })
+	payload := bytes.Repeat([]byte{1}, 123)
+
+	// source: src/test/s3-protocol.test.ts:2380
+	for _, tc := range []struct {
+		decoded *int
+		code    string
+	}{{aws.Int(122), "EntityTooLarge"}, {aws.Int(123), ""}, {aws.Int(124), "EntityTooSmall"}, {aws.Int(200), "EntityTooLarge"}, {nil, "MissingContentLength"}} {
+		t.Run(fmt.Sprintf("checks an aws-chunked PutObject declaring %v bytes", aws.ToInt(tc.decoded)), func(t *testing.T) {
+			b := lim150.bucket(t, "TestBucket", true)
+			key := "test-aws-chunked-put-object.jpg"
+			code, body := lim150.chunked(t, "/s3/"+b+"/"+key, payload, chunkedOpts{decoded: tc.decoded, omit: tc.decoded == nil})
+			if tc.code == "" {
+				h, err := lim150.c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: &key})
+				if code != http.StatusOK || err != nil || aws.ToInt64(h.ContentLength) != 123 {
+					t.Errorf("PUT: got = %d %s, head %v, want = 123 bytes stored", code, body, err)
+				}
+				return
+			}
+			want := http.StatusBadRequest
+			if tc.code == "EntityTooLarge" {
+				want = http.StatusRequestEntityTooLarge
+			}
+			if code != want || !strings.Contains(body, "<Code>"+tc.code+"</Code>") {
+				t.Errorf("PUT: got = %d %s, want = %d %s", code, body, want, tc.code)
+			}
+			absent(t, lim150, b, key)
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:2425
+	t.Run("rejects a trailer-mode aws-chunked body without a trailer", func(t *testing.T) {
+		b := lim150.bucket(t, "TestBucket", true)
+		key := "test-aws-chunked-put-object-empty-trailer.jpg"
+		if code, body := lim150.chunked(t, "/s3/"+b+"/"+key, payload, chunkedOpts{trailer: true}); code < 400 {
+			t.Errorf("PUT: got = %d %s, want = an error", code, body)
+		}
+		absent(t, lim150, b, key)
+	})
+
+	// source: src/test/s3-protocol.test.ts:2533
+	for _, decoded := range []int{123, 124} {
+		t.Run(fmt.Sprintf("checks an aws-chunked UploadPart declaring %d bytes", decoded), func(t *testing.T) {
+			b := lim150.bucket(t, "chunked-part", true)
+			key := "test-aws-chunked-upload-part.jpg"
+			id := lim150.createUpload(t, b, key, "image/jpg")
+			q := url.Values{"uploadId": {id}, "partNumber": {"1"}}
+			code, body := lim150.chunked(t, "/s3/"+b+"/"+key, payload, chunkedOpts{query: q, decoded: &decoded})
+			ok := decoded == len(payload)
+			if ok && code != http.StatusOK || !ok && (code != http.StatusBadRequest || !strings.Contains(body, "<Code>EntityTooSmall</Code>")) {
+				t.Errorf("PUT part: got = %d %s", code, body)
+			}
+			parts, err := lim150.c.ListParts(t.Context(), &s3.ListPartsInput{Bucket: &b, Key: &key, UploadId: &id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok != (len(parts.Parts) == 1 && aws.ToInt64(parts.Parts[0].Size) == 123) || !ok && len(parts.Parts) != 0 {
+				t.Errorf("ListParts: got = %+v", parts.Parts)
+			}
+			if !ok {
+				if code, body := lim150.chunked(t, "/s3/"+b+"/"+key, payload, chunkedOpts{query: q}); code != http.StatusOK {
+					t.Errorf("retry: got = %d %s, want = 200", code, body)
+				}
+			}
+		})
+	}
+
+	// source: src/test/s3-protocol.test.ts:2611
+	t.Run("uploads with a multipart uploader", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		id := f.createUpload(t, b, "test-1.jpg", "image/jpg")
+		if _, err := f.complete(t, b, "test-1.jpg", id,
+			f.uploadPart(t, b, "test-1.jpg", id, 1, make([]byte, 5<<20)), f.uploadPart(t, b, "test-1.jpg", id, 2, make([]byte, 12<<10))); err != nil {
+			t.Fatal(err)
+		}
+		h, err := c.HeadObject(t.Context(), &s3.HeadObjectInput{Bucket: &b, Key: aws.String("test-1.jpg")})
+		if err != nil || aws.ToInt64(h.ContentLength) != 5<<20+12<<10 {
+			t.Errorf("HeadObject: got = %v, want = %d bytes", err, 5<<20+12<<10)
 		}
 	})
 }
