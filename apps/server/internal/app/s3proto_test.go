@@ -2267,3 +2267,152 @@ func TestS3ProtocolListParts(t *testing.T) {
 		}
 	})
 }
+
+func TestS3ProtocolUploadPartCopy(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+	copyPart := func(t *testing.T, b, key, id string, header http.Header) (int, http.Header, string) {
+		t.Helper()
+		return f.signed(t, http.MethodPut, "/s3/"+b+"/"+key, url.Values{"partNumber": {"1"}, "uploadId": {id}}, header, nil)
+	}
+	partSizes := func(t *testing.T, b, key, id string) ([]int64, []string) {
+		t.Helper()
+		out, err := c.ListParts(t.Context(), &s3.ListPartsInput{Bucket: &b, Key: &key, UploadId: &id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sizes []int64
+		var etags []string
+		for _, p := range out.Parts {
+			sizes, etags = append(sizes, aws.ToInt64(p.Size)), append(etags, aws.ToString(p.ETag))
+		}
+		return sizes, etags
+	}
+
+	// source: src/test/s3-protocol.test.ts:4173
+	t.Run("returns CopyPartResult as the XML root", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.put(t, b, "source.txt", "source")
+		id := f.createUpload(t, b, "copy.txt", "text/plain")
+		code, h, body := copyPart(t, b, "copy.txt", id, http.Header{"X-Amz-Copy-Source": {b + "/source.txt"}})
+		if code != http.StatusOK || !strings.Contains(h.Get("Content-Type"), "application/xml") ||
+			!strings.Contains(body, `?><CopyPartResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">`) {
+			t.Errorf("got = %d %s %s", code, h.Get("Content-Type"), body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4229
+	t.Run("copies inclusive source ranges", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.put(t, b, "source.txt", "0123456789")
+		for _, tc := range []struct{ rng, want string }{
+			{"bytes=0-0", "0"}, {"bytes=9-9", "9"}, {"bytes=0-9", "0123456789"}, {"bytes=2-5", "2345"},
+		} {
+			key := "range-copy-" + uid() + ".txt"
+			id := f.createUpload(t, b, key, "text/plain")
+			out, err := c.UploadPartCopy(t.Context(), &s3.UploadPartCopyInput{
+				Bucket: &b, Key: &key, UploadId: &id, PartNumber: aws.Int32(1),
+				CopySource: aws.String(b + "/source.txt"), CopySourceRange: aws.String(tc.rng),
+			})
+			if err != nil || out.CopyPartResult == nil || aws.ToString(out.CopyPartResult.ETag) == "" {
+				t.Fatalf("%s: UploadPartCopy: %v", tc.rng, err)
+			}
+			if _, err := f.complete(t, b, key, id, aws.ToString(out.CopyPartResult.ETag)); err != nil {
+				t.Fatalf("%s: complete: %v", tc.rng, err)
+			}
+			if got := f.read(t, b, key); got != tc.want {
+				t.Errorf("%s: got = %q, want = %q", tc.rng, got, tc.want)
+			}
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4294
+	t.Run("counts source ranges inclusively against the size limit", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.put(t, b, "source.txt", "0123456789")
+		if code := f.svc.json(http.MethodPatch, "/v1/buckets/"+b+"?update_mask=fileSizeLimit", map[string]any{"file_size_limit": 1}, nil); code != http.StatusOK {
+			t.Fatalf("PATCH bucket: got = %d", code)
+		}
+		id := f.createUpload(t, b, "limit.txt", "text/plain")
+		_, err := c.UploadPartCopy(t.Context(), &s3.UploadPartCopyInput{
+			Bucket: &b, Key: aws.String("limit.txt"), UploadId: &id, PartNumber: aws.Int32(1),
+			CopySource: aws.String(b + "/source.txt"), CopySourceRange: aws.String("bytes=0-1"),
+		})
+		if status(err) != http.StatusRequestEntityTooLarge || apiCode(err) != "EntityTooLarge" || apiMessage(err) != "The object exceeded the maximum allowed size" {
+			t.Errorf("got = %v, want = 413 EntityTooLarge", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4351
+	t.Run("copies a range of an object as a part", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "source.jpg", 12, nil)
+		id := f.createUpload(t, b, "new.jpg", "image/jpg")
+		code, _, body := copyPart(t, b, "new.jpg", id, http.Header{
+			"X-Amz-Copy-Source": {b + "/source.jpg"}, "X-Amz-Copy-Source-Range": {"bytes=0-4096"}, "Accept": {"application/xml"},
+		})
+		body = body[strings.Index(body, "?>")+2:]
+		if code != http.StatusOK || !strings.HasPrefix(body, "<CopyPartResult") || !strings.Contains(body, "<ETag>") ||
+			!strings.Contains(body, "<LastModified>") || !strings.HasSuffix(body, "</CopyPartResult>") {
+			t.Errorf("got = %d %s", code, body)
+		}
+		if sizes, _ := partSizes(t, b, "new.jpg", id); !slices.Equal(sizes, []int64{4097}) {
+			t.Errorf("parts: got = %v, want = [4097]", sizes)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4407
+	for _, sep := range []string{"/", "%2F"} {
+		t.Run("copies a part with "+sep+" source separators", func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			const payload = "encoded-part-copy-source"
+			f.put(t, b, "folder/my file+1?.txt", payload)
+			id := f.createUpload(t, b, "copy.txt", "text/plain")
+			src := b + sep + "folder" + sep + "my%20file%2B1%3F.txt"
+			if code, _, body := copyPart(t, b, "copy.txt", id, http.Header{"X-Amz-Copy-Source": {src}}); code != http.StatusOK {
+				t.Fatalf("copy: got = %d %s", code, body)
+			}
+			sizes, etags := partSizes(t, b, "copy.txt", id)
+			if !slices.Equal(sizes, []int64{int64(len(payload))}) {
+				t.Fatalf("parts: got = %v", sizes)
+			}
+			if _, err := f.complete(t, b, "copy.txt", id, etags...); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.read(t, b, "copy.txt"); got != payload {
+				t.Errorf("body: got = %q", got)
+			}
+		})
+	}
+}
+
+func TestS3ProtocolSessionToken(t *testing.T) {
+	f := newS3Fix(t)
+	anon := jwt(t, map[string]any{"role": "anon"})
+	list := func(secret, token string) error {
+		_, err := newS3(f.base, f.tenant, secret, token).ListBuckets(t.Context(), &s3.ListBucketsInput{})
+		return err
+	}
+
+	// source: src/test/s3-protocol.test.ts:4520 (the anon key as secret is
+	// dropped legacy behavior, parity §2)
+	t.Run("authenticates a request signed with the tenant ID", func(t *testing.T) {
+		if err := list(f.tenant, anon); err != nil {
+			t.Error(err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4534
+	t.Run("rejects an unknown secret", func(t *testing.T) {
+		if err := list("unknown-secret", anon); status(err) != http.StatusForbidden || apiCode(err) != "SignatureDoesNotMatch" {
+			t.Errorf("got = %v, want = 403 SignatureDoesNotMatch", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:4549
+	t.Run("rejects a session token that is not a JWT", func(t *testing.T) {
+		if err := list(f.tenant, "not-a-jwt"); status(err) != http.StatusForbidden || apiCode(err) != "AccessDenied" {
+			t.Errorf("got = %v, want = 403 AccessDenied", err)
+		}
+	})
+}
