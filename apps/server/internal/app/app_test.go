@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -19,14 +20,37 @@ import (
 
 	"github.com/caredai/gstor/apps/server/internal/app"
 	"github.com/caredai/gstor/apps/server/internal/config"
+	"github.com/caredai/gstor/libs/backend/s3test"
 	"github.com/caredai/gstor/libs/store/pgtest"
 	"github.com/caredai/gstor/libs/token"
 )
 
-var srv *pgtest.Server
+var (
+	srv *pgtest.Server
+	// rustfs is the S3 backend of the conformance tests; nil without
+	// Docker or with -short.
+	rustfs *s3test.Server
+)
 
 func TestMain(m *testing.M) {
-	os.Exit(pgtest.Main(m, func(s *pgtest.Server) { srv = s }))
+	ctx := context.Background()
+	code := pgtest.Main(m, func(s *pgtest.Server) {
+		srv = s
+		if s == nil {
+			return
+		}
+		var err error
+		if rustfs, err = s3test.Start(ctx); err != nil {
+			fmt.Println(err)
+			rustfs = nil
+		}
+	})
+	if rustfs != nil {
+		if err := rustfs.Close(ctx); err != nil {
+			fmt.Println(err)
+		}
+	}
+	os.Exit(code)
 }
 
 const secret = "super-secret-jwt-token-with-at-least-32-characters"

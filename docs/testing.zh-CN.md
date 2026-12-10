@@ -14,7 +14,7 @@
 | 存储 | SQL 模式、RLS 策略、查询、版本化写入、列举函数 | PostgreSQL 容器 | 设置 `-short` 或无 Docker 时跳过 |
 | 后端 | S3 与文件后端 | RustFS 容器、临时目录 | 设置 `-short` 或无 Docker 时跳过 |
 | 服务器 | 端到端的 HTTP、S3、TUS 与 Connect 处理函数 | PostgreSQL、RustFS、imgproxy 容器 | 设置 `-short` 或无 Docker 时跳过 |
-| 协议一致性 | 官方 AWS SDK for Go v2 与 TUS 客户端对运行中的服务器测试 | 同服务器层 | CI |
+| 协议一致性 | 使用默认选项的 AWS SDK for Go v2 及其传输管理器，以及 TUS 1.0 客户端，测试以 RustFS 为后端的服务器（`apps/server/internal/app` 中的 `TestConformance*`） | PostgreSQL、RustFS 容器 | 使用 `-short` 或无 Docker 时跳过 |
 
 - 单元测试采用表驱动，并且是封闭的。
 - 时间以 `now` 参数传入；没有测试靠休眠等待时钟。
@@ -40,6 +40,10 @@
 ### 3.2 libs/store/pgtest
 - `pgtest` 为每个测试提供一个全新的数据库，从已迁移的模板克隆而来。
 - 测试可以以 `anon`、`authenticated` 或 `service_role` 身份、带指定声明，打开受 RLS 约束的事务。
+
+### 3.3 libs/backend/s3test
+- `s3test` 为每个测试二进制运行一个 RustFS 服务器，并为每个测试提供一个新的存储桶及使用它的后端配置。
+- 服务器测试会在 PostgreSQL 之外启动它，供一致性测试使用。
 
 ## 4. 命令
 

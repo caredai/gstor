@@ -14,7 +14,7 @@
 | Store | SQL schema, RLS policies, queries, versioned writes, listing functions | PostgreSQL container | skipped with `-short` or without Docker |
 | Backend | S3 and file backends | RustFS container, temp directories | skipped with `-short` or without Docker |
 | Server | HTTP, S3, TUS and Connect handlers end to end | PostgreSQL, RustFS, imgproxy containers | skipped with `-short` or without Docker |
-| Protocol conformance | Official AWS SDK for Go v2 and a TUS client against a running server | as server | CI |
+| Protocol conformance | The AWS SDK for Go v2 with default options and its transfer manager, and a TUS 1.0 client, against a server whose backend is RustFS (`TestConformance*` in `apps/server/internal/app`) | PostgreSQL, RustFS containers | skipped with `-short` or without Docker |
 
 - Unit tests are table-driven and hermetic.
 - Time is passed in as `now`; no test sleeps to wait for a clock.
@@ -40,6 +40,10 @@
 ### 3.2 libs/store/pgtest
 - `pgtest` gives each test a fresh database, cloned from a migrated template.
 - Tests can open RLS-scoped transactions as `anon`, `authenticated` or `service_role`, with chosen claims.
+
+### 3.3 libs/backend/s3test
+- `s3test` runs one RustFS server per test binary and hands each test a fresh bucket with the backend configuration that uses it.
+- The server tests start it beside PostgreSQL for the conformance suite.
 
 ## 4. Commands
 
