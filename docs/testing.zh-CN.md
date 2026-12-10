@@ -27,6 +27,25 @@
 - 测试遗留行为的用例（见[功能对齐 §2](parity.zh-CN.md#2-舍弃的遗留行为)）不移植。
 - 有公开规范参考向量时优先使用。`libs/sigv4` 使用 AWS SigV4 的示例（GET、预签名 URL、流式上传）。
 
+### 2.1 已移植的测试套件
+
+| 上游套件 | gstor 测试 |
+| :--- | :--- |
+| `s3-protocol.test.ts`、`s3-object-versioning.test.ts` | `apps/server/internal/app/s3proto_test.go` |
+| `object-versioning-writes.test.ts`、`-copies`、`-moves` | `apps/server/internal/app/versioning_test.go`、`libs/store/versioning_test.go` |
+| `object-versioning-rls.test.ts` | `apps/server/internal/app/versioning_rls_test.go` |
+| `object-versioning-bucket-status.test.ts` | `libs/storage/storage_test.go`、`libs/store/buckets_test.go` |
+| `noncurrent-lifecycle-executor.test.ts` | `apps/server/internal/app/lifecycle_test.go` |
+| `bucket.test.ts` | `apps/server/internal/app/buckets_test.go` |
+| `uploader.test.ts`（流式大小限制） | `apps/server/internal/app/uploads_test.go` |
+| `well-known-jwks.test.ts` | `apps/server/internal/app/app_test.go` |
+
+以下用例因 gstor 没有对应物而未移植：
+- `object-versioning-writes.test.ts:1858`，重放已提交的可恢复上传的完成：gstor 在提交时删除可恢复上传的状态。
+- `object-versioning-copies.test.ts:113` 与 `:150`：它们模拟独立任务发送前后的后端失败与时序；gstor 在写入的事务中排队任务。
+- 上游的 schema 测试，生命周期租户存储、控制面与迁移升级套件，`tenant-jwks-pg-store.test.ts`，以及 `uploader.test.ts` 中的流管道用例：它们测试上游自己的表、调度队列与请求内部实现。gstor 的 schema 与管理 API 是自己的设计（见[功能对齐 §3](parity.zh-CN.md#3-重新设计的行为)）。
+- 上游存储桶状态触发器的消息：gstor 以自己的消息报告同样的状态转换。
+
 ## 3. 测试基础设施
 
 ### 3.1 libs/dockertest

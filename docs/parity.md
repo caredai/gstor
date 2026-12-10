@@ -347,6 +347,9 @@ These exist in v1.106.5 only for compatibility with older releases, schemas or c
 | Iceberg listings | Offset pages | Keyset pages by name, returning `next-page-token` |
 | Iceberg shard reclamation | `POST /tenants/iceberg/reclaim-shard-slots`, one synchronous scan | `ReclaimIcebergShardSlots` queues a job; each job checks 100 reservations and queues the next |
 | Multipart upload progress | `upload_signature` stores the encrypted progress to detect tampering | The multipart tables are not writable by tenant roles, so no signature; progress is added and checked in a transaction |
+| Lifecycle continuation that does not decode | The run fails and retries with backoff, keeping the continuation | The continuation is discarded and the run starts over, which is safe because evaluation is idempotent |
+| Copy metadata | A copy keeps the source's user metadata unless the request replaces it | `CopyRequest.CopyMetadata` keeps the source's metadata and user metadata; without it, the request's fields replace them |
+| REST writes without a body | Upstream accepts an empty JSON body on its routes that take none | Every REST write accepts an empty body as `{}` |
 
 ## 4. Upstream Bugs Not Reproduced
 

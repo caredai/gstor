@@ -27,6 +27,25 @@
 - Cases that test legacy behavior ([parity §2](parity.md#2-dropped-legacy-behavior)) are not ported.
 - Reference vectors from public specifications are preferred where they exist. `libs/sigv4` uses the AWS SigV4 examples (GET, presigned URL, streaming upload).
 
+### 2.1 Ported Suites
+
+| Upstream suite | gstor tests |
+| :--- | :--- |
+| `s3-protocol.test.ts`, `s3-object-versioning.test.ts` | `apps/server/internal/app/s3proto_test.go` |
+| `object-versioning-writes.test.ts`, `-copies`, `-moves` | `apps/server/internal/app/versioning_test.go`, `libs/store/versioning_test.go` |
+| `object-versioning-rls.test.ts` | `apps/server/internal/app/versioning_rls_test.go` |
+| `object-versioning-bucket-status.test.ts` | `libs/storage/storage_test.go`, `libs/store/buckets_test.go` |
+| `noncurrent-lifecycle-executor.test.ts` | `apps/server/internal/app/lifecycle_test.go` |
+| `bucket.test.ts` | `apps/server/internal/app/buckets_test.go` |
+| `uploader.test.ts` (streamed size limits) | `apps/server/internal/app/uploads_test.go` |
+| `well-known-jwks.test.ts` | `apps/server/internal/app/app_test.go` |
+
+Not ported, because gstor has no equivalent:
+- `object-versioning-writes.test.ts:1858`, replaying the completion of a committed resumable upload: gstor removes the resumable state at commit.
+- `object-versioning-copies.test.ts:113` and `:150`: they mock backend failures and timings around a separate job send; gstor queues jobs in the write's transaction.
+- The upstream schema tests, the lifecycle tenant store, control plane and migration-upgrade suites, `tenant-jwks-pg-store.test.ts`, and the `uploader.test.ts` stream-plumbing cases: they test upstream's own tables, dispatch queue and request internals. gstor's schema and management API are its own design ([parity §3](parity.md#3-redesigned-behavior)).
+- Upstream's bucket status trigger messages: gstor reports the same transitions with its own messages.
+
 ## 3. Test Infrastructure
 
 ### 3.1 libs/dockertest
