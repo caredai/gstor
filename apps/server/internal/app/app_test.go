@@ -496,6 +496,23 @@ func TestMultiTenant(t *testing.T) {
 	if resp, _ := svc.do("GET", "/v1/objects/b/k.txt", nil, map[string]string{"X-Forwarded-Host": "other.storage.example"}); resp.StatusCode < 400 {
 		t.Errorf("download from an unknown tenant = %d, want an error", resp.StatusCode)
 	}
+	// source: src/test/well-known-jwks.test.ts:57
+	// source: src/test/well-known-jwks.test.ts:101
+	// The rolled ES256 key is public; a later HS512 key is never listed.
+	if code := adm.json("POST", "/gstor.admin.v1.TenantService/RollSigningKey", map[string]any{"tenant_id": "acme", "alg": "HS512"}, nil); code != http.StatusOK {
+		t.Errorf("roll HS512 key = %d", code)
+	}
+	var jwks struct {
+		Keys []map[string]any `json:"keys"`
+	}
+	resp, body := (&client{t: t, base: ps.URL}).do("GET", "/.well-known/jwks.json", nil, host)
+	if err := json.Unmarshal([]byte(body), &jwks); err != nil || resp.StatusCode != http.StatusOK || len(jwks.Keys) != 1 ||
+		jwks.Keys[0]["kid"] != keys.Key.Kid || jwks.Keys[0]["kty"] != "EC" || jwks.Keys[0]["d"] != nil || jwks.Keys[0]["x"] == nil {
+		t.Errorf("jwks = %d %s, want only the public ES256 key %s", resp.StatusCode, body, keys.Key.Kid)
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=600" {
+		t.Errorf("jwks Cache-Control = %q", got)
+	}
 	// source: src/test/iceberg.test.ts:40
 	if resp, body := svc.do("GET", "/iceberg/bucket", nil, host); resp.StatusCode != http.StatusForbidden || !strings.Contains(body, "FeatureNotEnabled") {
 		t.Errorf("iceberg without the feature = %d %s, want 403 FeatureNotEnabled", resp.StatusCode, body)

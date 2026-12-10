@@ -56,6 +56,7 @@ func (a *App) PublicHandler() (http.Handler, error) {
 		}).Register(mux)
 	}
 	cdn.Register(mux, a.env, a.purger)
+	mux.HandleFunc("GET "+JWKSPath, PublicJWKS)
 	tus.New(a.env, tus.Config{Path: a.cfg.TUSPath, PublicURL: a.cfg.ServerPublicURL, Expiry: a.cfg.TUSURLExpiry}).Register(mux)
 	if a.cfg.S3Enabled {
 		s3.New(a.env, a.s3Config()).Register(mux)
