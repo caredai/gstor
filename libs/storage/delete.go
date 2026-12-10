@@ -77,7 +77,8 @@ func (s *Service) deleteBatch(ctx context.Context, bucketID string, targets []De
 			}
 			keys = append(keys, core.ObjectKey{BucketID: bucketID, Name: t.Name})
 		}
-		if err := tx.LockObjects(ctx, keys, s.cfg.LockTimeout); err != nil {
+		versionOnly, err := s.lockForDelete(ctx, tx, bucketID, targets, strict, keys)
+		if err != nil {
 			return err
 		}
 		status, err := versioning(ctx, tx, bucketID)
@@ -91,6 +92,10 @@ func (s *Service) deleteBatch(ctx context.Context, bucketID string, targets []De
 		rows, err := tx.FindVersions(ctx, bucketID, versions, core.LockUpdate)
 		if err != nil {
 			return err
+		}
+		if versionOnly && len(rows) == 1 && rows[0].Current() {
+			// The version became current while its lock was taken.
+			return core.ResourceLocked()
 		}
 		prior := map[string]core.Object{}
 		var existing, missing []string
@@ -205,6 +210,30 @@ func (s *Service) deleteBatch(ctx context.Context, bucketID string, targets []De
 		return tx.Enqueue(ctx, jobs...)
 	})
 	return out, err
+}
+
+// lockForDelete takes the advisory locks of a delete. A single delete of a
+// noncurrent version locks only that version, since nothing the current
+// row depends on changes and other writes to the key go on; it reports
+// whether it did. The scope is decided from an unlocked read, which the
+// caller verifies once the row is locked.
+func (s *Service) lockForDelete(ctx context.Context, tx core.Tx, bucketID string, targets []DeleteTarget, strict bool, keys []core.ObjectKey) (bool, error) {
+	if strict && len(targets) == 1 && targets[0].Version != "" {
+		t := targets[0]
+		peek, err := tx.FindVersions(ctx, bucketID, []core.ObjectTarget{t}, core.LockNone)
+		if err != nil {
+			return false, err
+		}
+		if len(peek) == 0 {
+			return false, core.NoSuchKey(t.Name)
+		}
+		if !peek[0].Current() {
+			// Bucket IDs hold no slash, so no object key hashes the same.
+			key := core.ObjectKey{BucketID: "/version", Name: bucketID + "/" + t.Version + "/" + t.Name}
+			return true, tx.LockObjects(ctx, []core.ObjectKey{key}, s.cfg.LockTimeout)
+		}
+	}
+	return false, tx.LockObjects(ctx, keys, s.cfg.LockTimeout)
 }
 
 // removedJobs reports a hard-deleted row and queues its bytes.
