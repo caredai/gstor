@@ -1,0 +1,836 @@
+package app_test
+
+// Ports of src/test/s3-protocol.test.ts: the S3 protocol through the AWS
+// SDK for Go v2 and hand-signed requests, on PostgreSQL and the file
+// backend.
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/caredai/gstor/apps/server/internal/app"
+	"github.com/caredai/gstor/apps/server/internal/config"
+)
+
+// s3fix is a server with the S3 protocol and its clients.
+type s3fix struct {
+	t      *testing.T
+	base   string
+	cfg    config.Config
+	db     *pgxpool.Pool
+	c      *s3.Client
+	svc    *client
+	tenant string
+}
+
+func newS3Fix(t *testing.T, opts ...func(*config.Config)) *s3fix {
+	t.Helper()
+	if srv == nil {
+		t.Skip("no PostgreSQL server (Docker unavailable or -short)")
+	}
+	db := srv.Database(t)
+	cfg := config.Defaults()
+	cfg.DatabaseURL = db.Config().ConnString()
+	cfg.AuthJWTSecret = secret
+	cfg.AuthAnonKey, cfg.AuthServiceKey = "anon", "service"
+	cfg.BackendType, cfg.BackendFilePath = "file", t.TempDir()
+	cfg.S3AccessKeyID, cfg.S3SecretAccessKey = "AKIDTEST", "secret-key"
+	cfg.FeatureObjectVersioning = true
+	cfg.LogLevel = "error"
+	cfg.ServerRegion = "us-east-1"
+	for _, o := range opts {
+		o(&cfg)
+	}
+	a, err := app.New(t.Context(), cfg, nil, app.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	h, err := a.PublicHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := httptest.NewServer(h)
+	t.Cleanup(hs.Close)
+	return &s3fix{
+		t: t, base: hs.URL, cfg: cfg, db: db,
+		c:      newS3(hs.URL, "AKIDTEST", "secret-key", ""),
+		svc:    &client{t: t, base: hs.URL, token: jwt(t, map[string]any{"role": "service_role"})},
+		tenant: cfg.TenancyTenantID,
+	}
+}
+
+// session returns a client authenticated by a JWT of role as its session
+// token.
+func (f *s3fix) session(t testing.TB, role string) *s3.Client {
+	return newS3(f.base, f.tenant, f.tenant, jwt(t, map[string]any{"role": role, "sub": "4a4b4c4d-0000-4000-8000-000000000000"}))
+}
+
+func uid() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// bucket creates a bucket named after prefix through the S3 protocol.
+func (f *s3fix) bucket(t *testing.T, prefix string, public bool) string {
+	t.Helper()
+	name := prefix + "-" + uid()
+	in := &s3.CreateBucketInput{Bucket: aws.String(name)}
+	if public {
+		in.ACL = types.BucketCannedACLPublicRead
+	}
+	if _, err := f.c.CreateBucket(t.Context(), in); err != nil {
+		t.Fatalf("CreateBucket %s: %v", name, err)
+	}
+	return name
+}
+
+// versionedBucket creates a bucket with versioning enabled.
+func (f *s3fix) versionedBucket(t *testing.T, prefix string) string {
+	t.Helper()
+	name := prefix + "-" + uid()
+	if code := f.svc.json(http.MethodPost, "/v1/buckets", map[string]any{"id": name, "versioning": "VERSIONING_ENABLED"}, nil); code != http.StatusOK {
+		t.Fatalf("create versioned bucket = %d", code)
+	}
+	return name
+}
+
+// put uploads body to bucket/key.
+func (f *s3fix) put(t *testing.T, bucket, key, body string) *s3.PutObjectOutput {
+	t.Helper()
+	out, err := f.c.PutObject(t.Context(), &s3.PutObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), Body: strings.NewReader(body)})
+	if err != nil {
+		t.Fatalf("PutObject %s/%s: %v", bucket, key, err)
+	}
+	return out
+}
+
+// upload uploads kib KiB of zeros as image/jpg, as upstream's uploadFile.
+func (f *s3fix) upload(t *testing.T, bucket, key string, kib int, meta map[string]string) {
+	t.Helper()
+	_, err := f.c.PutObject(t.Context(), &s3.PutObjectInput{
+		Bucket: aws.String(bucket), Key: aws.String(key), ContentType: aws.String("image/jpg"),
+		Body: bytes.NewReader(make([]byte, kib<<10)), Metadata: meta,
+	})
+	if err != nil {
+		t.Fatalf("upload %s/%s: %v", bucket, key, err)
+	}
+}
+
+// signed sends a request signed with the static credentials over the
+// payload hash of body, and returns the status, headers and body.
+func (f *s3fix) signed(t *testing.T, method, path string, query url.Values, header http.Header, body []byte) (int, http.Header, string) {
+	t.Helper()
+	u := f.base + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, u, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	sum := sha256.Sum256(body)
+	hash := hex.EncodeToString(sum[:])
+	req.Header.Set("X-Amz-Content-Sha256", hash)
+	creds := aws.Credentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "secret-key"}
+	if err := v4.NewSigner().SignHTTP(t.Context(), creds, req, hash, "s3", "us-east-1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return send(t, req)
+}
+
+// presign returns a presigned URL of method, path and query, valid for a
+// minute.
+func (f *s3fix) presign(t *testing.T, method, path string, query url.Values) string {
+	t.Helper()
+	u := f.base + path
+	if len(query) > 0 {
+		u += "?" + strings.ReplaceAll(query.Encode(), "=&", "&")
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, u, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := req.URL.Query()
+	q.Set("X-Amz-Expires", "60")
+	req.URL.RawQuery = q.Encode()
+	creds := aws.Credentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "secret-key"}
+	signed, _, err := v4.NewSigner().PresignHTTP(t.Context(), creds, req, "UNSIGNED-PAYLOAD", "s3", "us-east-1", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
+}
+
+// send sends req and returns the status, headers and body.
+func send(t *testing.T, req *http.Request) (int, http.Header, string) {
+	t.Helper()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header, string(b)
+}
+
+// fetch sends a plain request, as to a presigned URL.
+func fetch(t *testing.T, method, u string, header http.Header, body []byte) (int, http.Header, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, u, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	return send(t, req)
+}
+
+// status returns the HTTP status of an SDK error.
+func status(err error) int {
+	if re, ok := errors.AsType[*smithyhttp.ResponseError](err); ok {
+		return re.HTTPStatusCode()
+	}
+	return 0
+}
+
+// apiMessage returns the message of an S3 error.
+func apiMessage(err error) string {
+	if ae, ok := errors.AsType[smithy.APIError](err); ok {
+		return ae.ErrorMessage()
+	}
+	return ""
+}
+
+func TestS3ProtocolBucket(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+
+	// source: src/test/s3-protocol.test.ts:366
+	t.Run("reads requested object attributes", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "TestBucket", true)
+		f.put(t, b, "attributes.txt", "hello")
+		head, err := c.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &b, Key: aws.String("attributes.txt")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		attrs, err := c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{
+			Bucket: &b, Key: aws.String("attributes.txt"),
+			ObjectAttributes: []types.ObjectAttributes{types.ObjectAttributesObjectSize, types.ObjectAttributesEtag},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if aws.ToInt64(attrs.ObjectSize) != 5 || aws.ToString(attrs.ETag) != strings.ReplaceAll(aws.ToString(head.ETag), `"`, "") ||
+			attrs.LastModified == nil || attrs.StorageClass != "" {
+			t.Errorf("GetObjectAttributes: got = %+v, want = size 5, ETag %s, a date and no storage class", attrs, aws.ToString(head.ETag))
+		}
+		f.put(t, b, "empty.txt", "")
+		empty, err := c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{
+			Bucket: &b, Key: aws.String("empty.txt"), ObjectAttributes: []types.ObjectAttributes{types.ObjectAttributesObjectSize},
+		})
+		if err != nil || aws.ToInt64(empty.ObjectSize) != 0 {
+			t.Errorf("empty GetObjectAttributes: got = %+v, %v, want = size 0", empty, err)
+		}
+		// The SDK hoists x-amz-object-attributes into a presigned query.
+		u := f.presign(t, http.MethodGet, "/s3/"+b+"/attributes.txt", url.Values{"attributes": {""}, "x-amz-object-attributes": {"ObjectSize"}})
+		code, _, body := fetch(t, http.MethodGet, u, nil, nil)
+		if code != http.StatusOK || !strings.Contains(body, "<ObjectSize>5</ObjectSize>") {
+			t.Errorf("presigned GetObjectAttributes: got = %d %s, want = 200 with ObjectSize 5", code, body)
+		}
+		_, err = c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{
+			Bucket: &b, Key: aws.String("attributes.txt"), VersionId: aws.String("null"),
+			ObjectAttributes: []types.ObjectAttributes{types.ObjectAttributesObjectSize},
+		})
+		if apiCode(err) != "NotSupported" {
+			t.Errorf("versioned GetObjectAttributes: got = %v, want = NotSupported", err)
+		}
+		_, err = c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{
+			Bucket: &b, Key: aws.String("missing"), ObjectAttributes: []types.ObjectAttributes{types.ObjectAttributesObjectSize},
+		})
+		if apiCode(err) != "NoSuchKey" {
+			t.Errorf("missing GetObjectAttributes: got = %v, want = NoSuchKey", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:427
+	t.Run("reads the current version and hides a current delete marker", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.versionedBucket(t, "VersionedBucket")
+		key := aws.String("attributes.txt")
+		size := []types.ObjectAttributes{types.ObjectAttributesObjectSize}
+		f.put(t, b, *key, "first")
+		first, err := c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{Bucket: &b, Key: key, ObjectAttributes: size})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.put(t, b, *key, "second version")
+		second, err := c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{Bucket: &b, Key: key, ObjectAttributes: size})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if aws.ToInt64(first.ObjectSize) != 5 || aws.ToString(first.VersionId) == "" || aws.ToInt64(second.ObjectSize) != 14 ||
+			aws.ToString(second.VersionId) == "" || aws.ToString(second.VersionId) == aws.ToString(first.VersionId) {
+			t.Errorf("versions: got = %+v and %+v, want = sizes 5 and 14 with distinct version IDs", first, second)
+		}
+		_, err = c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{Bucket: &b, Key: key, VersionId: first.VersionId, ObjectAttributes: size})
+		if apiCode(err) != "NotSupported" {
+			t.Errorf("GetObjectAttributes of a version: got = %v, want = NotSupported", err)
+		}
+		if _, err := c.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &b, Key: key}); err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{Bucket: &b, Key: key, ObjectAttributes: size})
+		if apiCode(err) != "NoSuchKey" {
+			t.Errorf("GetObjectAttributes under a delete marker: got = %v, want = NoSuchKey", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:481
+	t.Run("applies RLS to GetObjectAttributes", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "attributes-rls", false)
+		allowed, denied := "allowed/"+uid()+".jpg", "denied/"+uid()+".jpg"
+		f.upload(t, b, allowed, 1, nil)
+		f.upload(t, b, denied, 1, nil)
+		policy := "s3_attributes_" + uid()
+		if _, err := f.db.Exec(ctx, fmt.Sprintf(`CREATE POLICY %q ON storage.objects AS PERMISSIVE FOR SELECT TO anon
+			USING (bucket_id = '%s' AND name = '%s')`, policy, b, allowed)); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = f.db.Exec(t.Context(), fmt.Sprintf(`DROP POLICY IF EXISTS %q ON storage.objects`, policy))
+		})
+		anon := f.session(t, "anon")
+		size := []types.ObjectAttributes{types.ObjectAttributesObjectSize}
+		got, err := anon.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{Bucket: &b, Key: &allowed, ObjectAttributes: size})
+		if err != nil || aws.ToInt64(got.ObjectSize) != 1024 {
+			t.Errorf("allowed: got = %+v, %v, want = size 1024", got, err)
+		}
+		_, err = anon.GetObjectAttributes(ctx, &s3.GetObjectAttributesInput{Bucket: &b, Key: &denied, ObjectAttributes: size})
+		if apiCode(err) != "NoSuchKey" {
+			t.Errorf("denied: got = %v, want = NoSuchKey", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:536
+	t.Run("CreateBucket returns a location", func(t *testing.T) {
+		out, err := c.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: aws.String("SomeBucket-" + uid()), ACL: types.BucketCannedACLPublicRead})
+		if err != nil || aws.ToString(out.Location) == "" {
+			t.Errorf("CreateBucket: got = %+v, %v, want = a location", out, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:547
+	t.Run("CreateBucket honors an ACL hoisted into a presigned query", func(t *testing.T) {
+		name := "SomeBucket-" + uid()
+		u := f.presign(t, http.MethodPut, "/s3/"+name, url.Values{"x-amz-acl": {"public-read"}})
+		if code, _, body := fetch(t, http.MethodPut, u, nil, nil); code != http.StatusOK {
+			t.Fatalf("presigned CreateBucket: got = %d %s, want = 200", code, body)
+		}
+		var got struct {
+			Bucket struct {
+				Public bool `json:"public"`
+			} `json:"bucket"`
+		}
+		f.svc.json(http.MethodGet, "/v1/buckets/"+name, nil, &got)
+		if !got.Bucket.Public {
+			t.Errorf("bucket public: got = false, want = true")
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:567
+	t.Run("GetBucketVersioning of an unversioned bucket", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		got, err := c.GetBucketVersioning(t.Context(), &s3.GetBucketVersioningInput{Bucket: &b})
+		if err != nil || got.Status != "" || got.MFADelete != "" {
+			t.Errorf("GetBucketVersioning: got = %+v, %v, want = no status", got, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:578
+	t.Run("GetBucketVersioning reports Enabled and Suspended", func(t *testing.T) {
+		b := f.versionedBucket(t, "VersionedBucket")
+		got, err := c.GetBucketVersioning(t.Context(), &s3.GetBucketVersioningInput{Bucket: &b})
+		if err != nil || got.Status != types.BucketVersioningStatusEnabled || got.MFADelete != "" {
+			t.Errorf("enabled: got = %+v, %v, want = Enabled", got, err)
+		}
+		if code := f.svc.json(http.MethodPatch, "/v1/buckets/"+b+"?update_mask=versioning", map[string]any{"versioning": "VERSIONING_SUSPENDED"}, nil); code != http.StatusOK {
+			t.Fatalf("suspend = %d", code)
+		}
+		got, err = c.GetBucketVersioning(t.Context(), &s3.GetBucketVersioningInput{Bucket: &b})
+		if err != nil || got.Status != types.BucketVersioningStatusSuspended {
+			t.Errorf("suspended: got = %+v, %v, want = Suspended", got, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:613
+	t.Run("GET and HEAD answer 404 under a delete marker", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.versionedBucket(t, "marker-bucket")
+		key := aws.String("marker-" + uid() + ".txt")
+		f.put(t, b, *key, "content")
+		if _, err := c.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &b, Key: key}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := c.GetObject(ctx, &s3.GetObjectInput{Bucket: &b, Key: key})
+		if apiCode(err) != "NoSuchKey" || status(err) != http.StatusNotFound {
+			t.Errorf("GetObject: got = %v, want = 404 NoSuchKey", err)
+		}
+		_, err = c.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &b, Key: key})
+		if apiCode(err) != "NotFound" || status(err) != http.StatusNotFound {
+			t.Errorf("HeadObject: got = %v, want = 404 NotFound", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:650
+	t.Run("GetBucketLocation", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		got, err := c.GetBucketLocation(t.Context(), &s3.GetBucketLocationInput{Bucket: &b})
+		if err != nil || got.LocationConstraint != "us-east-1" {
+			t.Errorf("GetBucketLocation: got = %+v, %v, want = us-east-1", got, err)
+		}
+		u := f.presign(t, http.MethodGet, "/s3/"+b, url.Values{"location": {""}})
+		code, _, body := fetch(t, http.MethodGet, u, http.Header{"Accept": {"application/xml"}}, nil)
+		if i := strings.Index(body, "?>"); strings.HasPrefix(body, "<?xml") && i >= 0 {
+			body = body[i+2:]
+		}
+		want := `<LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/">us-east-1</LocationConstraint>`
+		if code != http.StatusOK || strings.TrimSpace(body) != want {
+			t.Errorf("raw GetBucketLocation: got = %d %q, want = 200 %q", code, body, want)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:674
+	t.Run("DeleteBucket of an empty bucket", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		code, _, body := f.signed(t, http.MethodDelete, "/s3/"+b, nil, nil, nil)
+		if code != http.StatusNoContent {
+			t.Errorf("DeleteBucket: got = %d %s, want = 204", code, body)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:684
+	t.Run("DeleteBucket of a bucket with objects", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "test-1.jpg", 1, nil)
+		_, err := c.DeleteBucket(t.Context(), &s3.DeleteBucketInput{Bucket: &b})
+		if status(err) != http.StatusConflict || apiCode(err) != "BucketNotEmpty" || apiMessage(err) != "The bucket you tried to delete is not empty" {
+			t.Errorf("DeleteBucket: got = %d %v, want = 409 BucketNotEmpty", status(err), err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:706
+	t.Run("HeadBucket", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		got, err := c.HeadBucket(t.Context(), &s3.HeadBucketInput{Bucket: &b})
+		if err != nil || aws.ToString(got.BucketRegion) != "us-east-1" {
+			t.Errorf("HeadBucket: got = %+v, %v, want = region us-east-1", got, err)
+		}
+		_, err = c.HeadBucket(t.Context(), &s3.HeadBucketInput{Bucket: aws.String("dont-exist-bucket")})
+		if status(err) != http.StatusNotFound {
+			t.Errorf("HeadBucket missing: got = %v, want = 404", err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:740
+	t.Run("ListBuckets matches prefixes literally and case-sensitively", func(t *testing.T) {
+		base := "list-prefix-" + uid()
+		prefix := base + "_"
+		matching := []string{prefix + "a", prefix + "b"}
+		for _, name := range append(slices.Clone(matching), base+"xc", strings.ToUpper(prefix)+"d") {
+			if _, err := c.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: aws.String(name)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := c.ListBuckets(t.Context(), &s3.ListBucketsInput{Prefix: &prefix})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, b := range got.Buckets {
+			names = append(names, aws.ToString(b.Name))
+		}
+		slices.Sort(names)
+		if !slices.Equal(names, matching) || aws.ToString(got.Prefix) != prefix {
+			t.Errorf("ListBuckets: got = %q prefix %q, want = %q", names, aws.ToString(got.Prefix), matching)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:757
+	t.Run("ListBuckets pages in name order", func(t *testing.T) {
+		prefix := "list-page-" + uid() + "-"
+		var names []string
+		for _, s := range []string{"a-c", "ab", "B", "a", "b", "c", "d"} {
+			names = append(names, prefix+s)
+			if _, err := c.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: aws.String(prefix + s)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		full, err := c.ListBuckets(t.Context(), &s3.ListBucketsInput{Prefix: &prefix})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ordered []string
+		for _, b := range full.Buckets {
+			ordered = append(ordered, aws.ToString(b.Name))
+		}
+		if !slices.Equal(slices.Sorted(slices.Values(ordered)), slices.Sorted(slices.Values(names))) {
+			t.Fatalf("full list: got = %q, want = %q", ordered, names)
+		}
+		var pages [][]string
+		p := s3.NewListBucketsPaginator(c, &s3.ListBucketsInput{Prefix: &prefix, MaxBuckets: aws.Int32(2)})
+		for p.HasMorePages() {
+			page, err := p.NextPage(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, b := range page.Buckets {
+				got = append(got, aws.ToString(b.Name))
+			}
+			pages = append(pages, got)
+		}
+		want := [][]string{ordered[0:2], ordered[2:4], ordered[4:6], ordered[6:]}
+		if !slices.EqualFunc(pages, want, slices.Equal) {
+			t.Errorf("pages: got = %q, want = %q", pages, want)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:779
+	t.Run("ListBuckets starts over on an empty continuation token", func(t *testing.T) {
+		prefix := "list-empty-token-" + uid() + "-"
+		names := []string{prefix + "a", prefix + "b"}
+		for _, n := range names {
+			if _, err := c.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: aws.String(n)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		code, _, body := f.signed(t, http.MethodGet, "/s3/", url.Values{"prefix": {prefix}, "continuation-token": {""}}, nil, nil)
+		if code != http.StatusOK || strings.Contains(body, "<ContinuationToken>") {
+			t.Fatalf("ListBuckets: got = %d %s, want = 200 without a continuation token", code, body)
+		}
+		for _, n := range names {
+			if !strings.Contains(body, "<Name>"+n+"</Name>") {
+				t.Errorf("ListBuckets: got = %s, want = %s listed", body, n)
+			}
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:800
+	for name, in := range map[string]*s3.ListBucketsInput{
+		"a NUL prefix":                  {Prefix: aws.String("logs\x00")},
+		"max-buckets 0":                 {MaxBuckets: aws.Int32(0)},
+		"an invalid continuation token": {ContinuationToken: aws.String("not-a-token")},
+	} {
+		t.Run("ListBuckets rejects "+name, func(t *testing.T) {
+			if _, err := c.ListBuckets(t.Context(), in); status(err) != http.StatusBadRequest {
+				t.Errorf("ListBuckets: got = %v, want = 400", err)
+			}
+		})
+	}
+}
+
+func keysOf(objs []types.Object) []string {
+	var out []string
+	for _, o := range objs {
+		out = append(out, aws.ToString(o.Key))
+	}
+	return out
+}
+
+func prefixesOf(ps []types.CommonPrefix) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, aws.ToString(p.Prefix))
+	}
+	return out
+}
+
+// tree uploads test-1.jpg under the root and the prefixes given.
+func (f *s3fix) tree(t *testing.T, b string, prefixes ...string) {
+	t.Helper()
+	f.upload(t, b, "test-1.jpg", 1, nil)
+	for _, p := range prefixes {
+		f.upload(t, b, p+"/test-1.jpg", 1, nil)
+	}
+}
+
+func TestS3ProtocolList(t *testing.T) {
+	f := newS3Fix(t)
+	c := f.c
+
+	// source: src/test/s3-protocol.test.ts:813
+	t.Run("ListObjects of an empty bucket", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		got, err := c.ListObjects(t.Context(), &s3.ListObjectsInput{Bucket: &b})
+		if err != nil || len(got.Contents) != 0 {
+			t.Errorf("ListObjects: got = %+v, %v, want = no contents", got, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:823
+	t.Run("ListObjects lists every key", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.tree(t, b, "prefix-1", "prefix-3")
+		got, err := c.ListObjects(t.Context(), &s3.ListObjectsInput{Bucket: &b})
+		if err != nil || len(got.Contents) != 3 {
+			t.Errorf("ListObjects: got = %q, %v, want = 3 keys", keysOf(got.Contents), err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:839
+	t.Run("ListObjects pages with markers", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "TestBucket", true)
+		f.tree(t, b, "prefix-1", "prefix-3", "prefix-4")
+		p1, err := c.ListObjects(ctx, &s3.ListObjectsInput{Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(1)})
+		if err != nil || len(p1.CommonPrefixes) != 1 || !aws.ToBool(p1.IsTruncated) {
+			t.Fatalf("page 1: got = %+v, %v, want = one prefix, truncated", p1, err)
+		}
+		p2, err := c.ListObjects(ctx, &s3.ListObjectsInput{Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(3), Marker: p1.NextMarker})
+		if err != nil || aws.ToString(p2.Marker) != aws.ToString(p1.NextMarker) || len(p2.CommonPrefixes) != 2 || len(p2.Contents) != 1 {
+			t.Errorf("page 2: got = marker %q, prefixes %q, keys %q, %v, want = marker %q, 2 prefixes, 1 key",
+				aws.ToString(p2.Marker), prefixesOf(p2.CommonPrefixes), keysOf(p2.Contents), err, aws.ToString(p1.NextMarker))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:870
+	t.Run("ListObjects omits NextMarker without a delimiter", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		for _, k := range []string{"a.jpg", "b.jpg", "c.jpg"} {
+			f.upload(t, b, k, 1, nil)
+		}
+		got, err := c.ListObjects(t.Context(), &s3.ListObjectsInput{Bucket: &b, MaxKeys: aws.Int32(2)})
+		if err != nil || !aws.ToBool(got.IsTruncated) || got.NextMarker != nil {
+			t.Errorf("ListObjects: got = truncated %v, NextMarker %v, %v, want = truncated without NextMarker", aws.ToBool(got.IsTruncated), got.NextMarker, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:886
+	t.Run("ListObjects omits NextMarker when not truncated", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.upload(t, b, "only.jpg", 1, nil)
+		got, err := c.ListObjects(t.Context(), &s3.ListObjectsInput{Bucket: &b})
+		if err != nil || aws.ToBool(got.IsTruncated) || got.NextMarker != nil {
+			t.Errorf("ListObjects: got = truncated %v, NextMarker %v, %v, want = neither", aws.ToBool(got.IsTruncated), got.NextMarker, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:896
+	t.Run("ListObjects sets NextMarker when truncated with a delimiter", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		for _, p := range []string{"p1", "p2", "p3"} {
+			f.upload(t, b, p+"/test-1.jpg", 1, nil)
+		}
+		got, err := c.ListObjects(t.Context(), &s3.ListObjectsInput{Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(1)})
+		if err != nil || !aws.ToBool(got.IsTruncated) || got.NextMarker == nil {
+			t.Fatalf("ListObjects: got = %+v, %v, want = truncated with NextMarker", got, err)
+		}
+		next, err := c.ListObjects(t.Context(), &s3.ListObjectsInput{Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(10), Marker: got.NextMarker})
+		if err != nil || len(next.CommonPrefixes) == 0 {
+			t.Errorf("next page: got = %+v, %v, want = prefixes", next, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:924
+	t.Run("ListObjectsV2 of an empty bucket", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b})
+		if err != nil || len(got.Contents) != 0 {
+			t.Errorf("ListObjectsV2: got = %+v, %v, want = no contents", got, err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:934
+	t.Run("ListObjectsV2 lists every key", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.tree(t, b, "prefix-1", "prefix-3")
+		got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b})
+		if err != nil || len(got.Contents) != 3 {
+			t.Errorf("ListObjectsV2: got = %q, %v, want = 3 keys", keysOf(got.Contents), err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:950
+	t.Run("ListObjectsV2 with AWS URI encoding", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "TestBucket", true)
+		k1, k2 := "test (1).jpg", "prefix-1/test-1!'(123)*.jpg"
+		f.upload(t, b, k1, 1, nil)
+		f.upload(t, b, k2, 1, nil)
+		all, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &b})
+		if err != nil || len(all.Contents) != 2 {
+			t.Errorf("all: got = %q, %v, want = 2 keys", keysOf(all.Contents), err)
+		}
+		for prefix, want := range map[string]string{"test (": k1, "prefix-1/test-1!'(123)*": k2} {
+			got, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &b, Prefix: aws.String(prefix)})
+			if err != nil || !slices.Equal(keysOf(got.Contents), []string{want}) {
+				t.Errorf("prefix %q: got = %q, %v, want = %q", prefix, keysOf(got.Contents), err, want)
+			}
+		}
+		enc, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+			Bucket: &b, Prefix: aws.String("prefix-1/test-1!'("), Delimiter: aws.String("/"),
+			StartAfter: aws.String("prefix-1/test-1!'"), EncodingType: types.EncodingTypeUrl,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if aws.ToString(enc.Prefix) != "prefix-1%2Ftest-1%21%27%28" || aws.ToString(enc.Delimiter) != "%2F" ||
+			aws.ToString(enc.StartAfter) != "prefix-1%2Ftest-1%21%27" ||
+			!slices.Equal(keysOf(enc.Contents), []string{"prefix-1%2Ftest-1%21%27%28123%29%2A.jpg"}) {
+			t.Errorf("url encoded: got = prefix %q, delimiter %q, start after %q, keys %q", aws.ToString(enc.Prefix),
+				aws.ToString(enc.Delimiter), aws.ToString(enc.StartAfter), keysOf(enc.Contents))
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1009
+	t.Run("ListObjectsV2 lists keys and common prefixes", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.tree(t, b, "prefix-1", "prefix-3")
+		got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b, Delimiter: aws.String("/")})
+		if err != nil || len(got.Contents) != 1 || len(got.CommonPrefixes) != 2 || aws.ToInt32(got.KeyCount) != 3 {
+			t.Errorf("ListObjectsV2: got = keys %q, prefixes %q, KeyCount %d, %v, want = 1, 2, 3",
+				keysOf(got.Contents), prefixesOf(got.CommonPrefixes), aws.ToInt32(got.KeyCount), err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1028
+	t.Run("ListObjectsV2 pages keys and common prefixes", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		f.tree(t, b, "prefix-1", "prefix-3")
+		var token *string
+		for i, want := range [][2][]string{{nil, {"prefix-1/"}}, {nil, {"prefix-3/"}}, {{"test-1.jpg"}, nil}} {
+			got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(1), ContinuationToken: token})
+			if err != nil || !slices.Equal(keysOf(got.Contents), want[0]) || !slices.Equal(prefixesOf(got.CommonPrefixes), want[1]) {
+				t.Fatalf("page %d: got = keys %q, prefixes %q, %v, want = %q, %q", i+1, keysOf(got.Contents), prefixesOf(got.CommonPrefixes), err, want[0], want[1])
+			}
+			token = got.NextContinuationToken
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1074
+	t.Run("ListObjectsV2 pages from StartAfter", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "TestBucket", true)
+		f.tree(t, b, "prefix-1", "prefix-3")
+		p1, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(1), StartAfter: aws.String("prefix-1/test-1.jpg")})
+		if err != nil || len(p1.Contents) != 0 || !slices.Equal(prefixesOf(p1.CommonPrefixes), []string{"prefix-3/"}) ||
+			aws.ToString(p1.StartAfter) != "prefix-1/test-1.jpg" || !aws.ToBool(p1.IsTruncated) {
+			t.Fatalf("page 1: got = %+v, %v", p1, err)
+		}
+		p2, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(1), ContinuationToken: p1.NextContinuationToken})
+		if err != nil || len(p2.Contents) != 1 || len(p2.CommonPrefixes) != 0 {
+			t.Fatalf("page 2: got = keys %q, prefixes %q, %v", keysOf(p2.Contents), prefixesOf(p2.CommonPrefixes), err)
+		}
+		p3, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+			Bucket: &b, Delimiter: aws.String("/"), MaxKeys: aws.Int32(1), ContinuationToken: p2.NextContinuationToken, StartAfter: aws.String("prefix-3/test-1.jpg"),
+		})
+		if err != nil || !slices.Equal(keysOf(p3.Contents), []string{"test-1.jpg"}) || len(p3.CommonPrefixes) != 0 || aws.ToBool(p3.IsTruncated) {
+			t.Errorf("page 3: got = keys %q, prefixes %q, truncated %v, %v", keysOf(p3.Contents), prefixesOf(p3.CommonPrefixes), aws.ToBool(p3.IsTruncated), err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1124
+	// Upstream also accepts the legacy token o:asc; gstor rejects it (parity §2).
+	t.Run("ListObjectsV2 rejects unsupported token fields", func(t *testing.T) {
+		b := f.bucket(t, "TestBucket", true)
+		for _, part := range []string{"o:asc", "o:desc", "c:created_at", "a:1970-01-01T00:00:00.000Z", "v:version-id", "r:infinity", "n:include", "d:include", "e:true"} {
+			token := base64.StdEncoding.EncodeToString([]byte(part))
+			_, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: &b, ContinuationToken: &token})
+			if status(err) != http.StatusBadRequest {
+				t.Errorf("token %q: got = %v, want = 400", part, err)
+			}
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1160
+	t.Run("ListObjectsV2 lists entity-heavy keys", func(t *testing.T) {
+		ctx := t.Context()
+		b := f.bucket(t, "TestBucket", true)
+		const pageSize = 10
+		run := strings.Repeat("&", 2000/pageSize)
+		var names []string
+		for i := range pageSize + 1 {
+			name := fmt.Sprintf("key-%02d-%s.txt", i, run)
+			names = append(names, name)
+			if _, err := c.PutObject(ctx, &s3.PutObjectInput{Bucket: &b, Key: &name, Body: bytes.NewReader([]byte{0}), ContentType: aws.String("text/plain")}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p1, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &b, MaxKeys: aws.Int32(pageSize)})
+		if err != nil || !slices.Equal(keysOf(p1.Contents), names[:pageSize]) || !aws.ToBool(p1.IsTruncated) || aws.ToString(p1.NextContinuationToken) == "" {
+			t.Fatalf("page 1: got = %d keys, truncated %v, %v", len(p1.Contents), aws.ToBool(p1.IsTruncated), err)
+		}
+		p2, err := c.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &b, MaxKeys: aws.Int32(pageSize), ContinuationToken: p1.NextContinuationToken})
+		if err != nil || !slices.Equal(keysOf(p2.Contents), names[pageSize:]) || aws.ToBool(p2.IsTruncated) {
+			t.Errorf("page 2: got = %q, truncated %v, %v", keysOf(p2.Contents), aws.ToBool(p2.IsTruncated), err)
+		}
+	})
+
+	// source: src/test/s3-protocol.test.ts:1213
+	for _, enc := range []types.EncodingType{types.EncodingTypeUrl, ""} {
+		t.Run("ListObjectsV2 pages a folder with encoding "+string(enc), func(t *testing.T) {
+			b := f.bucket(t, "TestBucket", true)
+			const dir = "this/is/the/path/"
+			for i := range 11 {
+				f.upload(t, b, fmt.Sprintf("%sa-video-file-%d.mp4", dir, i), 1, nil)
+			}
+			seen := map[string]bool{}
+			var token *string
+			total, pages := 0, 0
+			for {
+				got, err := c.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{
+					Bucket: &b, Prefix: aws.String(dir), MaxKeys: aws.Int32(3), ContinuationToken: token, EncodingType: enc, Delimiter: aws.String("/"),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				total += len(got.Contents)
+				pages++
+				next := aws.ToString(got.NextContinuationToken)
+				if seen[next] {
+					t.Fatalf("page %d: token %q seen before", pages, next)
+				}
+				seen[next] = true
+				if !aws.ToBool(got.IsTruncated) {
+					break
+				}
+				if len(got.Contents) == 0 || next == "" {
+					t.Fatalf("page %d: got = %d keys, token %q, want = keys and a token", pages, len(got.Contents), next)
+				}
+				token = got.NextContinuationToken
+			}
+			if total != 11 || pages != 4 {
+				t.Errorf("got = %d keys in %d pages, want = 11 in 4", total, pages)
+			}
+		})
+	}
+}
